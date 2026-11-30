@@ -465,6 +465,8 @@ namespace MixMaster.UI
             // Combat can progress while the list is closed.
             statCache.Clear();
             Rebuild();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterInventory,
+                panelRoot != null ? panelRoot.transform : transform);
         }
 
         private void HandlePanelClosed()
@@ -982,6 +984,7 @@ namespace MixMaster.UI
             bulkPanel.Show("モンスターのまとめ操作", rows,
                 $"選択中 {bulkSelected.Count}体。ページや絞り込みを変えても選択は保持します。",
                 "選択を解除・終了", () => { bulkSelecting = false; bulkSelected.Clear(); bulkPanel.Close(); RefreshBulkMarks(); });
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterBulkActions, bulkPanel.transform);
         }
 
         private void SetSelectedProtection(bool locked, bool value)

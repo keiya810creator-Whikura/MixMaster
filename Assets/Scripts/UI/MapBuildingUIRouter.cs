@@ -355,6 +355,19 @@ namespace MixMaster.UI
             SetJoystickInteractionEnabled(false);
 
             BuildingOpened?.Invoke(type);
+
+            MenuTutorialId? tutorial = type switch
+            {
+                MapBuildingType.Altar => MenuTutorialId.Altar,
+                MapBuildingType.DungeonEntrance => MenuTutorialId.DungeonEntrance,
+                MapBuildingType.BreedingShop => MenuTutorialId.Breeding,
+                MapBuildingType.Reincarnation => MenuTutorialId.Reincarnation,
+                MapBuildingType.TeleportCircle => MenuTutorialId.Teleport,
+                MapBuildingType.RaidReception => MenuTutorialId.RaidReception,
+                _ => null
+            };
+            if (tutorial.HasValue)
+                MenuTutorialPanelUI.ShowOnce(tutorial.Value, targetPanel.transform);
         }
 
         public void CloseAll()

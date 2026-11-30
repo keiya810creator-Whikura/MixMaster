@@ -69,9 +69,32 @@ namespace MixMaster.UI
             ui.Initialize();if(!ui.BindManager())return false;
             if(ownerId!="player"&&(string.IsNullOrEmpty(ownerId)||ui.monsters?.FindOwnedMonster(ownerId)==null))return false;
             ui.gameObject.SetActive(true);ui.selectedOwnerId=ownerId;ui.individualSelection=ownerId!="player";ui.slotIndex=0;
-            ui.Refresh();ui.transform.SetAsLastSibling();ui.panel.SetActive(true);ui.panel.transform.SetAsLastSibling();
+            ui.ShowSettingsWindow();
             return true;
         }
+
+        private void ToggleSettingsWindow()
+        {
+            if (panel.activeSelf)
+            {
+                panel.SetActive(false);
+                return;
+            }
+
+            individualSelection = false;
+            individualOwner = null;
+            ShowSettingsWindow();
+        }
+
+        private void ShowSettingsWindow()
+        {
+            transform.SetAsLastSibling();
+            panel.SetActive(true);
+            panel.transform.SetAsLastSibling();
+            Refresh();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.SkillSetup, panel.transform);
+        }
+
         private void Awake()=>Initialize();
         private void Start()=>Initialize();
         private void Initialize()
@@ -84,7 +107,7 @@ namespace MixMaster.UI
                     new Vector2(24, -1425), new Vector2(880, 42));
             autoSetupButton.GetComponentInChildren<TMP_Text>(true).font = message.font;
             autoSetupButton.onClick.AddListener(OpenAutoSetup);
-            openButton.onClick.AddListener(()=>{panel.SetActive(!panel.activeSelf);if(panel.activeSelf){individualSelection=false;individualOwner=null;transform.SetAsLastSibling();panel.transform.SetAsLastSibling();Refresh();}});
+            openButton.onClick.AddListener(ToggleSettingsWindow);
             closeButton.onClick.AddListener(()=>{GameAudio.Play(SoundCue.Back);panel.SetActive(false);if(autoSetupPanel!=null)autoSetupPanel.Close();});
             actorDropdown.onValueChanged.AddListener(_=>{individualSelection=false;individualOwner=null;selectedOwnerId=Owner?.OwnerId??"player";slotIndex=0;RefreshSkills();});
             skillDropdown.onValueChanged.AddListener(_=>{GameAudio.Play(SoundCue.Confirm);RefreshDetails();});
@@ -375,6 +398,7 @@ namespace MixMaster.UI
                 new ProgressionPanelUI.Item("便利系優先", () => PreviewAutoSetup(SkillSetupProfile.Utility))
             };
             autoSetupPanel.Show("スキル一括設定", rows, "選択中の個体の習得済みスキルから選びます。設定前に内容を確認できます。");
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.SkillAutoSetup, autoSetupPanel.transform);
         }
 
         private void PreviewAutoSetup(SkillSetupProfile profile)

@@ -79,6 +79,7 @@ namespace MixMaster.UI
                         monsters.SetFarmTargetLevel(monsters.ActiveFarmIndex, level);
                         SaveFarm();
                     });
+                MenuTutorialPanelUI.ShowOnce(MenuTutorialId.FarmTarget, targetPanel.transform);
             });
             acknowledgeButton.onClick.AddListener(() =>
             {
@@ -109,6 +110,7 @@ namespace MixMaster.UI
         {
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Farm, transform);
         }
 
         private void OnEnable()

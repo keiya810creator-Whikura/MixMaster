@@ -181,6 +181,7 @@ namespace MixMaster.UI
             targetMonster = monster;
             inspectedId = null;
             OpenPanel();
+            MenuTutorialPanelUI.ShowOnce(allowEnhancement ? MenuTutorialId.Blacksmith : MenuTutorialId.EquipmentInventory, transform);
         }
 
         private void SetEnhancementAccess(bool allowed)

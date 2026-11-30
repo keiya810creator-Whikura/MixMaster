@@ -104,6 +104,7 @@ namespace MixMaster.UI
             decision.SetActive(true);
             if (EventSystem.current != null)
                 EventSystem.current.SetSelectedGameObject(returnButton.gameObject);
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.PlayerDeath, decision.transform);
         }
 
         private static void SetLabel(Button button, string text)

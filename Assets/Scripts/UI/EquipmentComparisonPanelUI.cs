@@ -354,6 +354,7 @@ namespace MixMaster.UI
                 scroll.StopMovement();
                 scroll.verticalNormalizedPosition = 1f;
             }
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.EquipmentComparison, transform);
         }
 
         private static void SetDifferenceColor(Row row, double difference)

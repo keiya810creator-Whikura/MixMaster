@@ -87,6 +87,7 @@ namespace MixMaster.UI
             panel.transform.SetAsLastSibling();
             panel.heading.text = "訓練場";
             panel.RefreshReception();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Training, panel.transform);
         }
 
         private MonsterSO SelectedTarget => training
@@ -305,6 +306,7 @@ namespace MixMaster.UI
             resultRewards.text = "獲得物　なし";
             SetIcon(resultBabyIcon, null);
             resultPanel.SetActive(true);
+            MenuTutorialPanelUI.ShowOnce(training ? MenuTutorialId.TrainingResults : MenuTutorialId.RaidResults, resultPanel.transform);
 
             if (training)
             {
@@ -372,6 +374,7 @@ namespace MixMaster.UI
             }
             performancePanel.Show("個別成績", rows,
                 "与ダメージは対象へ実際に与えた量、回復量は実際に回復したHPです。DPSは戦闘全体の経過時間で計算します。");
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.BattlePerformance, performancePanel.transform);
         }
 
         private void ReturnToReception()

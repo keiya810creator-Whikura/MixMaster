@@ -194,6 +194,7 @@ namespace MixMaster.UI
             if (equipmentPage != null) equipmentPage.SetActive(false);
             if (statusPage != null) statusPage.SetActive(true);
             Refresh();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.PlayerStatus, statusPage != null ? statusPage.transform : transform);
         }
 
         private void Subscribe()

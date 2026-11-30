@@ -76,6 +76,7 @@ namespace MixMaster.UI
             if (materials == null) materials = FindFirstObjectByType<MaterialInventoryManager>();
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.EquipmentEnhancement, transform);
         }
 
         public void Close() => gameObject.SetActive(false);

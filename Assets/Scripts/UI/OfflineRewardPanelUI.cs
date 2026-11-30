@@ -133,6 +133,8 @@ namespace MixMaster.UI
             for (int i = index; i < rows.Count; i++) rows[i].gameObject.SetActive(false);
             Canvas.ForceUpdateCanvases();
             if (rewardsScroll != null && opening) rewardsScroll.verticalNormalizedPosition = 1f;
+            if (opening)
+                MenuTutorialPanelUI.ShowOnce(profile != null ? MenuTutorialId.OfflineRecording : MenuTutorialId.OfflineRewards, transform);
         }
         private static string Difference(OfflineRecordProfile current,
             OfflineRecordProfile previous, OfflineGainKind kind, string id = null)

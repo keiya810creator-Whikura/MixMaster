@@ -58,6 +58,7 @@ namespace MixMaster.UI
             definitions = new MaterialInventoryContent(MonsterCatalogSO.Load(), MapCatalogSO.Load());
             selectedId = null;
             ShowList(); Refresh(true); dirty = false;
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MaterialInventory, transform);
         }
 
         private void BindInventory()

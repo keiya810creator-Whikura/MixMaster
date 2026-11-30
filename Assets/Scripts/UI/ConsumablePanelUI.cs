@@ -77,7 +77,14 @@ namespace MixMaster.UI
             }
             if (game == null) { game = GameManager.Instance; if (game != null) game.GoldChanged += GoldChanged; }
         }
-        public void Show() { gameObject.SetActive(true); transform.SetAsLastSibling(); Connect(); Refresh(); }
+        public void Show()
+        {
+            gameObject.SetActive(true);
+            transform.SetAsLastSibling();
+            Connect();
+            Refresh();
+            MenuTutorialPanelUI.ShowOnce(shopMode ? MenuTutorialId.ConsumableShop : MenuTutorialId.ConsumableInventory, transform);
+        }
         public void Close()
         {
             GameAudio.Play(SoundCue.Back);
