@@ -358,9 +358,9 @@ MainSceneの実体189MBをLFSから読み、ローカルで不足3画面/スキ�
 
 ### タイトル画面
 
-- ビルドは `Assets/Scenes/TitleScene.unity` から起動する。「冒険開始」または既存セーブがある場合の「つづきから」で `MainScene` を非同期で開く。本編の読み込み後にセーブの復元・初期装備・オフライン報酬を処理する。エディターでMainSceneを直接再生して本編を確認することもできる。
+- ビルドは `Assets/Scenes/TitleScene.unity` から起動する。ボタンは一律「冒険開始」。タイトル表示後にマネージャープレファブやモンスター・スキルなどのカタログを非同期で先読みする。押下後は先読み済みのデータを使い、読み込み優先度を上げて `MainScene` を非同期で開く。本編の読み込み後にセーブの復元・初期装備・オフライン報酬を処理する。エディターでMainSceneを直接再生して本編を確認することもできる。
 - 位置やスプライトは `TitleCanvas/SafeArea` 以下で調整する。タイトル画像と金縁ボタンの素材は `Assets/Branding/Title` にある。更新情報本文は `TitleCanvas/SafeArea/UpdatesPanel/WindowBorder/Window/ReleaseNotes/Content` のTextMeshProで編集できる。表示するバージョン番号はPlayer SettingsのVersionに連動する。
-- Unityで確認するときはTitleSceneを開いて再生する。タイトル曲、設定のBGM・SE、更新情報の表示を確認してから冒険を開始し、ゲーム内設定の音量と町BGMを確認する。次の起動でセーブを読み込める場合は「つづきから」が表示される。
+- Unityで確認するときはTitleSceneを開いて再生する。表示直後と、音量設定を開いてからの両方で「冒険開始」を押す。ゲーム内設定の音量と町BGMを確認する。再起動時もボタンは「冒険開始」のまま、既存の冒険を再開できる。
 
 ### ドロップ装備のオプション
 

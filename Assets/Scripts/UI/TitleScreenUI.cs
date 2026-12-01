@@ -14,7 +14,7 @@ namespace MixMaster.UI
     {
         [SerializeField] private string adventureScene = "MainScene";
         [SerializeField] private CanvasGroup menu;
-        [SerializeField] private TMP_Text adventureLabel, menuVersion, loadError;
+        [SerializeField] private TMP_Text menuVersion, loadError;
         [SerializeField] private GameObject loadingPanel;
 
         [Header("設定")]
@@ -30,18 +30,33 @@ namespace MixMaster.UI
 
         private GameObject previousSelection;
         private bool loading;
+        private ResourceRequest[] gameplayAssets;
+        private ThreadPriority? previousLoadingPriority;
 
         private void Awake()
         {
-            if (SaveManager.HasStoredGame)
-                adventureLabel.text = "つづきから";
-
             string version = $"Ver. {Application.version}";
             menuVersion.text = version;
             updatesVersion.text = version;
         }
 
-        private void OnDisable() => GameAudio.SaveVolume();
+        private IEnumerator Start()
+        {
+            // Draw the title before beginning background asset integration.
+            yield return null;
+            if (loading || !Application.CanStreamedLevelBeLoaded(adventureScene))
+                yield break;
+
+            SetLoadingPriority(ThreadPriority.BelowNormal);
+            yield return PreloadGameplayAssets();
+            if (!loading) RestoreLoadingPriority();
+        }
+
+        private void OnDisable()
+        {
+            RestoreLoadingPriority();
+            GameAudio.SaveVolume();
+        }
 
         public void StartAdventure()
         {
@@ -66,6 +81,9 @@ namespace MixMaster.UI
         {
             // Show the loading panel before creating the gameplay managers.
             yield return null;
+            SetLoadingPriority(ThreadPriority.High);
+            yield return PreloadGameplayAssets();
+
             AsyncOperation operation = null;
             try
             {
@@ -80,8 +98,40 @@ namespace MixMaster.UI
             if (operation == null) ShowLoadError();
         }
 
+        private IEnumerator PreloadGameplayAssets()
+        {
+            try
+            {
+                gameplayAssets ??= GameManagersBootstrap.PreloadGameplayAssets();
+            }
+            catch (Exception exception)
+            {
+                // The normal startup also supports loading the assets on demand.
+                Debug.LogException(exception, this);
+                yield break;
+            }
+
+            foreach (ResourceRequest asset in gameplayAssets)
+                if (!asset.isDone)
+                    yield return asset;
+        }
+
+        private void SetLoadingPriority(ThreadPriority priority)
+        {
+            previousLoadingPriority ??= Application.backgroundLoadingPriority;
+            Application.backgroundLoadingPriority = priority;
+        }
+
+        private void RestoreLoadingPriority()
+        {
+            if (!previousLoadingPriority.HasValue) return;
+            Application.backgroundLoadingPriority = previousLoadingPriority.Value;
+            previousLoadingPriority = null;
+        }
+
         private void ShowLoadError()
         {
+            RestoreLoadingPriority();
             loading = false;
             loadingPanel.SetActive(false);
             SetMenuEnabled(true);

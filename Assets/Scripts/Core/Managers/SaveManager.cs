@@ -28,12 +28,10 @@ namespace MixMaster.Core
         private Vector3 lastLocationPosition;
         private float elapsed;
 
-        private static string FilePath =>
+        private string FilePath =>
             Path.Combine(Application.persistentDataPath, SaveFileName);
 
-        public bool HasSaveData => HasStoredGame;
-
-        internal static bool HasStoredGame =>
+        public bool HasSaveData =>
             File.Exists(FilePath) ||
             File.Exists(FilePath + ".bak") ||
             PlayerPrefs.HasKey(SaveKey);

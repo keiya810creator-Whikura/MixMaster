@@ -24,6 +24,17 @@ namespace MixMaster.Core
                 EnsureInitialized();
         }
 
+        /// <summary>Queues the assets read during manager and scene startup.</summary>
+        internal static ResourceRequest[] PreloadGameplayAssets() => new[]
+        {
+            Resources.LoadAsync<GameObject>(SettingsPrefabResourcePath),
+            Resources.LoadAsync<MonsterCatalogSO>(MonsterCatalogSO.ResourcesPath),
+            Resources.LoadAsync<SkillCatalogSO>(SkillCatalogSO.ResourcesPath),
+            Resources.LoadAsync<BreedingRecipeCatalogSO>(BreedingRecipeCatalogSO.ResourcesPath),
+            Resources.LoadAsync<MapCatalogSO>(MapCatalogSO.ResourcesPath),
+            Resources.LoadAsync<EquipmentCatalogSO>(EquipmentCatalogSO.ResourcesPath)
+        };
+
         // Called before MainScene's Awake/OnEnable so its actors can bind the managers.
         internal static void EnsureInitialized()
         {
