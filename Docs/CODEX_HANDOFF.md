@@ -368,3 +368,10 @@ MainSceneの実体189MBをLFSから読み、ローカルで不足3画面/スキ�
 - 各メニューを初めて開くと、画面ごとの操作ガイドを表示する。「わかった」を押すと、メニューごとの既読状態を端末のPlayerPrefsに保存する。既存セーブでも、更新後の初回利用で表示する。鍛冶屋と装備一覧、記録・目標・ヘルプなど、内容が異なる画面はそれぞれ別に記録する。
 - 説明文は `Assets/Scripts/UI/MenuTutorialContent.cs` にまとめる。保存キーは `MixMaster.MenuTutorial.` と `MenuTutorialId` 名を結合する。既存ID名は維持し、新しいメニューを追加するときはIDと本文を登録して、画面を開いた箇所から `MenuTutorialPanelUI.ShowOnce` を呼ぶ。
 - 見た目は `Assets/Resources/UI/ScenePanels/MenuTutorialPanel.prefab` で調整する。MainSceneの編集時は既存のUI配置処理が共有SafeArea直下へ置く。未配置のCanvasではプレファブを読み込んで再利用する。確認時は、未読の配合と装備画面を順に開いてそれぞれの案内を閉じ、同じ画面を開き直してからゲームを再起動し、既読の案内が再表示されないことを確認する。
+
+### ストア提出用のモバイルビルド
+
+- 新規登録用のパッケージIDとBundle IDは両方 `com.whikura.mixmaster`、初回はバージョン1.0／ビルド番号1。既にストアへビルドを送っている場合は、登録と同じID・使用済みの番号より大きい番号を使う。プロジェクトのCompany NameとProduct Nameは、エディター上のセーブを引き続き読み込めるよう従来の値を使う。
+- Androidは最小API 24、対象API 36、ARM64、IL2CPP。AdMobとIAP用の既存のGradle設定を使う。UnityでAndroidをアクティブにし、Publishing SettingsでPlay Consoleのアップロード鍵を設定してから「MixMaster → ビルド → Android Google Play用AAB」を実行する。出力先は `Builds/Android/<日時>/MixMaster.aab`。Play ConsoleのApp Bundle Explorerで対象API、容量、16 KBページサイズ対応を確認する。[Google Playの対象API要件](https://support.google.com/googleplay/android-developer/answer/11926878?hl=ja)
+- iOSはiOS 15以上、実機SDK、IL2CPP。MacでiOSをアクティブにして「MixMaster → ビルド → iOS Xcodeプロジェクト」を実行する。出力先は `Builds/iOS/<日時>/`。CocoaPodsで生成されたワークスペースがあれば開き、XcodeのSigning & Capabilitiesで対象Teamを選び、実機向けにArchiveする。2026年12月時点の提出要件はXcode 26以降とiOS 26 SDK以降。[App StoreのSDK要件](https://developer.apple.com/support/upcoming-requirements/)
+- リポジトリ内のAdMobはテスト用ID。公開用の広告を出す場合は対象アプリのIDと広告ユニットIDを登録する。ストア署名とアーカイブの確認は、開発者の端末で実行する。
