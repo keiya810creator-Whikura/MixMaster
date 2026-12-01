@@ -353,8 +353,14 @@ MainSceneの実体189MBをLFSから読み、ローカルで不足3画面/スキ�
 ### BGMとSE
 
 - 音源は `Assets/素材/Audio` に置き、`Assets/Resources/Audio/GameAudioCatalog.asset` に割り当てる。町は固定、フィールドは別マップへの入場時、ダンジョンは生成完了時に `battle1`〜`battle9` から抽選してループする。直前の戦闘曲は候補から外し、同じ場所でメニューを開いても再生を続ける。
-- タイトル曲はアクティブシーン名 `Title` または `TitleScene` で自動再生する。現時点のBuild SettingsはMainSceneのみ。タイトルを追加するときは上記の名前で作り、BGMが鳴るようシーンにAudioListenerを一つ置く。
+- タイトル曲は `TitleScene` の表示中に自動再生する。タイトルと本編で同じ音量設定を使い、町に入ると既存の町BGMに切り替わる。
 - 提供されたSE22種を戦闘、UI操作、獲得、育成、移動、配合に割り当てる。連続する命中や素材取得は再生間隔の制限で重なりを抑える。リザルトなどのUI表示設定を変えてもSEは再生される。音量の初期値はBGM55％・SE70％。その他設定で個別に0〜100％へ調整でき、音量設定ボタンも同じページを開く。変更はすぐ再生へ反映し、設定を閉じるかアプリを離れると端末に保存する。
+
+### タイトル画面
+
+- ビルドは `Assets/Scenes/TitleScene.unity` から起動する。「冒険開始」または既存セーブがある場合の「つづきから」で `MainScene` を非同期で開く。本編の読み込み後にセーブの復元・初期装備・オフライン報酬を処理する。エディターでMainSceneを直接再生して本編を確認することもできる。
+- 位置やスプライトは `TitleCanvas/SafeArea` 以下で調整する。タイトル画像と金縁ボタンの素材は `Assets/Branding/Title` にある。更新情報本文は `TitleCanvas/SafeArea/UpdatesPanel/WindowBorder/Window/ReleaseNotes/Content` のTextMeshProで編集できる。表示するバージョン番号はPlayer SettingsのVersionに連動する。
+- Unityで確認するときはTitleSceneを開いて再生する。タイトル曲、設定のBGM・SE、更新情報の表示を確認してから冒険を開始し、ゲーム内設定の音量と町BGMを確認する。次の起動でセーブを読み込める場合は「つづきから」が表示される。
 
 ### ドロップ装備のオプション
 

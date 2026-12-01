@@ -28,10 +28,12 @@ namespace MixMaster.Core
         private Vector3 lastLocationPosition;
         private float elapsed;
 
-        private string FilePath =>
+        private static string FilePath =>
             Path.Combine(Application.persistentDataPath, SaveFileName);
 
-        public bool HasSaveData =>
+        public bool HasSaveData => HasStoredGame;
+
+        internal static bool HasStoredGame =>
             File.Exists(FilePath) ||
             File.Exists(FilePath + ".bak") ||
             PlayerPrefs.HasKey(SaveKey);
@@ -44,8 +46,13 @@ namespace MixMaster.Core
             SceneManager.sceneLoaded += HandleSceneLoaded;
         }
 
-        private void Start()
+        private IEnumerator Start()
         {
+            // The title starts creating managers just before loading the world.
+            // Wait for the world before reading, granting or writing game data.
+            while (GameManagersBootstrap.IsTitleScene(SceneManager.GetActiveScene()))
+                yield return null;
+
             // Other manager components are created by the bootstrap before
             // Start. Restore once; no save is made over existing data first.
             bool loaded = LoadGame();

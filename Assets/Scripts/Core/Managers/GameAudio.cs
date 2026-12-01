@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -87,9 +86,7 @@ namespace MixMaster.Core
 
         private void OnActiveSceneChanged(Scene previous, Scene currentScene)
         {
-            string name = currentScene.name;
-            if (string.Equals(name, "TitleScene", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(name, "Title", StringComparison.OrdinalIgnoreCase))
+            if (GameManagersBootstrap.IsTitleScene(currentScene))
                 SetMusic(Music.Title, null);
             else
                 SetMusic(Music.None, null);
