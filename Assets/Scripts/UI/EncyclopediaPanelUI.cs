@@ -122,6 +122,9 @@ namespace MixMaster.UI
                 emptyText.text = kind == EncyclopediaKind.Monster ? "モンスターデータがありません" : "装備データがありません";
                 emptyText.gameObject.SetActive(Count == 0);
             }
+
+            MenuTutorialPanelUI.ShowOnce(kind == EncyclopediaKind.Monster
+                ? MenuTutorialId.MonsterEncyclopedia : MenuTutorialId.EquipmentEncyclopedia, transform);
         }
 
         private int Count => kind == EncyclopediaKind.Monster ? monsters.Count : equipment.Count;
@@ -328,6 +331,7 @@ namespace MixMaster.UI
                     journal?.RegisterBreedingGoal(monster.monsterId, monster.displayName);
                     ShowReverse(monster);
                 });
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.BreedingRecipes, reversePanel.transform);
         }
 
         private void ShowReverseParents(MonsterSO child, DiscoveredBreedingRecipe recipe)

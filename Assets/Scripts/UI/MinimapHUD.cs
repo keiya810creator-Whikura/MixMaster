@@ -58,7 +58,7 @@ namespace MixMaster.UI
                 return;
             }
             dotTemplate.gameObject.SetActive(false);
-            visibilityToggle.onValueChanged.AddListener(SetVisible);
+            visibilityToggle.onValueChanged.AddListener(HandleVisibilityToggled);
             SetVisible(visibilityToggle.isOn);
         }
 
@@ -77,7 +77,14 @@ namespace MixMaster.UI
 
         private void OnDestroy()
         {
-            if (visibilityToggle != null) visibilityToggle.onValueChanged.RemoveListener(SetVisible);
+            if (visibilityToggle != null) visibilityToggle.onValueChanged.RemoveListener(HandleVisibilityToggled);
+        }
+
+        private void HandleVisibilityToggled(bool visible)
+        {
+            SetVisible(visible);
+            if (visible && mapPanel != null)
+                MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Minimap, mapPanel.transform);
         }
 
         public void SetVisible(bool visible)

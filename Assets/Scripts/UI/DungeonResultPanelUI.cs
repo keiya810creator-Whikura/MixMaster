@@ -109,6 +109,7 @@ namespace MixMaster.UI
             }
             Canvas.ForceUpdateCanvases();
             if (equipmentScroll != null) equipmentScroll.verticalNormalizedPosition = 1f;
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.DungeonResults, transform);
         }
 
         private RewardItemRowUI GetRewardRow(int index)
@@ -155,6 +156,8 @@ namespace MixMaster.UI
             if (award == null || usedReturn) return;
             if (detailPanel != null) detailPanel.Close();
             detailPanel = DungeonEquipmentDetailPanelUI.Show(transform, award);
+            if (detailPanel != null)
+                MenuTutorialPanelUI.ShowOnce(MenuTutorialId.DungeonRewardEquipment, detailPanel.transform);
         }
     }
 }

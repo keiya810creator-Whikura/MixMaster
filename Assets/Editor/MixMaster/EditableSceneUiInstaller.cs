@@ -103,6 +103,7 @@ namespace MixMaster.EditorTools
                     p => new SerializedObject(p).FindProperty("trainingView").boolValue, ref changed);
                 var teleport = PlacePanel<VillageTeleportPanelUI>(scene, body, "VillageTeleportPanel", null, ref changed);
                 PlacePanel<PlayerDeathPanelUI>(scene, safeArea, "PlayerDeathPanel", null, ref changed);
+                PlacePanel<MenuTutorialPanelUI>(scene, safeArea, "MenuTutorialPanel", null, ref changed);
                 var router = First<MapBuildingUIRouter>(scene);
                 Assign(router, "raidPanel", raid, ref changed);
                 Assign(router, "teleportPanel", teleport, ref changed);

@@ -76,6 +76,7 @@ namespace MixMaster.UI
             }
             catalog = MonsterCatalogSO.Load();
             CancelConfirmation(); SelectSlot(Mathf.Clamp(selectedSlot, 0, PartyPresetData.MaxPresets - 1));
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.PartyPresets, transform);
         }
 
         private void Unsubscribe()

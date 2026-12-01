@@ -104,6 +104,13 @@ namespace MixMaster.UI
             if (page == GameGuidePage.Goals) UpdateChoices();
             if (page == GameGuidePage.Help) ShowHelp(0);
             gameObject.SetActive(true); transform.SetAsLastSibling(); refreshAt = 0; Refresh();
+            MenuTutorialId tutorial = page switch
+            {
+                GameGuidePage.Records => MenuTutorialId.Records,
+                GameGuidePage.Goals => MenuTutorialId.Goals,
+                _ => MenuTutorialId.Help
+            };
+            MenuTutorialPanelUI.ShowOnce(tutorial, transform);
         }
         private void Update()
         {

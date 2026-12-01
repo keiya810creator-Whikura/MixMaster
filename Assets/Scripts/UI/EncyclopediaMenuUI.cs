@@ -70,6 +70,7 @@ namespace MixMaster.UI
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
             ShowSelection();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.EncyclopediaMenu, selectionRoot != null ? selectionRoot.transform : transform);
         }
 
         private void ShowSelection()
@@ -133,6 +134,7 @@ namespace MixMaster.UI
                     }
                 }
             rewardPanel.Show("図鑑達成報酬", rows, "獲得履歴を集計します。各報酬は1回ずつ受け取れます。", keepPage: true);
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.CollectionRewards, rewardPanel.transform);
         }
 
         public void Close()

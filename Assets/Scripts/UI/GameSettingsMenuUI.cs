@@ -102,6 +102,7 @@ namespace MixMaster.UI
                 PurchaseManager.Instance.Changed += RefreshPurchases;
             }
             ShowSelection(); Refresh();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Settings, selectionRoot != null ? selectionRoot.transform : transform);
         }
 
         private void Unsubscribe()
@@ -190,6 +191,7 @@ namespace MixMaster.UI
 
             ShowPage("ショップ", purchasePage);
             RefreshPurchases();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Purchases, purchasePage.transform);
         }
 
         private void MatchPurchaseFont(TMP_Text label)
@@ -225,6 +227,7 @@ namespace MixMaster.UI
             effectVolumeSlider.SetValueWithoutNotify(GameAudio.EffectVolume);
             musicVolumeText.text = $"BGM  {GameAudio.MusicVolume}%";
             effectVolumeText.text = $"SE  {GameAudio.EffectVolume}%";
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.DisplayAndAudio, otherSettingsRoot.transform);
         }
 
         public void ShowVolume() => ShowOther();

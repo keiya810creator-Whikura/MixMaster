@@ -1,0 +1,142 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace MixMaster.UI
+{
+    [DisallowMultipleComponent]
+    public sealed class MenuTutorialPanelUI : MonoBehaviour
+    {
+        private const string ResourcePath = "UI/ScenePanels/MenuTutorialPanel";
+        private const string SeenPrefix = "MixMaster.MenuTutorial.";
+
+        [SerializeField] private TMP_Text titleText;
+        [SerializeField] private TMP_Text bodyText;
+        [SerializeField] private ScrollRect bodyScroll;
+        [SerializeField] private Button acknowledgeButton;
+
+        private readonly List<(MenuTutorialId id, Transform window)> visits =
+            new List<(MenuTutorialId, Transform)>();
+        private GameObject previousSelection;
+
+        private void Awake() => acknowledgeButton.onClick.AddListener(Acknowledge);
+        private void OnDestroy() => acknowledgeButton.onClick.RemoveListener(Acknowledge);
+
+        internal static void ShowOnce(MenuTutorialId id, Transform window)
+        {
+            if (!Application.isPlaying || !IsOpen(window) || HasRead(id)) return;
+            Canvas canvas = window.GetComponentInParent<Canvas>();
+            if (canvas == null || canvas.rootCanvas.renderMode == RenderMode.WorldSpace) return;
+
+            Transform root = canvas.rootCanvas.transform;
+            var tutorial = root.GetComponentInChildren<MenuTutorialPanelUI>(true);
+            if (tutorial == null)
+            {
+                var prefab = Resources.Load<MenuTutorialPanelUI>(ResourcePath);
+                if (prefab == null)
+                {
+                    Debug.LogWarning("[MenuTutorial] チュートリアルのPrefabが見つかりません。", window);
+                    return;
+                }
+
+                Transform safeArea = root.Find("SafeArea") ?? root.Find("SafeAreaHUD");
+                Transform parent = IsOpen(safeArea) ? safeArea : root;
+                tutorial = Instantiate(prefab, parent, false);
+            }
+
+            if (IsOpen(tutorial.transform.parent) && tutorial.enabled)
+                tutorial.PushVisit(id, window);
+        }
+
+        private static bool IsOpen(Transform window) =>
+            window != null && window.gameObject.activeInHierarchy;
+
+        private static bool HasRead(MenuTutorialId id) => PlayerPrefs.GetInt(SeenPrefix + id) == 1;
+
+        private void PushVisit(MenuTutorialId id, Transform window)
+        {
+            if (visits.Count > 0 && visits[visits.Count - 1] == (id, window)) return;
+
+            var events = EventSystem.current;
+            if (events != null && events.currentSelectedGameObject != acknowledgeButton.gameObject)
+                previousSelection = events.currentSelectedGameObject;
+
+            // A shared panel may be opened in a different mode while already visible.
+            for (int i = visits.Count - 1; i >= 0; i--)
+                if (visits[i].id == id || visits[i].window == window)
+                    visits.RemoveAt(i);
+
+            visits.Add((id, window));
+            ShowLatestVisit();
+        }
+
+        private void LateUpdate()
+        {
+            if (visits.Count > 0 && !IsOpen(visits[visits.Count - 1].window))
+                ShowLatestVisit();
+        }
+
+        private void ShowLatestVisit()
+        {
+            while (visits.Count > 0)
+            {
+                var visit = visits[visits.Count - 1];
+                if (!IsOpen(visit.window) || HasRead(visit.id))
+                {
+                    visits.RemoveAt(visits.Count - 1);
+                    continue;
+                }
+
+                var copy = MenuTutorialContent.Get(visit.id);
+                titleText.text = copy.title;
+                bodyText.text = copy.body;
+                gameObject.SetActive(true);
+                bodyScroll.StopMovement();
+                bodyScroll.verticalNormalizedPosition = 1f;
+                acknowledgeButton.Select();
+                return;
+            }
+
+            gameObject.SetActive(false);
+        }
+
+        private void Acknowledge()
+        {
+            if (visits.Count == 0) return;
+            int last = visits.Count - 1;
+            var visit = visits[last];
+            visits.RemoveAt(last);
+
+            if (IsOpen(visit.window))
+            {
+                try
+                {
+                    PlayerPrefs.SetInt(SeenPrefix + visit.id, 1);
+                    PlayerPrefs.Save();
+                }
+                catch (PlayerPrefsException exception)
+                {
+                    Debug.LogWarning("[MenuTutorial] 既読状態の保存に失敗しました。 " + exception.Message, this);
+                }
+            }
+
+            ShowLatestVisit();
+        }
+
+        private void OnDisable()
+        {
+            visits.Clear();
+            var events = EventSystem.current;
+            if (events != null && (events.currentSelectedGameObject == null ||
+                events.currentSelectedGameObject == acknowledgeButton.gameObject))
+            {
+                events.SetSelectedGameObject(previousSelection != null && previousSelection.activeInHierarchy
+                    ? previousSelection
+                    : null);
+            }
+            previousSelection = null;
+        }
+    }
+}

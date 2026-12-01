@@ -138,6 +138,7 @@ namespace MixMaster.UI
             Refresh();
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.EquipmentAutoSell, transform);
         }
 
         public void OpenMonsters()
@@ -154,6 +155,7 @@ namespace MixMaster.UI
             Refresh();
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterAutoSell, transform);
         }
 
         private void Refresh()

@@ -237,6 +237,7 @@ namespace MixMaster.UI
             }
 
             Refresh();
+            MenuTutorialPanelUI.ShowOnce(readOnlyMode ? MenuTutorialId.MonsterPreview : MenuTutorialId.MonsterDetail, transform);
         }
 
         public void Hide()
@@ -468,6 +469,7 @@ namespace MixMaster.UI
                 SetFamilyNode(i + 1, selectedRecord.GetAncestor(i)?.monsterId);
             familyTreePanel.SetAsLastSibling();
             familyTreePanel.gameObject.SetActive(true);
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.FamilyTree, familyTreePanel);
         }
 
         private void CloseFamilyTree()
@@ -1110,6 +1112,7 @@ namespace MixMaster.UI
             RefreshComparison();
             comparisonPanel.SetAsLastSibling();
             comparisonPanel.gameObject.SetActive(true);
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterComparison, comparisonPanel);
         }
 
         private void CloseComparison()
