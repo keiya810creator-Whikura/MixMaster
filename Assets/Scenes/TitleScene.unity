@@ -330,7 +330,6 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   adventureScene: MainScene
   menu: {fileID: 1019}
-  adventureLabel: {fileID: 1028}
   menuVersion: {fileID: 1050}
   loadError: {fileID: 1054}
   loadingPanel: {fileID: 1187}
@@ -4525,7 +4524,7 @@ MonoBehaviour:
       m_Calls: []
   m_text: "タイトル画面を追加しました。
 
-・セーブデータがあれば「つづきから」で冒険を再開できます。
+・「冒険開始」で、保存済みの冒険を再開できます。
 ・タイトルの設定からBGMとSEの音量を変更できます。"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: de141f0800be2de4f82a204eb4a00620, type: 2}

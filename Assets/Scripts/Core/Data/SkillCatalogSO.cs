@@ -8,6 +8,8 @@ namespace MixMaster.Core
     [CreateAssetMenu(menuName = "MixMaster/Data/スキル一覧")]
     public sealed class SkillCatalogSO : ScriptableObject
     {
+        internal const string ResourcesPath = "Skills/SkillCatalog";
+
         public List<SkillSO> skills = new List<SkillSO>();
         public List<SkillSO> humanSkills = new List<SkillSO>();
         private readonly Dictionary<string, SkillSO> byId = new Dictionary<string, SkillSO>(StringComparer.Ordinal);
@@ -77,6 +79,6 @@ namespace MixMaster.Core
         private void OnValidate() => InvalidateIndex();
 #endif
 
-        public static SkillCatalogSO Load() => Resources.Load<SkillCatalogSO>("Skills/SkillCatalog");
+        public static SkillCatalogSO Load() => Resources.Load<SkillCatalogSO>(ResourcesPath);
     }
 }
