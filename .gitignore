@@ -21,3 +21,12 @@
 *.opendb
 *.VC.db
 *.log
+
+# Mobile build artifacts and local signing files
+*.aab
+*.apk
+*.ipa
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
