@@ -1,18 +1,31 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace MixMaster.Core
 {
     /// <summary>
-    /// Loads a user-configurable prefab from Resources before the first scene.
+    /// Loads a user-configurable prefab from Resources before gameplay.
     /// Without a prefab, retains the old automatically generated managers.
     /// </summary>
     public static class GameManagersBootstrap
     {
         public const string RootName = "_GameManagers";
         public const string SettingsPrefabResourcePath = "Managers/GameManagers";
+        internal const string TitleSceneName = "TitleScene";
+
+        internal static bool IsTitleScene(Scene scene) =>
+            string.Equals(scene.name, TitleSceneName, System.StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(scene.name, "Title", System.StringComparison.OrdinalIgnoreCase);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Initialize()
+        {
+            if (!IsTitleScene(SceneManager.GetActiveScene()))
+                EnsureInitialized();
+        }
+
+        // Called before MainScene's Awake/OnEnable so its actors can bind the managers.
+        internal static void EnsureInitialized()
         {
             GameObject root = GameObject.Find(RootName);
             if (root == null)

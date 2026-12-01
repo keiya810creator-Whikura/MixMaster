@@ -56,6 +56,7 @@ namespace MixMaster.UI
         private static void SceneLoaded(Scene scene,LoadSceneMode mode)=>EnsureScreen();
         private static SkillScreenUI EnsureScreen()
         {
+            if (GameManagersBootstrap.IsTitleScene(SceneManager.GetActiveScene())) return null;
             var existing=FindFirstObjectByType<SkillScreenUI>(FindObjectsInactive.Include);
             if(existing!=null)return existing;
             Canvas canvas=null;foreach(var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))if(c.isRootCanvas&&c.renderMode!=RenderMode.WorldSpace){canvas=c;break;}if(canvas==null)return null;

@@ -38,6 +38,7 @@ namespace MixMaster.UI
         private static void SceneLoaded(Scene scene, LoadSceneMode mode) => EnsureHUD();
         private static void EnsureHUD()
         {
+            if (GameManagersBootstrap.IsTitleScene(SceneManager.GetActiveScene())) return;
             if (FindFirstObjectByType<GoalTrackerHUD>(FindObjectsInactive.Include) != null) return;
             foreach (Canvas canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
             {
