@@ -10,7 +10,8 @@ namespace MixMaster.UI
         EncyclopediaMenu, MonsterEncyclopedia, EquipmentEncyclopedia, CollectionRewards, BreedingRecipes,
         Settings, DisplayAndAudio, Records, Goals, Help, Purchases, Minimap, Teleport,
         Altar, DungeonEntrance, DungeonResults, DungeonRewardEquipment, Breeding, Reincarnation,
-        Blacksmith, EquipmentEnhancement, ConsumableShop, OfflineRecording, OfflineRewards, PlayerDeath
+        Blacksmith, EquipmentEnhancement, ConsumableShop, OfflineRecording, OfflineRewards, PlayerDeath,
+        OfflineRecordingStart
     }
 
     internal static class MenuTutorialContent
@@ -156,6 +157,10 @@ namespace MixMaster.UI
             MenuTutorialId.ConsumableShop => ("消耗品屋",
                 "購入数を選び、回復薬・鈴・帰還の翼などの「購入」を押してください。所持ゴールドと必要額を確認できます。\n\n" +
                 "買った品は消耗品インベントリから使用でき、ショートカットにも登録できます。"),
+            MenuTutorialId.OfflineRecordingStart => ("記録モード",
+                "3分間、普段どおり冒険してください。獲得した素材・ゴールド・経験値を記録します。\n\n" +
+                "結果画面で「上書きする」を押すと、アプリを閉じていた時間に応じて、記録した獲得ペースの半分をオフライン報酬として受け取れます。\n\n" +
+                "「わかった」を押すと計測を開始します。"),
             MenuTutorialId.OfflineRecording => ("記録モードの結果",
                 "3分間で獲得した素材・ゴールド・経験値を、1分あたりで表示します。前回の記録がある場合は差分を確認できます。\n\n" +
                 "「上書きする」を押すと、その獲得ペースを基に次回からのオフライン報酬が計算されます。"),

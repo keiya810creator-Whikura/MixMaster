@@ -80,6 +80,10 @@ namespace MixMaster.Core
         public CharacterStats UnmodifiedStats => effectiveStats ?? stats;
         public CharacterStats Stats => MixMaster.Combat.SkillActor.PlayerActor != null
             ? MixMaster.Combat.SkillActor.PlayerActor.Effective(UnmodifiedStats) : UnmodifiedStats;
+
+        internal float MovementSpeed => ScaleMovementSpeed(Stats.moveSpeed);
+        internal static float ScaleMovementSpeed(float speed) => Mathf.Max(0f, speed) * 1.5f;
+
         public bool TrySpendSkillPoints(int amount)
         {
             if (amount < 0 || skillPoints < amount) return false;

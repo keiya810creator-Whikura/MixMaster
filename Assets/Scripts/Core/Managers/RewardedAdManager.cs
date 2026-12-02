@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 #if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
 using System.Threading;
 using GoogleMobileAds.Api;
@@ -44,10 +45,13 @@ namespace MixMaster.Core
             Instance = this;
         }
 
-        private void Start()
+        private IEnumerator Start()
         {
 #if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
-            if (Instance != this) return;
+            if (Instance != this) yield break;
+#if UNITY_IOS && !UNITY_EDITOR
+            yield return new WaitUntil(() => IosTrackingAuthorization.IsReady);
+#endif
             MobileAds.Initialize(status => MobileAdsEventExecutor.ExecuteInUpdate(() =>
             {
                 if (this == null) return;
@@ -56,6 +60,7 @@ namespace MixMaster.Core
                 else Debug.LogWarning("[AdMob] 初期化に失敗しました。", this);
             }));
 #endif
+            yield break;
         }
 
         private void Update()
