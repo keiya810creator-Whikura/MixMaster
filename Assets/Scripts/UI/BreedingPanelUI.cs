@@ -28,6 +28,7 @@ namespace MixMaster.UI
         [SerializeField] private EquipmentManager equipmentManager;
 
         [Header("UI")]
+        [SerializeField] private TMP_Text parentSelectionHint;
         [SerializeField] private Button parentAButton;
         [SerializeField] private Button parentBButton;
         [SerializeField] private Button parentADetailButton;
@@ -93,6 +94,7 @@ namespace MixMaster.UI
         private Button charmButton;
         private TMP_Text charmLabel;
         private bool useCharm;
+        private string originalParentSelectionHint;
 
         [Serializable]
         private sealed class CandidateRow
@@ -105,11 +107,19 @@ namespace MixMaster.UI
 
         private void Awake()
         {
+            if (parentSelectionHint == null && successRateText != null)
+                parentSelectionHint = successRateText.transform.parent?.Find("Helper")?.GetComponent<TMP_Text>();
+            if (parentSelectionHint != null)
+                originalParentSelectionHint = parentSelectionHint.text;
             CollectSavedCandidateRows();
             WireButtons();
         }
 
-        private void OnDisable() => confirmationVersion++;
+        private void OnDisable()
+        {
+            confirmationVersion++;
+            if (monsterManager != null) monsterManager.MonsterLeveledUp -= HandleParentLevelUp;
+        }
 
         /// <summary>
         /// Editor-authored Prefabs do not serialize the private CandidateRow
@@ -150,6 +160,7 @@ namespace MixMaster.UI
             EnsureRecipeFilter();
             if (recipeOnlyToggle != null) recipeOnlyToggle.SetIsOnWithoutNotify(false);
             EnsureReferences();
+            if (monsterManager != null) monsterManager.MonsterLeveledUp += HandleParentLevelUp;
             parentAUniqueId = null;
             parentBUniqueId = null;
             previewChild = null;
@@ -799,16 +810,15 @@ namespace MixMaster.UI
         {
             EnsureReferences();
             RefreshMaterialControls();
-            UpdateSelectedCard(parentAUniqueId, parentAText, parentAIcon, "親Aを選択");
-            UpdateSelectedCard(parentBUniqueId, parentBText, parentBIcon, "親Bを選択");
+            OwnedMonsterRecord a = monsterManager != null ? monsterManager.FindOwnedMonster(parentAUniqueId) : null;
+            OwnedMonsterRecord b = monsterManager != null ? monsterManager.FindOwnedMonster(parentBUniqueId) : null;
+            UpdateSelectedCard(a, parentAText, parentAIcon, "親Aを選択");
+            UpdateSelectedCard(b, parentBText, parentBIcon, "親Bを選択");
+            RefreshParentLevelBonus(a, b);
             if (parentADetailButton != null)
-                parentADetailButton.interactable =
-                    monsterManager != null &&
-                    monsterManager.FindOwnedMonster(parentAUniqueId) != null;
+                parentADetailButton.interactable = a != null;
             if (parentBDetailButton != null)
-                parentBDetailButton.interactable =
-                    monsterManager != null &&
-                    monsterManager.FindOwnedMonster(parentBUniqueId) != null;
+                parentBDetailButton.interactable = b != null;
             if (selectionHeader != null)
                 selectionHeader.text = (selectingParent == 0 ? "親A" : "親B") +
                     "を選択（各個体をタップ）";
@@ -829,11 +839,31 @@ namespace MixMaster.UI
             RefreshCandidateRows();
         }
 
-        private void UpdateSelectedCard(
-            string uniqueId, TMP_Text text, Image icon, string fallback)
+        private void HandleParentLevelUp(OwnedMonsterRecord monster)
         {
-            OwnedMonsterRecord record = monsterManager != null
-                ? monsterManager.FindOwnedMonster(uniqueId) : null;
+            if (monster.uniqueId == parentAUniqueId || monster.uniqueId == parentBUniqueId)
+                RefreshAll();
+        }
+
+        private void RefreshParentLevelBonus(OwnedMonsterRecord a, OwnedMonsterRecord b)
+        {
+            if (parentSelectionHint == null) return;
+            if (a == null || b == null)
+            {
+                parentSelectionHint.text = originalParentSelectionHint;
+                return;
+            }
+
+            long totalLevel = BreedingIndividualValueBonus.TotalLevel(a, b);
+            int points = BreedingIndividualValueBonus.GetPoints(totalLevel);
+            int targets = BreedingIndividualValueBonus.GetMaxTargetCount(a, b, points);
+            string bonus = targets > 0 ? $"あり（最大{targets}項目に各＋{points}）" : "なし";
+            parentSelectionHint.text = $"親の合計Lv.{totalLevel:N0}　個体値ボーナス{bonus}";
+        }
+
+        private void UpdateSelectedCard(
+            OwnedMonsterRecord record, TMP_Text text, Image icon, string fallback)
+        {
             if (record == null)
             {
                 if (text != null) text.text = fallback;
@@ -1248,9 +1278,9 @@ namespace MixMaster.UI
 
             TMP_Text heading = Label(card.transform, "Heading", "モンスター配合屋", 31f, 43f);
             heading.alignment = TextAlignmentOptions.Center;
-            TMP_Text helper = Label(card.transform, "Helper",
+            panel.parentSelectionHint = Label(card.transform, "Helper",
                 "親2体を選び、結果を確認して配合します", 18f, 30f);
-            helper.alignment = TextAlignmentOptions.Center;
+            panel.parentSelectionHint.alignment = TextAlignmentOptions.Center;
 
             GameObject parentRow = LayoutRow(card.transform, "Parents", 88f);
             panel.parentAButton = ParentButton(parentRow.transform, "ParentA",
