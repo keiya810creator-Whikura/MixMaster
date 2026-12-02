@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -17,18 +18,18 @@ namespace MixMaster.UI
         [SerializeField] private ScrollRect bodyScroll;
         [SerializeField] private Button acknowledgeButton;
 
-        private readonly List<(MenuTutorialId id, Transform window)> visits =
-            new List<(MenuTutorialId, Transform)>();
+        private readonly List<(MenuTutorialId id, Transform window, Action onAcknowledged)> visits =
+            new List<(MenuTutorialId, Transform, Action)>();
         private GameObject previousSelection;
 
         private void Awake() => acknowledgeButton.onClick.AddListener(Acknowledge);
         private void OnDestroy() => acknowledgeButton.onClick.RemoveListener(Acknowledge);
 
-        internal static void ShowOnce(MenuTutorialId id, Transform window)
+        internal static bool ShowOnce(MenuTutorialId id, Transform window, Action onAcknowledged = null)
         {
-            if (!Application.isPlaying || !IsOpen(window) || HasRead(id)) return;
+            if (!Application.isPlaying || !IsOpen(window) || HasRead(id)) return false;
             Canvas canvas = window.GetComponentInParent<Canvas>();
-            if (canvas == null || canvas.rootCanvas.renderMode == RenderMode.WorldSpace) return;
+            if (canvas == null || canvas.rootCanvas.renderMode == RenderMode.WorldSpace) return false;
 
             Transform root = canvas.rootCanvas.transform;
             var tutorial = root.GetComponentInChildren<MenuTutorialPanelUI>(true);
@@ -38,7 +39,7 @@ namespace MixMaster.UI
                 if (prefab == null)
                 {
                     Debug.LogWarning("[MenuTutorial] チュートリアルのPrefabが見つかりません。", window);
-                    return;
+                    return false;
                 }
 
                 Transform safeArea = root.Find("SafeArea") ?? root.Find("SafeAreaHUD");
@@ -46,8 +47,9 @@ namespace MixMaster.UI
                 tutorial = Instantiate(prefab, parent, false);
             }
 
-            if (IsOpen(tutorial.transform.parent) && tutorial.enabled)
-                tutorial.PushVisit(id, window);
+            if (!IsOpen(tutorial.transform.parent) || !tutorial.enabled) return false;
+            tutorial.PushVisit(id, window, onAcknowledged);
+            return true;
         }
 
         private static bool IsOpen(Transform window) =>
@@ -55,9 +57,13 @@ namespace MixMaster.UI
 
         private static bool HasRead(MenuTutorialId id) => PlayerPrefs.GetInt(SeenPrefix + id) == 1;
 
-        private void PushVisit(MenuTutorialId id, Transform window)
+        private void PushVisit(MenuTutorialId id, Transform window, Action onAcknowledged)
         {
-            if (visits.Count > 0 && visits[visits.Count - 1] == (id, window)) return;
+            if (visits.Count > 0)
+            {
+                var latest = visits[visits.Count - 1];
+                if (latest.id == id && latest.window == window) return;
+            }
 
             var events = EventSystem.current;
             if (events != null && events.currentSelectedGameObject != acknowledgeButton.gameObject)
@@ -68,7 +74,7 @@ namespace MixMaster.UI
                 if (visits[i].id == id || visits[i].window == window)
                     visits.RemoveAt(i);
 
-            visits.Add((id, window));
+            visits.Add((id, window, onAcknowledged));
             ShowLatestVisit();
         }
 
@@ -109,7 +115,8 @@ namespace MixMaster.UI
             var visit = visits[last];
             visits.RemoveAt(last);
 
-            if (IsOpen(visit.window))
+            bool acknowledged = IsOpen(visit.window);
+            if (acknowledged)
             {
                 try
                 {
@@ -123,6 +130,7 @@ namespace MixMaster.UI
             }
 
             ShowLatestVisit();
+            if (acknowledged) visit.onAcknowledged?.Invoke();
         }
 
         private void OnDisable()

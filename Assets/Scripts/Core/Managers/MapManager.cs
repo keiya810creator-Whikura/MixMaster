@@ -39,7 +39,7 @@ namespace MixMaster.Core
                 return;
             }
             CurrentMapId = mapId ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(CurrentMapId)) visitedMaps.Add(CurrentMapId);
+            bool firstVisit = !string.IsNullOrWhiteSpace(CurrentMapId) && visitedMaps.Add(CurrentMapId);
 
             if (GameManager.Instance != null)
             {
@@ -50,6 +50,7 @@ namespace MixMaster.Core
             GameAudio.EnterStage(CurrentMapId);
             MapChanged?.Invoke(CurrentMapId);
             ShowStageName();
+            if (firstVisit) StageEntryReview.OnFirstVisit(this);
         }
 
         public void EnterTown(string townMapId)

@@ -115,6 +115,14 @@ namespace MixMaster.UI
         {
             if (claiming || playerDefeated || manager == null) return;
             if (manager.PendingProfile != null) { ShowRecording(); return; }
+            if (recordControls != null && MenuTutorialPanelUI.ShowOnce(
+                MenuTutorialId.OfflineRecordingStart, recordControls.transform, StartRecording)) return;
+            StartRecording();
+        }
+
+        private void StartRecording()
+        {
+            if (!isActiveAndEnabled || claiming || playerDefeated || manager == null) return;
             MapManager map = FindFirstObjectByType<MapManager>();
             if (!manager.TryBeginRecording(map != null ? map.CurrentMapId : string.Empty, out string error))
                 Debug.LogWarning("[OfflineReward] " + error, this);

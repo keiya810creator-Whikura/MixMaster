@@ -304,7 +304,7 @@ namespace MixMaster.UI
                 "クリティカル率         " + FormatPercent(s.criticalRate) +
                 "\nクリティカル倍率     x" +
                 s.criticalMultiplier.ToString("0.##") +
-                "\n移動速度                 " + s.moveSpeed.ToString("0.##") +
+                "\n移動速度                 " + PlayerManager.ScaleMovementSpeed(s.moveSpeed).ToString("0.##") +
                 "\n攻撃速度                 " + s.attackSpeed.ToString("0.##") +
                 "\n攻撃範囲                 " + s.attackRange.ToString("0.##") +
                 "\nドロップ率補正         +" +
