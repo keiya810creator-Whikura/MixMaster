@@ -546,8 +546,8 @@ namespace MixMaster.Core
         /// Consumes both parents even on failed breeding (default). Equipment
         /// is returned to inventory. Future purchases may pass true for
         /// preserveParentsOnFailure without changing the failure roll.
-        /// Success inherits each of the 11 IVs independently from either
-        /// parent, and randomly inherits either parent's title (including none).
+        /// Success inherits each of the 11 IVs from either parent, then applies
+        /// the parent-level bonus. Either parent's title can be inherited.
         /// A child without an inherited title has a 10% chance to roll its own.
         /// </summary>
         public bool TryCompleteBreedingAttempt(
@@ -598,6 +598,7 @@ namespace MixMaster.Core
                 if (string.IsNullOrWhiteSpace(inheritedTitleId))
                     inheritedTitleId = MonsterDropRoller.RollTitle(
                         childSpecies.titlePool, 0.10f)?.titleId ?? string.Empty;
+                BreedingIndividualValueBonus.Apply(inheritedIvs, parentA, parentB);
             }
 
             JournalMonster[] ancestors = null;
