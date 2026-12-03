@@ -183,6 +183,7 @@ namespace MixMaster.Core
             player?.InitializeStartingLevel(StartingPlayerLevel);
             EnsureStarterEquipment(equipToPlayer: true);
             player?.RestoreFullResources();
+            GetComponent<SkillProgressionManager>()?.InitializeStartingPlayerSkills();
             GetComponent<MonsterManager>()?.GrantStarterParty();
         }
 

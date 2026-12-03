@@ -22,7 +22,7 @@ MonoBehaviour:
   category: 0
   powerSource: 2
   targetType: 1
-  mpCost: 1
+  mpCost: 3
   powerMultiplier: 1.162
   useOwnerElement: 0
   overrideElement: 3
