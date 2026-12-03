@@ -42,16 +42,17 @@ MonoBehaviour:
     dropRateBonus: 0
   attackType: 1
   detectionRange: 3.6
-  projectilePrefab: {fileID: 0}
-  projectileSpeed: 0.1
-  projectileLifetime: 0.1
+  projectilePrefab: {fileID: 8807645589909973168, guid: 3df54f70aab461c4c9e967d100ef335b, type: 3}
+  projectileSpeed: 7
+  projectileLifetime: 3
   projectileHoming: 0
   baseRespawnInterval: 0
   uniqueMaterial: {fileID: 0}
   materialBaseDropRate: 0
   baseMonsterDropRate: 0.0001
   experienceReward: 0
-  titlePool: []
+  titlePool:
+  - {fileID: 11400000, guid: 3d0e8f940f6e6be4890134d3877b8471, type: 2}
   availableSkills:
   - {fileID: 11400000, guid: 8b112985187c0f041ae9378ebc4b0b87, type: 2}
   enemySkills:

@@ -51,7 +51,8 @@ MonoBehaviour:
   materialBaseDropRate: 0
   baseMonsterDropRate: 0.0001
   experienceReward: 0
-  titlePool: []
+  titlePool:
+  - {fileID: 11400000, guid: fb1a6265e682afc48898754309f87e7a, type: 2}
   availableSkills:
   - {fileID: 11400000, guid: ac8c8024638dc3345a9eb6afd6939016, type: 2}
   enemySkills:

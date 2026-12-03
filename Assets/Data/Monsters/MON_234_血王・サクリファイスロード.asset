@@ -45,7 +45,7 @@ MonoBehaviour:
   projectilePrefab: {fileID: 8807645589909973168, guid: 1dcbb290de298b34a918c0965af75cde, type: 3}
   projectileSpeed: 10
   projectileLifetime: 4
-  projectileHoming: 1
+  projectileHoming: 0
   baseRespawnInterval: 15
   uniqueMaterial: {fileID: 11400000, guid: 452913d4d9742e54093d0e993ceb3c08, type: 2}
   materialBaseDropRate: 1.3
