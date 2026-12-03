@@ -140,16 +140,26 @@ namespace MixMaster.UI
             var buttons = new[] { volumeButton, otherButton, recordsButton, goalsButton, helpButton, creditsButton, contactButton };
             for (int i = 0; i < buttons.Length; i++) if (buttons[i] != null)
                 InventoryUiFactory.TopLeft((RectTransform)buttons[i].transform, new Vector2(28, -232 - i * 150), new Vector2(944, 112));
-            foreach (var label in selectionRoot.GetComponentsInChildren<TMP_Text>(true))
-                if (label.transform.parent == selectionRoot.transform && label.rectTransform.anchoredPosition.y < -1000) InventoryUiFactory.TopLeft(label.rectTransform, new Vector2(28, -1320), new Vector2(944, 80));
         }
+
         private void EnsurePurchaseEntry()
         {
             if (selectionRoot == null) return;
             if (purchaseButton == null)
-                purchaseButton = InventoryUiFactory.Button(selectionRoot.transform, "Purchases", "ショップ・購入の復元",
-                    new Vector2(28, -1250), new Vector2(944, 64));
-            MatchPurchaseFont(purchaseButton.GetComponentInChildren<TMP_Text>(true));
+                purchaseButton = selectionRoot.transform.Find("Purchases")?.GetComponent<Button>();
+            if (purchaseButton == null)
+            {
+                var prefab = Resources.Load<GameObject>(ResourcePath);
+                var template = prefab != null ? prefab.GetComponent<GameSettingsMenuUI>()?.purchaseButton : null;
+                if (template == null) return;
+                purchaseButton = Instantiate(template, selectionRoot.transform, false);
+                purchaseButton.name = template.name;
+                if (selectionRoot.transform.Find("Information") is RectTransform information &&
+                    Mathf.Approximately(information.anchoredPosition.y, -1320f))
+                {
+                    InventoryUiFactory.TopLeft(information, new Vector2(28, -1396), new Vector2(944, 100));
+                }
+            }
             purchaseButton.onClick.AddListener(ShowPurchases);
         }
 
