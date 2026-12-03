@@ -429,17 +429,13 @@ namespace MixMaster.Monsters
 
             follower.FaceDirection(direction);
 
-            bool critical = UnityEngine.Random.value < Mathf.Clamp01((float)Stats.criticalRate);
+            bool critical = DamageCalculator.RollCritical(Stats.criticalRate);
             if (EffectiveAttackStyle == PartyAttackStyle.Ranged)
             {
                 long magicPower = Math.Max(1L, Stats.magic);
 
                 if (critical)
-                {
-                    magicPower = MultiplyLong(
-                        magicPower,
-                        Mathf.Max(1f, (float)Stats.criticalMultiplier));
-                }
+                    magicPower = DamageCalculator.ApplyCritical(magicPower, Stats.criticalMultiplier);
 
                 FireProjectile(target, magicPower, critical);
                 return;
@@ -448,11 +444,7 @@ namespace MixMaster.Monsters
             long attackPower = Math.Max(1L, Stats.attack);
 
             if (critical)
-            {
-                attackPower = MultiplyLong(
-                    attackPower,
-                    Mathf.Max(1f, (float)Stats.criticalMultiplier));
-            }
+                attackPower = DamageCalculator.ApplyCritical(attackPower, Stats.criticalMultiplier);
 
             GameAudio.Play(SoundCue.Sword);
             meleeSword.Play(this, direction, attackPower, CreateDropSourceInfo(critical), spriteRenderer);
@@ -1055,15 +1047,6 @@ namespace MixMaster.Monsters
             slider.maxValue = 1f;
             slider.wholeNumbers = false;
             slider.interactable = false;
-        }
-
-        private static long MultiplyLong(long value, float multiplier)
-        {
-            if (value <= 0 || multiplier <= 0f)
-                return 0;
-
-            double result = value * (double)multiplier;
-            return result >= long.MaxValue ? long.MaxValue : (long)result;
         }
 
         private void StartAttackLunge(Vector2 direction)

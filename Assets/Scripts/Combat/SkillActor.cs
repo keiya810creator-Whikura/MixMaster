@@ -293,7 +293,7 @@ namespace MixMaster.Combat
                 {
                     // Missed frames are processed on the next frame, never in an unbounded loop.
                     s.next += s.effect.interval;
-                    DealRaw(SkillMath.Amount((double)s.tickDamage * s.stacks), s.source);
+                    DealRaw(LongMath.SaturatingMultiply(s.tickDamage, s.stacks), s.source);
                     if (!Alive) { statuses.Clear(); break; }
                 }
                 if (Time.time >= s.until && (s.effect.interval <= 0 || s.next > s.until)) { statuses.Remove(s); cachedFrame = -1; }
@@ -503,8 +503,8 @@ namespace MixMaster.Combat
                     amount = DamageCalculator.Calculate(amount, s.powerSource == SkillPowerSource.Attack ? target.Stats.defense : target.Stats.magicDefense);
                     float resistance = DamageCalculator.Resistance(target.Stats.resistances, element);
                     amount = DamageCalculator.ApplyResistance(amount, resistance);
-                    bool critical = s.canCritical && UnityEngine.Random.value < powerStats.criticalRate;
-                    if (critical) amount = SkillMath.Amount(amount * (double)Mathf.Max(1,powerStats.criticalMultiplier));
+                    bool critical = s.canCritical && DamageCalculator.RollCritical(powerStats.criticalRate);
+                    if (critical) amount = DamageCalculator.ApplyCritical(amount, powerStats.criticalMultiplier);
                     target.DealRaw(amount, skillSource, new DamageFeedback(critical, resistance < 0f));
                 }
                 else if (s.effect == SkillBaseEffect.Heal)

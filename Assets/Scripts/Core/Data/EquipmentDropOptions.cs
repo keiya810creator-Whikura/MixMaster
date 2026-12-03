@@ -112,7 +112,10 @@ namespace MixMaster.Core
         internal static long Guard(long damage, string owner, bool boss)
         {
             double bonus = boss && damage > 0 ? Bonus(owner, EquipmentOptionKind.BossGuard) : 0d;
-            return bonus > 0 ? Math.Max(1L, SkillMath.Amount(damage * (1d - bonus / 100d))) : damage;
+            if (!(bonus > 0d)) return damage;
+
+            decimal multiplier = 1m - (decimal)Math.Min(100d, bonus) / 100m;
+            return Math.Max(1L, (long)(damage * multiplier));
         }
 
         internal static long IncreaseQuantity(long amount, double bonus)

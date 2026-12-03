@@ -49,12 +49,20 @@ namespace MixMaster.Core
             }
         }
 
-        public void GrantStarterEquipmentIfMissing()
+        public void GrantStarterEquipmentIfMissing() => GrantStarterEquipmentIfMissing(false);
+
+        internal void GrantStarterEquipmentIfMissing(bool equipToPlayer)
         {
-            if (!inventory.Exists(x => x != null && x.equipmentId == "EQP_001"))
-                CreateEquipment("EQP_001", 50, 1L, false);
-            if (!inventory.Exists(x => x != null && x.equipmentId == "EQP_002"))
-                CreateEquipment("EQP_002", 50, 1L, false);
+            GrantStarterEquipment("EQP_001", equipToPlayer);
+            GrantStarterEquipment("EQP_002", equipToPlayer);
+        }
+
+        private void GrantStarterEquipment(string equipmentId, bool equipToPlayer)
+        {
+            EquipmentRecord item = inventory.Find(x => x != null && x.equipmentId == equipmentId);
+            item ??= CreateEquipment(equipmentId, 50, 1L, false);
+            if (equipToPlayer && !playerEquipmentUniqueIds.Contains(item.uniqueId))
+                EquipToPlayer(item.uniqueId);
         }
 
         public bool HasAcquiredEquipment(string equipmentId) => acquiredEquipmentIds.Contains(equipmentId);

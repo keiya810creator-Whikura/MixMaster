@@ -340,18 +340,14 @@ namespace MixMaster.Combat
         private void AttackTarget(Vector2 direction)
         {
             if (skills != null && skills.Has(SkillAilment.Blind) && UnityEngine.Random.value >= 0.5f) return;
-            bool critical = UnityEngine.Random.value < Mathf.Clamp01(criticalRate);
+            bool critical = DamageCalculator.RollCritical(criticalRate);
             ElementType element = skills != null ? skills.Stats.element : baseElement;
             if (attackType == MonsterAttackType.Ranged)
             {
                 long magicPower = Math.Max(1L, skills != null ? skills.Stats.magic : magic);
 
                 if (critical)
-                {
-                    magicPower = MultiplyLong(
-                        magicPower,
-                        Mathf.Max(1f, criticalMultiplier));
-                }
+                    magicPower = DamageCalculator.ApplyCritical(magicPower, criticalMultiplier);
 
                 FireMagicProjectile(magicPower, element, critical);
                 return;
@@ -360,11 +356,7 @@ namespace MixMaster.Combat
             long attackPower = Math.Max(1L, skills != null ? skills.Stats.attack : attack);
 
             if (critical)
-            {
-                attackPower = MultiplyLong(
-                    attackPower,
-                    Mathf.Max(1f, criticalMultiplier));
-            }
+                attackPower = DamageCalculator.ApplyCritical(attackPower, criticalMultiplier);
 
             if (playerTarget != null)
                 playerTarget.TakePhysicalHit(attackPower, element, critical, IsBossAttacker);
@@ -575,20 +567,6 @@ namespace MixMaster.Combat
 
             slashObject.SetActive(false);
             slashRoutine = null;
-        }
-
-        private static long MultiplyLong(
-            long value,
-            float multiplier)
-        {
-            if (value <= 0L || multiplier <= 0f)
-                return 0L;
-
-            double result = value * (double)multiplier;
-
-            return result >= long.MaxValue
-                ? long.MaxValue
-                : (long)result;
         }
 
         private void OnDrawGizmosSelected()

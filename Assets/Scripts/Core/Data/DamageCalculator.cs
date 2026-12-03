@@ -1,4 +1,6 @@
 using System;
+using System.Numerics;
+
 namespace MixMaster.Core
 {
     // Per-hit presentation flags. They must never be shared/mutated across AoE targets.
@@ -15,10 +17,30 @@ namespace MixMaster.Core
         public static long Calculate(long attackPower, long defense)
         {
             if (attackPower <= 0L) return 0L;
-            double atk = attackPower;
-            double def = Math.Max(0L, defense);
-            double result = Math.Floor(atk * (atk / (atk + def)));
-            return result < 1d ? 1L : result >= long.MaxValue ? long.MaxValue : (long)result;
+            if (defense <= 0L) return attackPower;
+
+            ulong power = (ulong)attackPower;
+            ulong divisor = power + (ulong)defense;
+            // An unsigned square fits for ordinary stats. Larger attacks
+            // still need an exact whole-number result, even near long.MaxValue.
+            long result = power <= uint.MaxValue
+                ? (long)(power * power / divisor)
+                : (long)((BigInteger)power * power / divisor);
+            return Math.Max(1L, result);
+        }
+
+        internal static bool RollCritical(float chance) =>
+            chance >= 1f || (chance > 0f && UnityEngine.Random.value < chance);
+
+        internal static long ApplyCritical(long damage, float multiplier)
+        {
+            if (damage <= 0L) return 0L;
+            if (!(multiplier > 1f)) return damage;
+            if ((double)multiplier >= long.MaxValue) return long.MaxValue;
+
+            decimal factor = (decimal)multiplier;
+            if (factor >= (decimal)long.MaxValue / damage) return long.MaxValue;
+            return Scale(damage, factor);
         }
 
         public static float Resistance(ElementResistanceSet resistances, ElementType element)

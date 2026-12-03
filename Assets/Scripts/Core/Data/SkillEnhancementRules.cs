@@ -57,23 +57,29 @@ namespace MixMaster.Core
         public static long Power(SkillSO skill, long stat, float projectileScale, int rank)
         {
             float scale = Math.Max(0f, projectileScale);
-            double baseAmount = (stat * (double)skill.powerMultiplier + skill.flatPower) * scale;
-            if (rank <= 0 || !(baseAmount > 0d)) return SkillMath.Amount(baseAmount);
+            double statPower = stat * (double)skill.powerMultiplier;
+            double baseAmount = (statPower + skill.flatPower) * scale;
+            if (!(baseAmount > 0d)) return 0L;
 
-            double multiplier = Multiplier(rank);
+            double multiplier = rank > 0 ? Multiplier(rank) : 1d;
             double enhanced = baseAmount * multiplier;
-            if (enhanced >= long.MaxValue) return long.MaxValue;
+            // Keep values near long.MaxValue on the exact path, where
+            // adjacent long values won't round to the same double.
+            if (enhanced >= ulong.MaxValue) return long.MaxValue;
 
-            // The authored coefficient is a float. Remove its binary noise
-            // before ceiling values such as 1,000 × 0.1 × 1.01 to 101.
+            // Use the authored decimal values for both the base floor and the
+            // enhanced ceiling, including powers such as 20 × 0.35 = 7.
             const double maxDecimal = (double)decimal.MaxValue;
-            if (stat * (double)skill.powerMultiplier >= maxDecimal ||
-                skill.powerMultiplier >= maxDecimal || scale >= maxDecimal || multiplier >= maxDecimal)
+            if (Math.Abs(statPower) >= maxDecimal ||
+                Math.Abs((double)skill.powerMultiplier) >= maxDecimal || scale >= maxDecimal || multiplier >= maxDecimal)
                 return WholeAmount(enhanced, rank);
 
             decimal precise = (stat * (decimal)skill.powerMultiplier + skill.flatPower) *
                 (decimal)scale * (decimal)multiplier;
-            return precise >= long.MaxValue ? long.MaxValue : (long)Math.Max(1m, Math.Ceiling(precise));
+            if (precise >= long.MaxValue) return long.MaxValue;
+            return rank > 0
+                ? (long)Math.Max(1m, Math.Ceiling(precise))
+                : (long)Math.Max(0m, Math.Floor(precise));
         }
 
         public static SkillAffix Affix(SkillAffix source, double multiplier)
