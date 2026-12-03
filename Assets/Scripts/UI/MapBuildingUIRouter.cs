@@ -45,7 +45,8 @@ namespace MixMaster.UI
 
         private readonly List<AccessContact> accessContacts = new List<AccessContact>();
         private AccessContact offeredAccess;
-        private Canvas accessCanvas;
+        private Canvas accessUiCanvas;
+        private Canvas fallbackAccessCanvas;
         private RectTransform accessAnchor;
         private Button accessButton;
 
@@ -110,8 +111,12 @@ namespace MixMaster.UI
             CloseAllInternal(false);
         }
 
+        private void OnDisable() => HideAccessButton();
+
         private void OnDestroy()
         {
+            if (fallbackAccessCanvas != null) Destroy(fallbackAccessCanvas.gameObject);
+            else if (accessAnchor != null) Destroy(accessAnchor.gameObject);
             if (IsOpen) CloseAllInternal(false);
             if (blacksmithInventory != null)
                 blacksmithInventory.Closed -= HandleBlacksmithInventoryClosed;
@@ -154,10 +159,7 @@ namespace MixMaster.UI
             for (int i = accessContacts.Count - 1; i >= 0; i--)
             {
                 AccessContact contact = accessContacts[i];
-                if (contact.building == null || !contact.building.isActiveAndEnabled ||
-                    contact.collider == null || !contact.collider.isActiveAndEnabled ||
-                    contact.trigger == null || !contact.trigger.isActiveAndEnabled ||
-                    contact.player == null || !contact.player.gameObject.activeInHierarchy)
+                if (!IsActiveContact(contact))
                 {
                     accessContacts.RemoveAt(i);
                     continue;
@@ -173,6 +175,14 @@ namespace MixMaster.UI
                 nearestDistance = distance;
             }
             return nearest;
+        }
+
+        private static bool IsActiveContact(AccessContact contact)
+        {
+            return contact.building != null && contact.building.isActiveAndEnabled &&
+                contact.collider != null && contact.collider.isActiveAndEnabled &&
+                contact.trigger != null && contact.trigger.isActiveAndEnabled &&
+                contact.player != null && contact.player.gameObject.activeInHierarchy;
         }
 
         private void LateUpdate()
@@ -200,33 +210,70 @@ namespace MixMaster.UI
             if (accessButton == null) CreateAccessButton();
             if (EventSystem.current == null)
                 new GameObject("MapBuildingEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+            if (accessUiCanvas == null || !accessUiCanvas.isActiveAndEnabled)
+            {
+                HideAccessButton();
+                return;
+            }
+
+            var parent = (RectTransform)accessAnchor.parent;
+            Camera uiCamera = accessUiCanvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : accessUiCanvas.worldCamera;
+            if (!RectTransformUtility.ScreenPointToWorldPointInRectangle(parent, screen, uiCamera, out Vector3 position))
+            {
+                HideAccessButton();
+                return;
+            }
+
             offeredAccess = contact;
-            accessAnchor.position = new Vector3(screen.x, screen.y, 0f);
-            accessCanvas.gameObject.SetActive(true);
+            accessAnchor.position = position;
+            accessAnchor.gameObject.SetActive(true);
         }
 
         private void CreateAccessButton()
         {
-            var root = new GameObject("MapBuildingAccessCanvas", typeof(RectTransform),
-                typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
-            root.transform.SetParent(transform, false);
-            accessCanvas = root.GetComponent<Canvas>();
-            accessCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            accessCanvas.overrideSorting = true;
-            accessCanvas.sortingOrder = 1;
-            var scaler = root.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080f, 1920f);
-            scaler.matchWidthOrHeight = .5f;
+            if (cachedJoystick == null) cachedJoystick = FindFirstObjectByType<FloatingJoystick>();
+            RectTransform touchArea = cachedJoystick != null ? cachedJoystick.TouchArea : null;
+            var parent = touchArea != null ? touchArea.parent as RectTransform : null;
+            bool followsTouchArea = parent != null && parent.GetComponentInParent<Canvas>() != null;
+            if (!followsTouchArea)
+            {
+                parent = null;
+                foreach (var raycaster in FindObjectsByType<GraphicRaycaster>(FindObjectsSortMode.None))
+                {
+                    var canvas = raycaster.GetComponent<Canvas>();
+                    if (canvas == null || !canvas.isRootCanvas || canvas.renderMode == RenderMode.WorldSpace)
+                        continue;
+                    parent = (RectTransform)canvas.transform;
+                    break;
+                }
+                if (parent == null)
+                {
+                    var root = new GameObject("MapBuildingAccessCanvas", typeof(RectTransform),
+                        typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+                    root.transform.SetParent(transform, false);
+                    fallbackAccessCanvas = root.GetComponent<Canvas>();
+                    fallbackAccessCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                    var scaler = root.GetComponent<CanvasScaler>();
+                    scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                    scaler.referenceResolution = new Vector2(1080f, 1920f);
+                    scaler.matchWidthOrHeight = .5f;
+                    parent = (RectTransform)root.transform;
+                }
+            }
 
+            accessUiCanvas = parent.GetComponentInParent<Canvas>().rootCanvas;
             var anchor = new GameObject("PlayerHead", typeof(RectTransform));
-            anchor.transform.SetParent(root.transform, false);
+            anchor.transform.SetParent(parent, false);
+            // Use the HUD's draw and raycast order. Insert directly above the
+            // joystick so later windows can cover the prompt like any HUD control.
+            anchor.transform.SetSiblingIndex(followsTouchArea ? touchArea.GetSiblingIndex() + 1 : 0);
             accessAnchor = (RectTransform)anchor.transform;
             accessAnchor.sizeDelta = Vector2.zero;
+            Vector2 size = accessButtonSize * 1.25f;
             accessButton = InventoryUiFactory.Button(accessAnchor, "AccessButton", "開く",
-                new Vector2(-accessButtonSize.x * .5f, accessButtonSize.y), accessButtonSize);
+                new Vector2(-size.x * .5f, size.y), size);
             TMP_Text label = accessButton.GetComponentInChildren<TMP_Text>();
-            label.fontSize = label.fontSizeMax = 30f;
+            label.fontSize = label.fontSizeMax = 37.5f;
             GameObject fontSource = altarPanel != null ? altarPanel : dungeonEntrancePanel;
             TMP_Text sceneLabel = fontSource != null ? fontSource.GetComponentInChildren<TMP_Text>(true) : null;
             if (sceneLabel != null && sceneLabel.font != null) label.font = sceneLabel.font;
@@ -236,13 +283,17 @@ namespace MixMaster.UI
         private void HideAccessButton()
         {
             offeredAccess = null;
-            if (accessCanvas != null) accessCanvas.gameObject.SetActive(false);
+            if (accessAnchor != null) accessAnchor.gameObject.SetActive(false);
         }
 
         private void OpenOfferedAccess()
         {
             AccessContact contact = offeredAccess;
-            if (contact == null || contact != FindNearestAccess()) return;
+            if (contact == null || IsOpen || MapBuildingAccess.AccessSuppressed || !IsActiveContact(contact))
+                return;
+
+            PlayerAutoAttack actor = contact.player.GetComponent<PlayerAutoAttack>();
+            if (actor != null && !actor.IsAlive) return;
 
             HideAccessButton();
             cachedPlayer = contact.player;

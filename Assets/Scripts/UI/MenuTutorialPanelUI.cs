@@ -25,6 +25,22 @@ namespace MixMaster.UI
         private void Awake() => acknowledgeButton.onClick.AddListener(Acknowledge);
         private void OnDestroy() => acknowledgeButton.onClick.RemoveListener(Acknowledge);
 
+        internal static void ShowAdventureStart()
+        {
+            if (HasRead(MenuTutorialId.AdventureStart)) return;
+            var joystick = FindFirstObjectByType<FloatingJoystick>();
+            if (joystick != null && ShowOnce(MenuTutorialId.AdventureStart, joystick.transform))
+                return;
+
+            foreach (var raycaster in FindObjectsByType<GraphicRaycaster>(FindObjectsSortMode.None))
+            {
+                var canvas = raycaster.GetComponent<Canvas>();
+                if (canvas != null && canvas.isRootCanvas && canvas.renderMode != RenderMode.WorldSpace &&
+                    ShowOnce(MenuTutorialId.AdventureStart, canvas.transform))
+                    return;
+            }
+        }
+
         internal static bool ShowOnce(MenuTutorialId id, Transform window, Action onAcknowledged = null)
         {
             if (!Application.isPlaying || !IsOpen(window) || HasRead(id)) return false;

@@ -44,6 +44,8 @@ namespace MixMaster.UI
         private bool originalRaycastTarget = true;
         private bool interactionEnabled = true;
 
+        internal RectTransform TouchArea => touchArea;
+
         protected override string controlPathInternal
         {
             get => controlPath;
