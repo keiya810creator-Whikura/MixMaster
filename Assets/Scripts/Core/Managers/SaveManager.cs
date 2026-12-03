@@ -18,6 +18,7 @@ namespace MixMaster.Core
         private const string SaveKey = "MixMaster.Save";
         private const string SaveFileName = "mixmaster_save_v1.json";
         private const float AutoSaveIntervalSeconds = 30f;
+        private const int StartingPlayerLevel = 5;
 
         private bool initialized;
         internal bool IsInitialized => initialized;
@@ -55,7 +56,7 @@ namespace MixMaster.Core
             // Start. Restore once; no save is made over existing data first.
             bool loaded = LoadGame();
             if (!loaded && !HasSaveData)
-                EnsureStarterEquipment();
+                InitializeNewGame();
 
             initialized = true;
             OfflineRewardManager offline = GetComponent<OfflineRewardManager>();
@@ -176,13 +177,22 @@ namespace MixMaster.Core
             }
         }
 
-        private void EnsureStarterEquipment()
+        private void InitializeNewGame()
+        {
+            PlayerManager player = GetComponent<PlayerManager>();
+            player?.InitializeStartingLevel(StartingPlayerLevel);
+            EnsureStarterEquipment(equipToPlayer: true);
+            player?.RestoreFullResources();
+            GetComponent<MonsterManager>()?.GrantStarterParty();
+        }
+
+        private void EnsureStarterEquipment(bool equipToPlayer = false)
         {
             EquipmentManager equipment = GetComponent<EquipmentManager>();
             if (equipment == null)
                 return;
 
-            equipment.GrantStarterEquipmentIfMissing();
+            equipment.GrantStarterEquipmentIfMissing(equipToPlayer);
             starterEquipmentGranted = true;
         }
 

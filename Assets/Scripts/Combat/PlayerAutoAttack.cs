@@ -246,7 +246,7 @@ namespace MixMaster.Combat
             if (!playerController.IsMoving)
                 playerController.FaceDirection(direction);
 
-            bool critical = UnityEngine.Random.value < GetCriticalRate();
+            bool critical = DamageCalculator.RollCritical(GetCriticalRate());
             MonsterSO species = playerManager != null ? playerManager.ReincarnationSpecies : null;
             if (UsesRangedAttack(species))
             {
@@ -256,7 +256,7 @@ namespace MixMaster.Combat
             long attackPower = GetAttackPower();
 
             if (critical)
-                attackPower = MultiplyLong(attackPower, GetCriticalMultiplier());
+                attackPower = DamageCalculator.ApplyCritical(attackPower, GetCriticalMultiplier());
 
             if (swingRoutine != null)
                 StopCoroutine(swingRoutine);
@@ -277,7 +277,7 @@ namespace MixMaster.Combat
         private void FireMagicProjectile(EnemyHealth target, MonsterSO species, bool critical)
         {
             long magic = Math.Max(1L, playerManager != null ? playerManager.Stats.magic : fallbackAttack);
-            if (critical) magic = MultiplyLong(magic, GetCriticalMultiplier());
+            if (critical) magic = DamageCalculator.ApplyCritical(magic, GetCriticalMultiplier());
             var source = CreateAttackSource(critical);
             var shot = PiercingMagicFlight.CreateShot(species != null ? species.projectilePrefab : null,
                 transform.position, Quaternion.identity, gameObject.scene, source.attackElement);
@@ -656,15 +656,6 @@ namespace MixMaster.Combat
                 return Mathf.Max(1f, (float)playerManager.Stats.criticalMultiplier);
 
             return Mathf.Max(1f, fallbackCriticalMultiplier);
-        }
-
-        private static long MultiplyLong(long value, float multiplier)
-        {
-            if (value <= 0 || multiplier <= 0f)
-                return 0;
-
-            double result = value * (double)multiplier;
-            return result >= long.MaxValue ? long.MaxValue : (long)result;
         }
 
         private void CreateSwordVisual()

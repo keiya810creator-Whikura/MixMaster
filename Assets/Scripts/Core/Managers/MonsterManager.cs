@@ -12,6 +12,8 @@ namespace MixMaster.Core
             PartyCombatOrder.Individual;
 
         public const int IndividualValueCount = 11;
+        private const int StarterMonsterLevel = 3;
+        private static readonly string[] StarterMonsterIds = { "MON_001", "MON_002", "MON_003" };
 
         public bool AutoSellEnabled { get; private set; }
         public bool AutoSellUntitled { get; private set; }
@@ -505,13 +507,13 @@ namespace MixMaster.Core
 
         private OwnedMonsterRecord ObtainMonster(
             string monsterId, MonsterIndividualValues individualValues, string titleId,
-            bool bypassAutoSell, int initialSkillPoints, JournalMonster[] ancestors)
+            bool bypassAutoSell, int initialSkillPoints, JournalMonster[] ancestors, int initialLevel = 1)
         {
             var monster = new OwnedMonsterRecord
             {
                 uniqueId = Guid.NewGuid().ToString("N"),
                 monsterId = monsterId ?? string.Empty,
-                level = 1,
+                level = initialLevel,
                 experience = 0,
                 skillPoints = Math.Max(0, initialSkillPoints),
                 ancestors = ancestors,
@@ -540,6 +542,21 @@ namespace MixMaster.Core
             GameAudio.Play(SoundCue.RareReward);
             MonsterObtained?.Invoke(monster);
             return monster;
+        }
+
+        internal void GrantStarterParty()
+        {
+            int previousCount = partyMonsterUniqueIds.Count;
+            foreach (string speciesId in StarterMonsterIds)
+            {
+                OwnedMonsterRecord starter = ownedMonsters.Find(monster => monster.monsterId == speciesId)
+                    ?? ObtainMonster(speciesId, new MonsterIndividualValues(), string.Empty,
+                        true, StarterMonsterLevel - 1, null, StarterMonsterLevel);
+                AddToParty(starter.uniqueId, notify: false);
+            }
+
+            if (partyMonsterUniqueIds.Count != previousCount)
+                PartyChanged?.Invoke();
         }
 
         /// <summary>
@@ -776,7 +793,9 @@ namespace MixMaster.Core
             FarmChanged?.Invoke();
         }
 
-        public bool AddToParty(string monsterUniqueId)
+        public bool AddToParty(string monsterUniqueId) => AddToParty(monsterUniqueId, notify: true);
+
+        private bool AddToParty(string monsterUniqueId, bool notify)
         {
             if (string.IsNullOrEmpty(monsterUniqueId)) return false;
             if (partyMonsterUniqueIds.Contains(monsterUniqueId)) return true;
@@ -784,7 +803,7 @@ namespace MixMaster.Core
             if (FindOwnedMonster(monsterUniqueId) == null) return false;
 
             partyMonsterUniqueIds.Add(monsterUniqueId);
-            PartyChanged?.Invoke();
+            if (notify) PartyChanged?.Invoke();
             return true;
         }
 

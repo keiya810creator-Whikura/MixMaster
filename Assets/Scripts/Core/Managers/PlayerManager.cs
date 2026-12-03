@@ -219,6 +219,20 @@ namespace MixMaster.Core
             ExperienceChanged?.Invoke(experience, ExperienceToNextLevel);
         }
 
+        internal void InitializeStartingLevel(int startingLevel)
+        {
+            int gainedLevels = Math.Min(startingLevel, ExperienceProgression.MaxLevel) - level;
+            if (gainedLevels <= 0) return;
+
+            level += gainedLevels;
+            experience = 0L;
+            skillPoints = ReincarnationRules.TotalSkillPoints(skillPoints, gainedLevels);
+            for (int i = 0; i < gainedLevels; i++)
+                ApplyLevelUpStats();
+            RecalculateEquipmentStats();
+            ExperienceChanged?.Invoke(experience, ExperienceToNextLevel);
+        }
+
         public void AddExperience(long amount)
         {
             if (amount <= 0L || level >= ExperienceProgression.MaxLevel)
@@ -235,6 +249,7 @@ namespace MixMaster.Core
             {
                 level++;
                 ApplyLevelUpStats();
+                RecalculateEquipmentStats();
                 GameAudio.Play(SoundCue.LevelUp);
                 LeveledUp?.Invoke(level);
             }
@@ -263,7 +278,6 @@ namespace MixMaster.Core
             stats.magic=LongMath.SaturatingAdd(stats.magic,growth.magic);
             stats.defense=LongMath.SaturatingAdd(stats.defense,growth.defense);
             stats.magicDefense=LongMath.SaturatingAdd(stats.magicDefense,growth.magicDefense);
-            RecalculateEquipmentStats();
         }
 
         public void RestoreFullHp()
