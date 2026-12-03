@@ -20,16 +20,16 @@ MonoBehaviour:
   enemyPrefab: {fileID: 3290457914211444514, guid: 26f9de9e24f7baf4fb22e11fb4b1acb2, type: 3}
   partyPrefab: {fileID: 0}
   baseStats:
-    maxHp: 29341
-    maxMp: 7063
-    attack: 1423
-    magic: 4865
-    defense: 1705
-    magicDefense: 4540
+    maxHp: 14670
+    maxMp: 1962
+    attack: 395
+    magic: 1352
+    defense: 1066
+    magicDefense: 3972
     criticalRate: 0.045
     criticalMultiplier: 1.45
     moveSpeed: 1.9
-    attackSpeed: 0.84
+    attackSpeed: 1.26
     attackRange: 2.65
     element: 5
     resistances:
