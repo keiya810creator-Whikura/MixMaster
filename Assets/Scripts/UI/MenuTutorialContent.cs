@@ -11,13 +11,18 @@ namespace MixMaster.UI
         Settings, DisplayAndAudio, Records, Goals, Help, Purchases, Minimap, Teleport,
         Altar, DungeonEntrance, DungeonResults, DungeonRewardEquipment, Breeding, Reincarnation,
         Blacksmith, EquipmentEnhancement, ConsumableShop, OfflineRecording, OfflineRewards, PlayerDeath,
-        OfflineRecordingStart
+        OfflineRecordingStart, AdventureStart
     }
 
     internal static class MenuTutorialContent
     {
         internal static (string title, string body) Get(MenuTutorialId id) => id switch
         {
+            MenuTutorialId.AdventureStart => ("ようこそ、ミックステイマーへ！",
+                "仲間と戦ってモンスターを集め、配合で新しい仲間を生み出そう。\n" +
+                "手に入れた装備でパーティを強くして、次のステージへ！\n\n" +
+                "さっそく冒険に出よう！ ジョイスティックで村の上の出口へ進むと、ステージ1「始まりの平野」に着きます。\n" +
+                "始まりの平野では、各モンスターを初めて倒すと仲間にできます。"),
             MenuTutorialId.PlayerStatus => ("プレイヤーステータス",
                 "HP・MP、攻撃力や属性耐性など、現在の能力を確認できます。\n\n" +
                 "「装備変更」で装備を付け替えられます。「装備中」には装備3枠分のオプション合計が表示されます。\n\n" +

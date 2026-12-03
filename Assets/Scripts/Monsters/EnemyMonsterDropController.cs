@@ -59,26 +59,29 @@ namespace MixMaster.Monsters
 
         private void HandleDied(EnemyHealth enemy)
         {
+            // Runtime enemies award drops after recording their defeat, regardless of event subscription order.
+            if (TryGetComponent<MonsterRuntimeSetup>(out var runtime) && runtime.isActiveAndEnabled)
+                return;
+            AwardMonster(false);
+        }
+
+        internal void AwardMonster(bool firstDefeat)
+        {
             if (monsterDefinition == null)
                 return;
 
             CacheManagers();
 
-            if (dropManager == null)
-                return;
+            string mapId = ResolveCurrentMapId();
+            bool guaranteed = firstDefeat && GameManager.Instance?.CurrentMode == GameMode.Exploration &&
+                string.Equals(mapId, "MAP_001", StringComparison.OrdinalIgnoreCase);
 
-            float bodyDropRate =
-                altarManager != null
-                    ? altarManager.GetMonsterBodyDropRate(
-                        ResolveCurrentMapId(),
-                        monsterDefinition)
-                    : Mathf.Clamp01(
-                        monsterDefinition.baseMonsterDropRate);
-
-            if (!dropManager.RollMonsterBodyDrop(
-                    bodyDropRate))
+            if (!guaranteed)
             {
-                return;
+                float bodyDropRate = altarManager != null
+                    ? altarManager.GetMonsterBodyDropRate(mapId, monsterDefinition)
+                    : AltarBalance.BaseMonsterBodyDropRate;
+                if (dropManager == null || !dropManager.RollMonsterBodyDrop(bodyDropRate)) return;
             }
 
             MonsterIndividualValues ivs =
@@ -91,13 +94,25 @@ namespace MixMaster.Monsters
             // The altar's map-wide dungeon material upgrade affects
             // the title chance of every monster caught on this map.
             float titleChance = altarManager != null
-                ? altarManager.GetMapTitleRate(ResolveCurrentMapId())
+                ? altarManager.GetMapTitleRate(mapId)
                 : AltarBalance.BaseTitleRate;
             TitleSO title =
                 MonsterDropRoller.RollTitle(titlePool, titleChance);
             int extra=(int)System.Math.Min(1000,SkillProgressionManager.PartyBonus(SkillPassiveType.TitleRolls));
             // Additional chances apply only until a title is acquired; existing title is preserved.
             for(int i=0;i<extra&&title==null;i++)title=MonsterDropRoller.RollTitle(titlePool,titleChance);
+
+            if (guaranteed)
+            {
+                var monsters = GameManager.Instance.GetComponent<MonsterManager>() ??
+                    FindFirstObjectByType<MonsterManager>();
+                if (monsters != null)
+                {
+                    monsters.ObtainMonster(monsterDefinition.monsterId, ivs, title != null ? title.titleId : string.Empty,
+                        bypassAutoSell: true);
+                    return;
+                }
+            }
 
             MonsterDropRollData rollData =
                 new MonsterDropRollData
@@ -107,7 +122,7 @@ namespace MixMaster.Monsters
                     title = title
                 };
 
-            dropManager.SpawnMonsterDrop(
+            dropManager?.SpawnMonsterDrop(
                 rollData,
                 transform.position);
         }

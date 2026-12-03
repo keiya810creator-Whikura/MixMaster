@@ -475,7 +475,12 @@ namespace MixMaster.Core
                 if (GetComponent<PlayerManager>()?.CurrentHp == 0L) yield break;
                 MixMaster.World.VillageSpawnPoint spawn =
                     FindFirstObjectByType<MixMaster.World.VillageSpawnPoint>(FindObjectsInactive.Include);
-                if (spawn != null && spawn.TryRespawnPlayer()) yield break;
+                if (spawn != null && spawn.TryRespawnPlayer())
+                {
+                    if (GetComponent<MapManager>()?.HasVisitedMap("MAP_001") != true)
+                        MixMaster.UI.MenuTutorialPanelUI.ShowAdventureStart();
+                    yield break;
+                }
                 yield return null;
             }
             Debug.LogWarning("[SaveManager] 村のVillageSpawnPointまたはプレイヤーが見つからず、起動位置を設定できませんでした。", this);
