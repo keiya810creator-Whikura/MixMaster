@@ -309,7 +309,8 @@ namespace MixMaster.Core
         {
             finalDamage = 0;
             if (amount <= 0 || CurrentHp <= 0) return;
-            finalDamage = DamageCalculator.Randomize(amount);
+            // Apply the player's global damage reduction after resistance, guard and variance.
+            finalDamage = Math.Max(1L, DamageCalculator.Randomize(amount) / 2L);
 
             MixMaster.Combat.SkillActor.PlayerActor?.NotifyDamage(MixMaster.Combat.SkillActor.ApplyingSkill);
 

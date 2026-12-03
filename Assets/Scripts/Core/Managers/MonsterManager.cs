@@ -535,7 +535,7 @@ namespace MixMaster.Core
             bool sold = !bypassAutoSell && ShouldAutoSell(monster) &&
                 TrySellMonster(monster.uniqueId, out _);
             if (!sold)
-                (GetComponent<SkillProgressionManager>() ?? SkillProgressionManager.Instance)?.GrantInnateSkills(monster);
+                (GetComponent<SkillProgressionManager>() ?? SkillProgressionManager.Instance)?.AssignInnateSkillCandidates(monster);
             if (firstAcquisition) AcquisitionHistoryChanged?.Invoke();
             if (sold) return null;
 

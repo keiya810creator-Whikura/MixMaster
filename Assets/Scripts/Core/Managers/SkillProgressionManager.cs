@@ -9,6 +9,7 @@ namespace MixMaster.Core
     {
         public static SkillProgressionManager Instance { get; private set; }
         public const int SlotCount = 5;
+        private static readonly string[] StartingPlayerSkills = { "10208", "10200", "10225" };
         private SkillSaveData data = new SkillSaveData();
         private readonly Dictionary<(string owner, string skill), SkillEnhancement> enhancements =
             new Dictionary<(string owner, string skill), SkillEnhancement>();
@@ -62,6 +63,12 @@ namespace MixMaster.Core
             var available = new List<SkillSO>();
             if (monster != null)
                 available.AddRange(ReincarnationSkills(monster, Catalog));
+            if (record?.innateGenericSkillIds != null)
+                foreach (string id in record.innateGenericSkillIds)
+                {
+                    var skill = Catalog.Get(id);
+                    if (skill != null && !available.Contains(skill)) available.Add(skill);
+                }
             if(record?.inheritedSkillIds!=null)foreach(var id in record.inheritedSkillIds){var s=Catalog.Get(id);if(s!=null&&!available.Contains(s))available.Add(s);}
             if(record?.learnedSkillIds!=null)foreach(var id in record.learnedSkillIds){var s=Catalog.Get(id);if(s!=null&&!available.Contains(s))available.Add(s);}
             return available;
@@ -79,22 +86,29 @@ namespace MixMaster.Core
             return (IReadOnlyList<SkillSO>)(species != null ? species.availableSkills : catalog.humanSkills)
                 ?? Array.Empty<SkillSO>();
         }
-        internal void GrantInnateSkills(OwnedMonsterRecord monster)
+        internal void InitializeStartingPlayerSkills()
         {
-            if (Catalog == null || !Catalog.UsesMonsterSkillDistribution) return;
-            var signature = Catalog.GetMonsterSignature(monster.monsterId);
-            if (signature == null) return;
+            for (int slotIndex = 0; slotIndex < StartingPlayerSkills.Length; slotIndex++)
+            {
+                string id = StartingPlayerSkills[slotIndex];
+                var skill = Catalog?.Get(id);
+                if (skill == null || !skill.executable || data.playerLearned.Contains(id)) continue;
+                data.playerLearned.Add(id);
+                SetSlot("player", slotIndex, new SkillSlot { skillId = id, trigger = SkillTrigger.Manual });
+            }
+        }
 
-            monster.learnedSkillIds ??= new List<string>();
-            if (!monster.learnedSkillIds.Contains(signature.skillId))
-                monster.learnedSkillIds.Add(signature.skillId);
+        internal void AssignInnateSkillCandidates(OwnedMonsterRecord monster)
+        {
+            if (Catalog == null || !Catalog.UsesMonsterSkillDistribution ||
+                Catalog.GetMonsterSignature(monster.monsterId) == null ||
+                monster.innateGenericSkillIds?.Count > 0) return;
 
             var pool = Catalog.GenericMonsterSkills;
             int first = UnityEngine.Random.Range(0, pool.Count);
             int second = UnityEngine.Random.Range(0, pool.Count - 1);
             if (second >= first) second++;
-            monster.learnedSkillIds.Add(pool[first].skillId);
-            monster.learnedSkillIds.Add(pool[second].skillId);
+            monster.innateGenericSkillIds = new List<string> { pool[first].skillId, pool[second].skillId };
         }
 
         internal void UpgradeMonsterSkillDistribution(GameSaveData save)
@@ -117,7 +131,7 @@ namespace MixMaster.Core
                     monster.spentSkillPoints = 0;
                     monster.learnedSkillIds = new List<string>();
                     monster.inheritedSkillIds = new List<string>();
-                    GrantInnateSkills(monster);
+                    AssignInnateSkillCandidates(monster);
                 }
             if (save.partyPresets != null)
                 foreach (var preset in save.partyPresets)
@@ -377,7 +391,9 @@ namespace MixMaster.Core
             {
                 var skill = string.IsNullOrWhiteSpace(id) ? null : Catalog.Get(id);
                 if (skill != null && skill.executable && !pool.Contains(id) && !child.inheritedSkillIds.Contains(id) &&
-                    child.learnedSkillIds?.Contains(id) != true) pool.Add(id);
+                    child.learnedSkillIds?.Contains(id) != true && child.innateGenericSkillIds?.Contains(id) != true &&
+                    Catalog.GetMonsterSignature(child.monsterId) != skill)
+                    pool.Add(id);
             }
             while (child.inheritedSkillIds.Count < 3 && pool.Count > 0)
             {

@@ -92,6 +92,8 @@ namespace MixMaster.Core
         public List<string> learnedSkillIds =
             new List<string>();
 
+        public List<string> innateGenericSkillIds = new List<string>();
+
         // Breeding grants learning options, not free learned skills.
         public List<string> inheritedSkillIds = new List<string>();
 
