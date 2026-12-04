@@ -51,6 +51,7 @@ namespace MixMaster.Core
         public List<MonsterSO> normalMonsters = new List<MonsterSO>();
         public MonsterSO bossMonster;
         [Min(1)] public int normalMonsterLevel = 1;
+        [Tooltip("強敵の元レベル。ダンジョンでは中ボスが5倍、最終ボスが3倍のレベルで出現します。")]
         [Min(1)] public int strongMonsterLevel = 5;
 
         [Header("Dungeon")]

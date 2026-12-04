@@ -357,7 +357,7 @@ MainSceneの実体189MBをLFSから読み、ローカルで不足3画面/スキ�
 ### 敵の能力値とダンジョンのレベル
 
 - フィールド・ダンジョン・レイドの敵は、HP・MP・攻撃・魔力・防御・魔防を基礎値×出現Lvで計算し、個体値と称号の補正を適用する。ダンジョンの中ボス・最終ボスには、さらに `DungeonEnemySpawner` の役割別HP倍率を適用する。
-- ダンジョンの出現Lvは `Assets/Data/Maps` の対象マップを選び、InspectorのMonsters欄で設定する。Normal Monster Levelは通常敵、Strong Monster Levelは中ボスと最終ボスに使う。危険ルートはNormal Monster Levelの3倍。CSVで管理する場合は `Assets/DataCSV/マップ.csv` の「通常モンスターの出現レベル」「強敵の出現レベル」を編集してマップCSVを再インポートする。
+- ダンジョンの出現Lvは `Assets/Data/Maps` の対象マップを選び、InspectorのMonsters欄で設定する。通常敵はNormal Monster Level、危険ルートの敵はその3倍。中ボスはStrong Monster Levelの5倍、最終ボスは3倍。CSVで管理する場合は `Assets/DataCSV/マップ.csv` の「通常モンスターの出現レベル」「強敵の出現レベル」を編集してマップCSVを再インポートする。
 
 ### BGMとSE
 
