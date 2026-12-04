@@ -19,56 +19,56 @@ MonoBehaviour:
     effect: 0
     recoveryAmount: 200
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 250
   - itemId: hp_mid
     displayName: "HP\u56DE\u5FA9\u30DD\u30FC\u30B7\u30E7\u30F3 \u4E2D"
     icon: {fileID: 21300000, guid: 00643933b4a912849a33cb88db48e0a4, type: 3}
     effect: 0
     recoveryAmount: 1000
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 1000
   - itemId: hp_high
     displayName: "HP\u56DE\u5FA9\u30DD\u30FC\u30B7\u30E7\u30F3 \u4E0A"
     icon: {fileID: 21300000, guid: 3b2eeb93c9e84284d952b2e16a357f9a, type: 3}
     effect: 0
     recoveryAmount: 5000
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 30000
   - itemId: mp_low
     displayName: "MP\u56DE\u5FA9\u30DD\u30FC\u30B7\u30E7\u30F3 \u4E0B"
     icon: {fileID: 21300000, guid: f0880479877677f48a87fdb7b9fd5514, type: 3}
     effect: 1
     recoveryAmount: 200
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 250
   - itemId: mp_mid
     displayName: "MP\u56DE\u5FA9\u30DD\u30FC\u30B7\u30E7\u30F3 \u4E2D"
     icon: {fileID: 21300000, guid: 1a0ef7b4a524f4944a67573e1bb56ec6, type: 3}
     effect: 1
     recoveryAmount: 1000
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 1000
   - itemId: mp_high
     displayName: "MP\u56DE\u5FA9\u30DD\u30FC\u30B7\u30E7\u30F3 \u4E0A"
     icon: {fileID: 21300000, guid: 53406c069661ea34582cadb074934e70, type: 3}
     effect: 1
     recoveryAmount: 5000
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 50000
   - itemId: monster_lure_bell
     displayName: "\u9B54\u3088\u3051\u306E\u9234"
     icon: {fileID: 21300000, guid: e3c3cec64533aed4dab67460fc7b6cc2, type: 3}
     effect: 2
     recoveryAmount: 0
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 500
   - itemId: return_wing
     displayName: "\u5E30\u9084\u306E\u7FFC"
     icon: {fileID: 4090738989702883067, guid: 757ff01839dcb8749b1f9fb7cd7779d4, type: 3}
     effect: 3
     recoveryAmount: 0
     durationSeconds: 60
-    purchasePrice: 1
+    purchasePrice: 500
   - itemId: unlimited_lure_bell
     displayName: "\u5E38\u9CF4\u308A\u306E\u9B54\u5BC4\u305B\u9234"
     icon: {fileID: 8702448759804409103, guid: 08092944677f7964cbda92fe543c0652, type: 3}
