@@ -71,7 +71,7 @@ namespace MixMaster.Player
         [SerializeField] private InputActionProperty moveAction;
 
         [Header("Movement")]
-        [SerializeField, Min(0f)] private float moveSpeed = 5f;
+        [SerializeField, Min(0f)] private float moveSpeed = ReincarnationRules.HumanBaseMoveSpeed;
         [SerializeField, Range(0f, 0.9f)] private float inputDeadZone = 0.1f;
 
         [Header("8 Direction Sprites")]
@@ -249,8 +249,8 @@ namespace MixMaster.Player
             }
 
             float effectiveSpeed = playerManager != null
-                ? playerManager.MovementSpeed
-                : PlayerManager.ScaleMovementSpeed(moveSpeed * StatCalculator.MovementSpeedMultiplier);
+                ? Mathf.Max(0f, playerManager.Stats.moveSpeed)
+                : moveSpeed * StatCalculator.MovementSpeedMultiplier;
             body.linearVelocity = combatMovementLocked || GetComponent<MixMaster.Combat.SkillActor>()?.MovementBlocked == true
                 ? Vector2.zero
                 : moveInput * effectiveSpeed;

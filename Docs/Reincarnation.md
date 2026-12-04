@@ -38,8 +38,9 @@
 攻撃頻度の独立した能力値はありません。転生詳細の重複する攻撃間隔表示は省き、攻撃速度に統一します。
 MonsterSO・CSV・保存データの基礎値は変更しないため、装備更新・ロード・転生を繰り返しても倍率は重複しません。
 
-人間の書では、GameManagersのPlayerManagerに設定された初期基礎値へ戻ります。
-人間の成長は従来のHP+5、MP・攻撃・魔力・防御・魔防+1です。
+新規開始と人間の書での転生では、GameManagersのPlayerManagerに設定された初期基礎値を使います。
+Lv1の基礎値はHP10、MP・攻撃・魔力・防御・魔防1です。レベルアップごとにHPが5、ほかの5能力が1上がります。
+人間の装備・スキル補正前の移動速度は3（Prefabの1.5×共通倍率2）です。セーブを読み込むときも、人間の移動速度はPrefabの設定を使います。
 
 転生先の `MonsterSO.availableSkills` が習得対象になります。人間は `SkillCatalogSO.humanSkills` を使います。
 `SkillProgressionManager.ReincarnationSkills` を、祭壇の選択プレビューと転生後の主人公の習得対象で共用します。

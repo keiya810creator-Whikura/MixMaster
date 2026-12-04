@@ -36,6 +36,18 @@ namespace MixMaster.Core
     {
         public const string HumanBookId = "HUMAN";
         public const int RequiredIntimacyLevel = 5;
+        internal const float HumanBaseMoveSpeed = 3f / StatCalculator.MovementSpeedMultiplier;
+
+        internal static CharacterStats CreateHumanBaseStats() => new CharacterStats
+        {
+            maxHp = 10L,
+            maxMp = 1L,
+            attack = 1L,
+            magic = 1L,
+            defense = 1L,
+            magicDefense = 1L,
+            moveSpeed = HumanBaseMoveSpeed
+        };
 
         // Used points become available again when skills are reset.
         public static int TotalSkillPoints(int availableA, int spentA,

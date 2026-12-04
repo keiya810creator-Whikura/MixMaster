@@ -7,7 +7,7 @@ namespace MixMaster.Core
     [DisallowMultipleComponent]
     public sealed class PlayerManager : MonoBehaviour
     {
-        [SerializeField] private CharacterStats stats = new CharacterStats();
+        [SerializeField] private CharacterStats stats = ReincarnationRules.CreateHumanBaseStats();
         private CharacterStats effectiveStats;
         private EquipmentManager equipmentManager;
         private bool equipmentSubscribed;
@@ -80,9 +80,6 @@ namespace MixMaster.Core
         public CharacterStats UnmodifiedStats => effectiveStats ?? stats;
         public CharacterStats Stats => MixMaster.Combat.SkillActor.PlayerActor != null
             ? MixMaster.Combat.SkillActor.PlayerActor.Effective(UnmodifiedStats) : UnmodifiedStats;
-
-        internal float MovementSpeed => ScaleMovementSpeed(Stats.moveSpeed);
-        internal static float ScaleMovementSpeed(float speed) => Mathf.Max(0f, speed) * 1.5f;
 
         public bool TrySpendSkillPoints(int amount)
         {
@@ -172,7 +169,12 @@ namespace MixMaster.Core
             bool restoredAutoAttackEnabled = true)
         {
             if (restoredStats != null)
+            {
                 stats = restoredStats;
+                // Humans use the configured base speed. Level-ups do not change it.
+                if (reincarnationBookId == ReincarnationRules.HumanBookId)
+                    stats.moveSpeed = humanBaseStats.moveSpeed;
+            }
             effectiveStats = stats;
             RecalculateEquipmentStats();
 

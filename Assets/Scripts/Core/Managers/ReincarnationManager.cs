@@ -76,7 +76,7 @@ namespace MixMaster.Core
             EnsureBindings();
             MonsterSO species = GetSpecies(id);
             return id == ReincarnationRules.HumanBookId
-                ? (player != null ? player.HumanBaseStats : new CharacterStats())
+                ? (player != null ? player.HumanBaseStats : ReincarnationRules.CreateHumanBaseStats())
                 : (species != null ? ReincarnationRules.CopyStats(species.baseStats) : null);
         }
 
