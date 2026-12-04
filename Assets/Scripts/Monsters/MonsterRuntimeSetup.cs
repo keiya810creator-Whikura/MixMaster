@@ -207,9 +207,9 @@ namespace MixMaster.Monsters
                 new MonsterIndividualValues();
 
             CurrentStats =
-                StatCalculator.CalculateEnemyStats(
+                StatCalculator.CalculateMonsterStats(
                     monsterDefinition,
-                    Mathf.Max(1, level),
+                    level,
                     individualValues,
                     title);
 
