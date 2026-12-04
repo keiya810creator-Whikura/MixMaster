@@ -128,7 +128,7 @@ namespace MixMaster.Core
             if (a == null || b == null || offer == null) return;
             var entry = new BreedingHistoryRecord { utc = DateTime.UtcNow.ToString("o"), parentA = a, parentB = b,
                 child = Snapshot(child, catalog), succeeded = succeeded, successPercent = offer.successPercent,
-                specialRecipe = offer.isSpecial, parentsProtected = !succeeded && protectedParents };
+                specialRecipe = offer.isSpecial, parentsProtected = protectedParents };
             if (child?.inheritedSkillIds != null) foreach (string id in child.inheritedSkillIds)
             {
                 if (entry.inheritedSkills.Count >= 3) break;

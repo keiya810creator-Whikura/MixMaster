@@ -20,7 +20,7 @@
 | お問合せ | XのFireball_srashを開く |
 | ショップ・購入の復元 | 課金ショップを開く |
 
-課金ボタンは Hierarchy の `GameSettingsMenu > Card > Selection > Purchases` に配置。Rect Transformで位置とサイズ、Imageで金縁の背景、LabelのTextMeshProで文字を調整できる。
+課金ボタンは Hierarchy の `GameSettingsMenu > Card > Selection > Purchases` に配置。Rect Transformで位置とサイズ、Imageで金縁の背景、LabelのTextMeshProで文字を調整できる。ショップ内の商品ボタンは金縁の左側に商品名、右側に価格または購入状態を表示する。フレームはGameSettingsMenuUIのPurchase Product Frameで調整できる。
 
 子ページの「設定メニューへ戻る」でメニューへ戻り、「閉じる」で画面を閉じる。再度開いたときはメニューを表示する。 [お問合せ先](https://x.com/Fireball_srash)
 
