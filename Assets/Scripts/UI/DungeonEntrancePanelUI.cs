@@ -213,12 +213,13 @@ namespace MixMaster.UI
                     AltarBalance.TitleRateMaxLevel;
             if (rateText != null)
             {
-                float current = AltarBalance.GetMapTitleRate(level) * 100f;
+                float collectionBonus = EncyclopediaManager.Instance?.TitleRateBonus ?? 0f;
+                float current = AltarBalance.GetMapTitleRate(level, collectionBonus) * 100f;
                 rateText.text = maxed
                     ? "称号付与率  " + current.ToString("0.00") + "%  MAX"
                     : "称号付与率  " + current.ToString("0.00") +
                       "%  →  " +
-                      (AltarBalance.GetMapTitleRate(level + 1) * 100f)
+                      (AltarBalance.GetMapTitleRate(level + 1, collectionBonus) * 100f)
                       .ToString("0.00") + "%";
             }
             if (upgradeCostText != null)

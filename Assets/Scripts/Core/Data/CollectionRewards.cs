@@ -8,6 +8,11 @@ namespace MixMaster.Core
     public static class CollectionRewards
     {
         public static readonly int[] Milestones = { 10, 25, 50, 75, 100 };
+        internal const int DropRatePointsPerMilestone = 1;
+        internal const int SpecialTitleTenthsPerMilestone = 1;
+        internal const int UltraSpecialTitleTenthsPerMilestone = 2;
+        internal const int EquipmentLevelsPerMilestone = 1;
+
         public static string Name(CollectionGroup group) => group switch
         {
             CollectionGroup.Normal => "通常モンスター",
@@ -17,6 +22,15 @@ namespace MixMaster.Core
             _ => "装備"
         };
         public static string Key(CollectionGroup group, int percent) => ((int)group) + "/" + percent;
+
+        internal static string RewardLabel(CollectionGroup group) => group switch
+        {
+            CollectionGroup.Normal or CollectionGroup.Raid => $"モンスタードロップ率 +{DropRatePointsPerMilestone}％",
+            CollectionGroup.Special => $"称号付与率 +{SpecialTitleTenthsPerMilestone / 10m:0.0}％",
+            CollectionGroup.UltraSpecial => $"称号付与率 +{UltraSpecialTitleTenthsPerMilestone / 10m:0.0}％",
+            CollectionGroup.Equipment => $"装備最低レベル +{EquipmentLevelsPerMilestone}",
+            _ => string.Empty
+        };
 
         public static bool Matches(MonsterSO species, CollectionGroup group)
         {
@@ -34,8 +48,15 @@ namespace MixMaster.Core
             };
         }
 
+        internal static int Remaining(int owned, int total, int percent)
+        {
+            // Round up to a whole species instead of rounding the displayed percentage.
+            int required = (int)(((long)total * percent + 99L) / 100L);
+            return Math.Max(0, required - owned);
+        }
+
         public static bool Reached(int owned, int total, int percent) =>
-            total > 0 && (long)owned * 100 >= (long)total * percent;
+            total > 0 && Remaining(owned, total, percent) == 0;
 
         public static void Count(CollectionGroup group, MonsterCatalogSO monsters, EquipmentCatalogSO equipment,
             Func<string, bool> hasMonster, Func<string, bool> hasEquipment, out int owned, out int total)

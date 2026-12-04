@@ -1,6 +1,7 @@
 using MixMaster.Core;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 namespace MixMaster.UI
@@ -9,9 +10,14 @@ namespace MixMaster.UI
     public sealed class GameSettingsMenuUI : MonoBehaviour
     {
         public const string ResourcePath = "UI/Settings/GameSettingsMenu";
-        [SerializeField] private GameObject selectionRoot, otherSettingsRoot, placeholderRoot;
-        [SerializeField] private TMP_Text titleText, saveStatusText;
-        [SerializeField] private Button volumeButton, otherButton, creditsButton, contactButton, backButton, closeButton;
+        private const string ContactUrl = "https://x.com/Fireball_srash";
+        private const string MusicCredit = "楽曲提供：魔王魂　様";
+
+        [SerializeField] private GameObject selectionRoot, otherSettingsRoot;
+        [SerializeField, FormerlySerializedAs("placeholderRoot")] private GameObject creditsRoot;
+        [SerializeField] private TMP_Text titleText, saveStatusText, creditsText;
+        [SerializeField] private Button otherButton, creditsButton, contactButton, backButton, closeButton;
+        [SerializeField, HideInInspector] private Button volumeButton;
         [SerializeField] private Toggle materialLogToggle, damageTextToggle, healingTextToggle, buffTextToggle,
             debuffTextToggle, skillEffectsToggle, attackRangeToggle;
         private DisplaySettingsManager settings;
@@ -32,12 +38,12 @@ namespace MixMaster.UI
 
         private void Awake()
         {
+            PrepareLegacySelection();
             EnsureGuideButtons();
             EnsurePurchaseEntry();
             if (recordsButton != null) recordsButton.onClick.AddListener(ShowRecords);
             if (goalsButton != null) goalsButton.onClick.AddListener(ShowGoals);
             if (helpButton != null) helpButton.onClick.AddListener(ShowHelp);
-            if (volumeButton != null) volumeButton.onClick.AddListener(ShowVolume);
             if (otherButton != null) otherButton.onClick.AddListener(ShowOther);
             if (creditsButton != null) creditsButton.onClick.AddListener(ShowCredits);
             if (contactButton != null) contactButton.onClick.AddListener(ShowContact);
@@ -62,7 +68,6 @@ namespace MixMaster.UI
             if (recordsButton != null) recordsButton.onClick.RemoveListener(ShowRecords);
             if (goalsButton != null) goalsButton.onClick.RemoveListener(ShowGoals);
             if (helpButton != null) helpButton.onClick.RemoveListener(ShowHelp);
-            if (volumeButton != null) volumeButton.onClick.RemoveListener(ShowVolume);
             if (otherButton != null) otherButton.onClick.RemoveListener(ShowOther);
             if (creditsButton != null) creditsButton.onClick.RemoveListener(ShowCredits);
             if (contactButton != null) contactButton.onClick.RemoveListener(ShowContact);
@@ -119,16 +124,36 @@ namespace MixMaster.UI
         {
             guide = GameGuidePanelUI.OpenDefault(transform, page, ShowSelection);
         }
+        private void PrepareLegacySelection()
+        {
+            if (selectionRoot != null)
+            {
+                Transform volume = volumeButton != null ? volumeButton.transform : selectionRoot.transform.Find("Volume");
+                if (volume != null && volume.IsChildOf(selectionRoot.transform))
+                    volume.gameObject.SetActive(false);
+            }
+
+            UpdateLegacyCaption(creditsButton, "クレジット");
+            UpdateLegacyCaption(contactButton, "お問合せ");
+        }
+
+        private static void UpdateLegacyCaption(Button button, string caption)
+        {
+            var label = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
+            if (label != null && label.text == caption + "（未実装）")
+                label.text = caption;
+        }
+
         private void EnsureGuideButtons()
         {
-            if (selectionRoot == null || volumeButton == null || recordsButton != null && goalsButton != null && helpButton != null) return;
+            if (selectionRoot == null || otherButton == null || recordsButton != null && goalsButton != null && helpButton != null) return;
             Button Create(string name, string caption)
             {
                 var existing = selectionRoot.transform.Find(name);
                 var button = existing != null ? existing.GetComponent<Button>() : null;
                 if (button == null)
                 {
-                    button = Instantiate(volumeButton, selectionRoot.transform, false); button.name = name;
+                    button = Instantiate(otherButton, selectionRoot.transform, false); button.name = name;
                     button.onClick = new Button.ButtonClickedEvent();
                 }
                 var label = button.GetComponentInChildren<TMP_Text>(true); if (label != null) label.text = caption;
@@ -137,9 +162,9 @@ namespace MixMaster.UI
             if (recordsButton == null) recordsButton = Create("Records", "プレイ記録・配合履歴");
             if (goalsButton == null) goalsButton = Create("Goals", "目標リスト");
             if (helpButton == null) helpButton = Create("Help", "ヘルプ");
-            var buttons = new[] { volumeButton, otherButton, recordsButton, goalsButton, helpButton, creditsButton, contactButton };
+            var buttons = new[] { otherButton, recordsButton, goalsButton, helpButton, creditsButton, contactButton };
             for (int i = 0; i < buttons.Length; i++) if (buttons[i] != null)
-                InventoryUiFactory.TopLeft((RectTransform)buttons[i].transform, new Vector2(28, -232 - i * 150), new Vector2(944, 112));
+                InventoryUiFactory.TopLeft((RectTransform)buttons[i].transform, new Vector2(28, -232 - i * 180), new Vector2(944, 112));
         }
 
         private void EnsurePurchaseEntry()
@@ -312,8 +337,18 @@ namespace MixMaster.UI
             slider.wholeNumbers = true;
             return slider;
         }
-        public void ShowCredits() => ShowPage("クレジット（未実装）", placeholderRoot);
-        public void ShowContact() => ShowPage("お問合せ（未実装）", placeholderRoot);
+        public void ShowCredits()
+        {
+            if (creditsRoot == null) return;
+            if (creditsText == null)
+            {
+                creditsText = creditsRoot.GetComponentInChildren<TMP_Text>(true);
+                if (creditsText != null) creditsText.text = MusicCredit;
+            }
+            ShowPage("クレジット", creditsRoot);
+        }
+
+        public void ShowContact() => Application.OpenURL(ContactUrl);
 
         private void ShowPage(string title, GameObject page)
         {
@@ -322,7 +357,7 @@ namespace MixMaster.UI
             if (purchasePage != null) purchasePage.SetActive(page == purchasePage);
             if (selectionRoot != null) selectionRoot.SetActive(page == selectionRoot);
             if (otherSettingsRoot != null) otherSettingsRoot.SetActive(page == otherSettingsRoot);
-            if (placeholderRoot != null) placeholderRoot.SetActive(page == placeholderRoot);
+            if (creditsRoot != null) creditsRoot.SetActive(page == creditsRoot);
             if (titleText != null) titleText.text = title;
             if (backButton != null) backButton.gameObject.SetActive(page != selectionRoot);
         }
