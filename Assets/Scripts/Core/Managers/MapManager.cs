@@ -63,6 +63,8 @@ namespace MixMaster.Core
                 GameManager.Instance.SetMode(GameMode.Town);
             }
 
+            var death = GetComponent<PlayerDeathManager>() ?? FindFirstObjectByType<PlayerDeathManager>();
+            death?.ResetContinues();
             GameAudio.EnterTown();
             RestoreTownResources();
             MapChanged?.Invoke(CurrentMapId);

@@ -131,6 +131,7 @@ MonoBehaviour:
   goalsButton: {fileID: 2100104}
   helpButton: {fileID: 2100204}
   purchaseButton: {fileID: 2100304}
+  purchaseProductFrame: {fileID: 21300000, guid: 0a38395d2c9d4e23977aa00995a7cd39, type: 3}
 --- !u!1 &100002
 GameObject:
   m_ObjectHideFlags: 0

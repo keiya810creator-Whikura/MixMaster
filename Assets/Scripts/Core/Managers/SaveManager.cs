@@ -207,6 +207,7 @@ namespace MixMaster.Core
             ConsumableManager consumables = GetComponent<ConsumableManager>();
             if (consumables != null) data.consumables = consumables.Capture();
             data.purchases = GetComponent<PurchaseManager>()?.Capture();
+            data.playerContinuesUsed = GetComponent<PlayerDeathManager>()?.ContinuesUsed ?? 0;
             data.skills = GetComponent<SkillProgressionManager>()?.Capture();
             data.partyPresets = GetComponent<PartyPresetManager>()?.Capture() ?? new List<PartyPresetRecord>();
             data.defeatedMonsterIds = GetComponent<EncyclopediaManager>()?.Capture()
@@ -402,6 +403,7 @@ namespace MixMaster.Core
                     data.version >= 10 ? data.playerSpentSkillPoints : 0,
                     data.version >= 10 ? data.playerReincarnationCount : 0);
 
+            GetComponent<PlayerDeathManager>()?.RestoreContinuesUsed(data.playerContinuesUsed);
             if (player != null && data.playerStats != null)
                 player.RestorePlayerState(
                     data.playerStats,

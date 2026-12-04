@@ -42,6 +42,7 @@ namespace MixMaster.Core
         public bool playerAutoAttackEnabled = true;
         public long playerCurrentHp;
         public long playerCurrentMp;
+        public int playerContinuesUsed;
         public string playerReincarnationBookId = ReincarnationRules.HumanBookId;
         public int playerSkillPoints;
         public int playerSpentSkillPoints;

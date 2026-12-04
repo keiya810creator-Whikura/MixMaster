@@ -560,9 +560,8 @@ namespace MixMaster.Core
         }
 
         /// <summary>
-        /// Consumes both parents even on failed breeding (default). Equipment
-        /// is returned to inventory. Future purchases may pass true for
-        /// preserveParentsOnFailure without changing the failure roll.
+        /// By default both parents are consumed and their equipment returns
+        /// to the inventory. Protection keeps both parents and their equipment.
         /// Success inherits each of the 11 IVs from either parent, then applies
         /// the parent-level bonus. Either parent's title can be inherited.
         /// A child without an inherited title has a 10% base chance to roll its own.
@@ -570,7 +569,7 @@ namespace MixMaster.Core
         public bool TryCompleteBreedingAttempt(
             string parentUniqueIdA, string parentUniqueIdB, MonsterSO childSpecies,
             bool succeeded, bool preserveParentsOnFailure,
-            out OwnedMonsterRecord child)
+            out OwnedMonsterRecord child, bool preserveParentsOnSuccess = false)
         {
             child = null;
             if (childSpecies == null ||
@@ -631,7 +630,8 @@ namespace MixMaster.Core
                 };
             }
 
-            if (succeeded || !preserveParentsOnFailure)
+            bool preserveParents = succeeded ? preserveParentsOnSuccess : preserveParentsOnFailure;
+            if (!preserveParents)
             {
                 EquipmentManager equipment = GetComponent<EquipmentManager>() ??
                     FindFirstObjectByType<EquipmentManager>();
@@ -652,8 +652,8 @@ namespace MixMaster.Core
                 if(inheritedSkills!=null)skills.Inherit(child,inheritedSkills);
             }
 
-            // Reuse the existing single-rebuild inventory notification.
-            if (succeeded || !preserveParentsOnFailure)
+            // Let listeners remove consumed parents from their lists.
+            if (!preserveParents)
                 MonstersBulkSold?.Invoke();
             return true;
         }

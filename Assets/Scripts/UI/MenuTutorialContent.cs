@@ -1,3 +1,5 @@
+using MixMaster.Core;
+
 namespace MixMaster.UI
 {
     // Names are used in the saved keys. Keep them stable when editing the text.
@@ -129,7 +131,7 @@ namespace MixMaster.UI
                 "上のプルダウンで調べたい項目を選んでください。基本操作や配合、転生、装備強化などの仕様を確認できます。\n\n" +
                 "説明が長いときは下へスクロールして読み進められます。"),
             MenuTutorialId.Purchases => ("ショップ・購入の復元",
-                "各商品の説明とストアから取得した価格を確認してから選びます。購入した配合のお守りの残数もここで確認できます。\n\n" +
+                "各商品の説明とストアから取得した価格を確認してから選びます。配合のお守りは、使用を選んだ配合の結果にかかわらず両親を保護します。残数はショップで確認できます。\n\n" +
                 "買い切り商品を再インストール後などに戻したいときは「購入を復元」を押してください。"),
             MenuTutorialId.Minimap => ("ミニマップ",
                 "白は主人公、黄色はマップの出入口、緑は活性化祭壇、青はダンジョン入口です。\n\n" +
@@ -175,7 +177,8 @@ namespace MixMaster.UI
                 "内容は最後に採用した記録から計算されます。素材・ゴールド・経験値が受取対象です。"),
             MenuTutorialId.PlayerDeath => ("力尽きたとき",
                 "「街へ帰還」で街へ戻ると、表示された金額を失います。\n\n" +
-                "「広告を見て復活」はその場で復活し、「広告を見て街へ帰還」は所持金を維持します。広告削除を購入済みなら、同じ効果を広告なしで選べます。"),
+                "その場での復活は、街へ戻るまで" + PlayerDeathManager.MaxContinues + "回までです。復活ボタンに残り回数が表示されます。\n\n" +
+                "「広告を見て街へ帰還」では所持金を維持できます。広告削除を購入済みなら、同じ効果を広告なしで選べます。"),
             _ => throw new System.ArgumentOutOfRangeException(nameof(id), id, null)
         };
     }

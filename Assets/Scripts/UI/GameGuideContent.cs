@@ -66,7 +66,8 @@ namespace MixMaster.UI
             text.Append("\n").Append(x.specialRecipe ? "特殊配合" : "通常配合").Append("　成功率 ").Append(x.successPercent).Append("％\n\n親1\n").Append(Monster(x.parentA));
             text.Append("\n\n親2\n").Append(Monster(x.parentB)).Append("\n\n子\n").Append(Monster(x.child));
             text.Append("\n\n継承スキル\n").Append(x.inheritedSkills.Count == 0 ? "なし" : string.Join("\n", x.inheritedSkills));
-            if (!x.succeeded) text.Append(x.parentsProtected ? "\n\n失敗時の親保護あり" : "\n\n親は消費されました。");
+            if (x.parentsProtected) text.Append("\n\n親2体は保護されました。");
+            else if (!x.succeeded) text.Append("\n\n親は消費されました。");
             return text.ToString();
         }
     }

@@ -63,8 +63,11 @@ namespace MixMaster.World
             player.transform.position = target;
             Physics2D.SyncTransforms();
             PlayerManager playerState = FindFirstObjectByType<PlayerManager>();
-            if (playerState != null && map == null)
-                playerState.RestoreFullResources();
+            if (map == null)
+            {
+                FindFirstObjectByType<PlayerDeathManager>()?.ResetContinues();
+                playerState?.RestoreFullResources();
+            }
             PlayerTrailRecorder trail = player.GetComponent<PlayerTrailRecorder>();
             if (trail != null) trail.ResetTrail();
             MixMaster.Monsters.PartyFieldSpawner spawner =

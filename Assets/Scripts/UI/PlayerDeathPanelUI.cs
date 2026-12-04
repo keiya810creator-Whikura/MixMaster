@@ -28,6 +28,7 @@ namespace MixMaster.UI
         private Action onAdRevive;
         private Action onAdReturn;
         private Coroutine noticeRoutine;
+        private int continuesRemaining;
 
         internal bool IsDecisionVisible => isActiveAndEnabled && decision != null && decision.activeInHierarchy;
 
@@ -84,7 +85,8 @@ namespace MixMaster.UI
         private void OnAdReviveClicked() => onAdRevive?.Invoke();
         private void OnAdReturnClicked() => onAdReturn?.Invoke();
 
-        internal void ShowDecision(long lostGold, Action returnToTown, Action adRevive, Action adReturn)
+        internal void ShowDecision(long lostGold, int remainingContinues,
+            Action returnToTown, Action adRevive, Action adReturn)
         {
             gameObject.SetActive(true);
             if (noticeRoutine != null)
@@ -97,7 +99,9 @@ namespace MixMaster.UI
             onReturn = returnToTown;
             onAdRevive = adRevive;
             onAdReturn = adReturn;
-            SetLabel(adReviveButton, RewardedAdManager.CanSkip ? "その場で復活" : "広告を見て復活");
+            continuesRemaining = remainingContinues;
+            string reviveLabel = RewardedAdManager.CanSkip ? "その場で復活" : "広告を見て復活";
+            SetLabel(adReviveButton, $"{reviveLabel}\n（残り{continuesRemaining}回）");
             SetLabel(adReturnButton, RewardedAdManager.CanSkip ? "ペナルティなしで街へ帰還" : "広告を見て街へ帰還\n（ペナルティなし）");
             ShowProjectedLoss(lostGold);
             ShowStatus(string.Empty);
@@ -121,7 +125,7 @@ namespace MixMaster.UI
         internal void SetActionsEnabled(bool enabled)
         {
             returnButton.interactable = enabled;
-            adReviveButton.interactable = enabled;
+            adReviveButton.interactable = enabled && continuesRemaining > 0;
             adReturnButton.interactable = enabled;
         }
 

@@ -10,6 +10,14 @@ namespace MixMaster.Core
     [RequireComponent(typeof(GameManager), typeof(PlayerManager), typeof(SaveManager))]
     public sealed class PlayerDeathManager : MonoBehaviour
     {
+        internal const int MaxContinues = 3;
+
+        internal int ContinuesUsed { get; private set; }
+        private int ContinuesRemaining => MaxContinues - ContinuesUsed;
+
+        internal void RestoreContinuesUsed(int used) => ContinuesUsed = Mathf.Clamp(used, 0, MaxContinues);
+        internal void ResetContinues() => ContinuesUsed = 0;
+
         private GameManager game;
         private PlayerManager player;
         private SaveManager save;
@@ -78,7 +86,7 @@ namespace MixMaster.Core
             panel = PlayerDeathPanelUI.FindOrCreate(body.gameObject.scene);
             if (panel == null) return;
 
-            panel.ShowDecision(game.Gold / 2L, ReturnWithPenalty, ReviveWithAd, ReturnWithAd);
+            panel.ShowDecision(game.Gold / 2L, ContinuesRemaining, ReturnWithPenalty, ReviveWithAd, ReturnWithAd);
             panel.SetActionsEnabled(!adPending);
             if (!paused)
             {
@@ -99,7 +107,10 @@ namespace MixMaster.Core
             if (!adPending) ReturnToTown(true);
         }
 
-        private void ReviveWithAd() => WatchAd(Revive);
+        private void ReviveWithAd()
+        {
+            if (ContinuesRemaining > 0) WatchAd(Revive);
+        }
 
         private void ReturnWithAd() => WatchAd(() => ReturnToTown(false));
 
@@ -134,11 +145,13 @@ namespace MixMaster.Core
 
         private void Revive()
         {
+            if (ContinuesRemaining <= 0) return;
             returning = true;
             try
             {
+                ContinuesUsed++;
                 player.RestoreFullResources();
-                FinishRecovery("その場で復活しました\nHP・MPが全回復しました。");
+                FinishRecovery($"HP・MP全回復で復活しました\nコンティニュー 残り{ContinuesRemaining}回");
             }
             finally { returning = false; }
         }

@@ -640,10 +640,12 @@ namespace MixMaster.UI
 
         private void ShowConfirmationStatus(string message)
         {
-            string failure = breedingManager.ProtectParentsOnFailure
-                ? "親2体は残る（投入素材は消費）"
-                : useCharm ? "お守り1個で親2体を保護（投入素材は消費）" : "親2体は消失（装備は残る）";
-            confirmationText.text = confirmationDescription + "\n失敗: " + failure;
+            string parents = useCharm
+                ? "成功・失敗どちらでも、お守り1個で親2体を保護します。"
+                : breedingManager.ProtectParentsOnFailure
+                    ? "成功時は親2体を消費し、失敗時は親2体を保護します。"
+                    : "成功・失敗どちらでも親2体を消費します（装備は戻ります）。";
+            confirmationText.text = confirmationDescription + "\n失敗: 子の獲得なし\n" + parents;
             if (!string.IsNullOrEmpty(message)) confirmationText.text += "\n\n" + message;
         }
 
@@ -672,10 +674,11 @@ namespace MixMaster.UI
             if (adPending || confirmationOverlay == null || !confirmationOverlay.activeInHierarchy ||
                 !ValidateConfirmation(out _)) return;
             confirmationOverlay.SetActive(false);
+            bool usedCharm = useCharm;
             if (!breedingManager.TryBreed(
                     parentAUniqueId, parentBUniqueId,
                     materialStepsA, materialStepsB, rewardedByAd,
-                    out OwnedMonsterRecord newborn, out bool succeeded, out string error, useCharm))
+                    out OwnedMonsterRecord newborn, out bool succeeded, out string error, usedCharm))
             {
                 GameAudio.Play(SoundCue.Error);
                 InvalidatePreview();
@@ -685,6 +688,7 @@ namespace MixMaster.UI
             }
 
             MonsterSO bornSpecies = previewChild;
+            useCharm = false;
             parentAUniqueId = null;
             parentBUniqueId = null;
             previewChild = null;
@@ -705,11 +709,13 @@ namespace MixMaster.UI
                     " / 個体値は親から継承";
                 SetIcon(previewIcon, bornSpecies.icon != null
                     ? bornSpecies.icon : bornSpecies.sprite);
-                ShowNotice("成功！仲間一覧に追加しました。");
+                ShowNotice(usedCharm
+                    ? "成功！新しい仲間を獲得し、お守りで親2体を保護しました。"
+                    : "成功！仲間一覧に追加しました。");
             }
             else
             {
-                bool protectedParents = breedingManager.ProtectParentsOnFailure || useCharm;
+                bool protectedParents = breedingManager.ProtectParentsOnFailure || usedCharm;
                 previewText.text = protectedParents
                     ? "配合失敗…\n素材を失いましたが、親2体は保護されました。"
                     : "配合失敗…\n素材と親2体を失いました。";

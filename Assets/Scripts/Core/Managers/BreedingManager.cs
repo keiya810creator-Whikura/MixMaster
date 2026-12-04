@@ -396,7 +396,8 @@ namespace MixMaster.Core
 
         /// <summary>
         /// Returns true if an attempt was made, even if the roll failed.
-        /// Parents and invested materials are spent on failure by default.
+        /// A completed attempt uses the invested materials. A selected charm
+        /// keeps both parents on either result and is consumed once.
         /// </summary>
         public bool TryBreed(
             string parentUniqueIdA, string parentUniqueIdB,
@@ -418,7 +419,7 @@ namespace MixMaster.Core
             if (rewardedByAd) offer.successPercent = GetRewardedAdSuccessPercent(offer.successPercent);
 
             var purchases = GetComponent<PurchaseManager>();
-            if (useCharm && !protectParentsOnFailure && (purchases == null || purchases.Charms <= 0))
+            if (useCharm && (purchases == null || purchases.Charms <= 0))
             {
                 error = "配合のお守りがありません。";
                 return false;
@@ -442,12 +443,11 @@ namespace MixMaster.Core
 
             bool successRoll = offer.successPercent >= 100 ||
                 UnityEngine.Random.value < offer.successPercent / 100f;
-            bool spentCharm = !successRoll && useCharm && !protectParentsOnFailure &&
-                purchases != null && purchases.SpendCharm();
-            bool protectedParents = protectParentsOnFailure || spentCharm;
-            if ((!successRoll && useCharm && !protectedParents) || !monsterManager.TryCompleteBreedingAttempt(
+            bool spentCharm = useCharm && purchases != null && purchases.SpendCharm();
+            bool protectedParents = spentCharm || (!successRoll && protectParentsOnFailure);
+            if ((useCharm && !spentCharm) || !monsterManager.TryCompleteBreedingAttempt(
                     parentUniqueIdA, parentUniqueIdB, offer.child,
-                    successRoll, protectedParents, out newborn))
+                    successRoll, protectedParents, out newborn, preserveParentsOnSuccess: spentCharm))
             {
                 if (spentCharm) purchases.RefundCharm();
                 // Parent validation may have changed in a MaterialChanged
@@ -456,7 +456,9 @@ namespace MixMaster.Core
                     materialInventory.AddMaterial(idA, offer.requiredA);
                 if (offer.requiredB > 0L)
                     materialInventory.AddMaterial(idB, offer.requiredB);
-                error = "親の保護状態が変わったため配合を中止し、素材を返却しました。";
+                error = useCharm && !spentCharm
+                    ? "配合のお守りがありません。配合を中止しました。"
+                    : "親の保護状態が変わったため配合を中止し、素材を返却しました。";
                 return false;
             }
 
@@ -486,7 +488,9 @@ namespace MixMaster.Core
             bool attempted = TryBreed(parentUniqueIdA, parentUniqueIdB,
                 0, 0, out newborn, out bool succeeded, out error);
             if (attempted && !succeeded)
-                error = "配合に失敗しました。親2体は消費されました。";
+                error = protectParentsOnFailure
+                    ? "配合に失敗しました。親2体は保護されました。"
+                    : "配合に失敗しました。親2体は消費されました。";
             return attempted && succeeded;
         }
 

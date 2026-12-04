@@ -27,9 +27,11 @@ namespace MixMaster.UI
         private GameGuidePanelUI guide;
         private bool opened;
         [SerializeField] private Button purchaseButton;
+        [SerializeField] private Sprite purchaseProductFrame;
         private GameObject purchasePage;
         private TMP_Text purchaseStatus;
         private readonly Button[] productButtons = new Button[PurchaseManager.ProductIds.Length];
+        private readonly TMP_Text[] productPrices = new TMP_Text[PurchaseManager.ProductIds.Length];
         private static readonly string[] ProductNames =
         {
             "広告削除", "常鳴りの魔寄せ鈴 ＋ 悠久の帰還翼",
@@ -195,13 +197,17 @@ namespace MixMaster.UI
                 purchasePage = new GameObject("PurchasePage", typeof(RectTransform));
                 purchasePage.transform.SetParent(selectionRoot.transform.parent, false);
                 InventoryUiFactory.Stretch((RectTransform)purchasePage.transform);
+                const string charmEffect = "配合1回につき1個消費。成功・失敗どちらでも両親を保護。";
                 string[] descriptions =
                 {
-                    "広告なしで復活・無料帰還・配合＋15ポイント・放置報酬2倍",
+                    $"復活（街へ戻るまで{PlayerDeathManager.MaxContinues}回）・所持金を保つ帰還・配合＋15ポイント・放置報酬2倍を広告なしで利用。",
                     "鈴は敵の引き寄せをオン・オフ。翼は消費せず街へ帰還。",
-                    "使用を選んだ配合が失敗したとき、1個で両親を保護。",
-                    "同じお守りのまとめ買い。"
+                    charmEffect,
+                    charmEffect
                 };
+                Sprite frame = purchaseProductFrame;
+                if (frame == null && purchaseButton != null && purchaseButton.image != null)
+                    frame = purchaseButton.image.sprite;
                 for (int i = 0; i < productButtons.Length; i++)
                 {
                     string productId = PurchaseManager.ProductIds[i];
@@ -209,11 +215,30 @@ namespace MixMaster.UI
                     var description = InventoryUiFactory.Text(purchasePage.transform, productId + "Description",
                         descriptions[i], new Vector2(28, top), new Vector2(944, 64), 33f);
                     MatchPurchaseFont(description);
-                    var button = InventoryUiFactory.Button(purchasePage.transform, productId, "",
-                        new Vector2(28, top - 72f), new Vector2(944, 106));
+                    var button = InventoryUiFactory.Button(purchasePage.transform, productId, ProductNames[i],
+                        new Vector2(28, top - 72f), new Vector2(944, 128));
+                    if (frame != null)
+                    {
+                        button.image.sprite = frame;
+                        button.image.color = Color.white;
+                    }
+
+                    var colors = button.colors;
+                    colors.highlightedColor = colors.selectedColor = new Color(1f, .95f, .82f);
+                    colors.pressedColor = new Color(.86f, .75f, .60f);
+                    colors.disabledColor = new Color(.75f, .75f, .75f, .85f);
+                    button.colors = colors;
+                    StyleProductLabel(button.GetComponentInChildren<TMP_Text>(true), .08f, .67f,
+                        TextAlignmentOptions.MidlineLeft, new Color(1f, .96f, .85f));
+
+                    var price = InventoryUiFactory.Text(button.transform, "Price", string.Empty,
+                        Vector2.zero, Vector2.zero, 34f);
+                    StyleProductLabel(price, .69f, .92f, TextAlignmentOptions.MidlineRight,
+                        new Color(1f, .83f, .49f));
+
                     button.onClick.AddListener(() => PurchaseManager.Instance?.Buy(productId));
-                    MatchPurchaseFont(button.GetComponentInChildren<TMP_Text>(true));
                     productButtons[i] = button;
+                    productPrices[i] = price;
                 }
                 var restore = InventoryUiFactory.Button(purchasePage.transform, "RestorePurchases", "購入を復元",
                     new Vector2(28, -1100), new Vector2(944, 104));
@@ -227,6 +252,21 @@ namespace MixMaster.UI
             ShowPage("ショップ", purchasePage);
             RefreshPurchases();
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Purchases, purchasePage.transform);
+        }
+
+        private void StyleProductLabel(TMP_Text label, float left, float right,
+            TextAlignmentOptions alignment, Color color)
+        {
+            MatchPurchaseFont(label);
+            label.rectTransform.anchorMin = new Vector2(left, .16f);
+            label.rectTransform.anchorMax = new Vector2(right, .84f);
+            label.rectTransform.offsetMin = Vector2.zero;
+            label.rectTransform.offsetMax = Vector2.zero;
+            label.fontSize = label.fontSizeMax = 36f;
+            label.fontSizeMin = 22f;
+            label.fontStyle = FontStyles.Bold;
+            label.alignment = alignment;
+            label.color = color;
         }
 
         private void MatchPurchaseFont(TMP_Text label)
@@ -243,10 +283,8 @@ namespace MixMaster.UI
                 string id = PurchaseManager.ProductIds[i];
                 bool owned = purchases?.Owns(id) == true;
                 string price = owned ? "購入済み" : purchases?.LocalPrice(id);
-                var button = productButtons[i];
-                button.interactable = purchases?.CanBuy(id) == true;
-                button.GetComponentInChildren<TMP_Text>(true).text = ProductNames[i] +
-                    (string.IsNullOrEmpty(price) ? "" : "　" + price);
+                productButtons[i].interactable = purchases?.CanBuy(id) == true;
+                productPrices[i].text = string.IsNullOrEmpty(price) ? "価格未取得" : price;
             }
             purchaseStatus.text = (purchases?.Status ?? "ストアを利用できません。") +
                 "\n配合のお守り " + (purchases?.Charms ?? 0L).ToString("N0") + "個";
