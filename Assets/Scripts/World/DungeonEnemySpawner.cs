@@ -144,6 +144,9 @@ namespace MixMaster.World
             int normalTotal = 0;
             int midTotal = 0;
             int finalTotal = 0;
+            int baseBossLevel = Mathf.Max(1, map.strongMonsterLevel);
+            int midBossLevel = (int)Math.Min(int.MaxValue, baseBossLevel * 5L);
+            int finalBossLevel = (int)Math.Min(int.MaxValue, baseBossLevel * 3L);
 
             foreach (DungeonRoom room in layout.Rooms)
             {
@@ -154,7 +157,7 @@ namespace MixMaster.World
                     MonsterSO boss = map.bossMonster ??
                         (pool.Count > 0 ? pool[pool.Count - 1] : null);
                     if (Spawn(boss, room, Vector2Int.zero,
-                        Mathf.Max(1, map.strongMonsterLevel),
+                        finalBossLevel,
                         EnemyRole.FinalBoss, finalBossSizeMultiplier,
                         finalBossHpMultiplier))
                         finalTotal++;
@@ -164,7 +167,7 @@ namespace MixMaster.World
                     MonsterSO mid = pool.Count > 0
                         ? pool[random.Next(pool.Count)] : map.bossMonster;
                     if (Spawn(mid, room, Vector2Int.zero,
-                        Mathf.Max(1, map.strongMonsterLevel),
+                        midBossLevel,
                         EnemyRole.MidBoss, midBossSizeMultiplier,
                         midBossHpMultiplier))
                         midTotal++;
