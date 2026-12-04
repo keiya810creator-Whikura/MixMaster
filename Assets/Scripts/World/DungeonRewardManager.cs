@@ -453,13 +453,14 @@ namespace MixMaster.World
 
             if (equipment != null)
             {
+                int min = Mathf.Clamp(
+                    baseMinimumEquipmentLevel +
+                    dungeon.GetAppliedDungeonUpgradeLevel(DungeonUpgradeType.MinimumEquipmentLevel) +
+                    (EncyclopediaManager.Instance?.MinimumEquipmentLevelBonus ?? 0),
+                    EquipmentManager.MinEquipmentLevel, EquipmentManager.MaxEquipmentLevel);
+                int max = Mathf.Clamp(baseMaximumEquipmentLevel, min, EquipmentManager.MaxEquipmentLevel);
                 foreach (EquipmentSO definition in pendingEquipment)
                 {
-                    int min = Mathf.Clamp(
-                        baseMinimumEquipmentLevel +
-                        dungeon.GetAppliedDungeonUpgradeLevel(
-                            DungeonUpgradeType.MinimumEquipmentLevel), 1, 100);
-                    int max = Mathf.Clamp(baseMaximumEquipmentLevel, min, 100);
                     int level = UnityEngine.Random.Range(min, max + 1);
 
                     DungeonEquipmentAward award = GrantEquipment(definition, level);

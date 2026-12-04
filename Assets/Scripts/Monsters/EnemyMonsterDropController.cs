@@ -80,7 +80,8 @@ namespace MixMaster.Monsters
             {
                 float bodyDropRate = altarManager != null
                     ? altarManager.GetMonsterBodyDropRate(mapId, monsterDefinition)
-                    : AltarBalance.BaseMonsterBodyDropRate;
+                    : AltarBalance.GetMonsterBodyDropRate(monsterDefinition, null,
+                        EncyclopediaManager.Instance?.MonsterDropRateBonus ?? 0f);
                 if (dropManager == null || !dropManager.RollMonsterBodyDrop(bodyDropRate)) return;
             }
 
@@ -95,7 +96,7 @@ namespace MixMaster.Monsters
             // the title chance of every monster caught on this map.
             float titleChance = altarManager != null
                 ? altarManager.GetMapTitleRate(mapId)
-                : AltarBalance.BaseTitleRate;
+                : AltarBalance.GetMapTitleRate(0, EncyclopediaManager.Instance?.TitleRateBonus ?? 0f);
             TitleSO title =
                 MonsterDropRoller.RollTitle(titlePool, titleChance);
             int extra=(int)System.Math.Min(1000,SkillProgressionManager.PartyBonus(SkillPassiveType.TitleRolls));

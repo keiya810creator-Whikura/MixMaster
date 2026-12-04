@@ -17,11 +17,11 @@ namespace MixMaster.Core
         public const float BaseTitleRate = 0.01f;
         public const float MaxTitleRate = 0.10f;
 
-        public static float GetMapTitleRate(int level)
+        public static float GetMapTitleRate(int level, float collectionBonus = 0f)
         {
             float progress = Mathf.Clamp(level, 0, TitleRateMaxLevel) /
                 (float)TitleRateMaxLevel;
-            return Mathf.Lerp(BaseTitleRate, MaxTitleRate, progress);
+            return Mathf.Clamp01(Mathf.Lerp(BaseTitleRate, MaxTitleRate, progress) + collectionBonus);
         }
 
         /// <summary>
@@ -39,14 +39,16 @@ namespace MixMaster.Core
 
         public static float GetMonsterBodyDropRate(
             MonsterSO monster,
-            AltarProgressRecord record)
+            AltarProgressRecord record,
+            float collectionBonus = 0f)
         {
             if (monster == null)
                 return 0f;
 
             int level = Mathf.Clamp(record?.dropRateLevel ?? 0, 0, MonsterDropRateMaxLevel);
             float progress = level / (float)MonsterDropRateMaxLevel;
-            float rate = Mathf.Lerp(BaseMonsterBodyDropRate, MaxMonsterBodyDropRate, progress);
+            float rate = Mathf.Clamp01(
+                Mathf.Lerp(BaseMonsterBodyDropRate, MaxMonsterBodyDropRate, progress) + collectionBonus);
             return level == MonsterDropRateMaxLevel
                 ? rate * Mathf.Clamp01(record.postMaxMonsterDropRateScale)
                 : rate;

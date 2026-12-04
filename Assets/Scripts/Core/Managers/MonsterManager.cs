@@ -565,7 +565,7 @@ namespace MixMaster.Core
         /// preserveParentsOnFailure without changing the failure roll.
         /// Success inherits each of the 11 IVs from either parent, then applies
         /// the parent-level bonus. Either parent's title can be inherited.
-        /// A child without an inherited title has a 10% chance to roll its own.
+        /// A child without an inherited title has a 10% base chance to roll its own.
         /// </summary>
         public bool TryCompleteBreedingAttempt(
             string parentUniqueIdA, string parentUniqueIdB, MonsterSO childSpecies,
@@ -613,8 +613,10 @@ namespace MixMaster.Core
                     ? (parentA.titleId ?? string.Empty)
                     : (parentB.titleId ?? string.Empty);
                 if (string.IsNullOrWhiteSpace(inheritedTitleId))
-                    inheritedTitleId = MonsterDropRoller.RollTitle(
-                        childSpecies.titlePool, 0.10f)?.titleId ?? string.Empty;
+                {
+                    float titleChance = 0.10f + (EncyclopediaManager.Instance?.TitleRateBonus ?? 0f);
+                    inheritedTitleId = MonsterDropRoller.RollTitle(childSpecies.titlePool, titleChance)?.titleId ?? string.Empty;
+                }
                 BreedingIndividualValueBonus.Apply(inheritedIvs, parentA, parentB);
             }
 

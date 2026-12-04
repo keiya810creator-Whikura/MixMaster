@@ -11,23 +11,47 @@ namespace MixMaster.Core
         private readonly HashSet<string> defeated =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        [SerializeField, Min(1)] private long collectionGoldPerPercent = 1000;
         private readonly HashSet<string> claimedRewards = new HashSet<string>(StringComparer.Ordinal);
         private bool rewardSavePending;
         private float rewardSaveAt;
         private bool claimingReward;
         public event Action Changed;
 
-        public long CollectionRewardGold(int percent) => LongMath.SaturatingMultiply(Math.Max(1L, collectionGoldPerPercent), percent);
+        internal float MonsterDropRateBonus { get; private set; }
+        internal float TitleRateBonus { get; private set; }
+        internal int MinimumEquipmentLevelBonus { get; private set; }
+
         public bool RewardClaimed(CollectionGroup group, int percent) => claimedRewards.Contains(CollectionRewards.Key(group, percent));
         public List<string> CaptureRewardClaims() => new List<string>(claimedRewards);
         public void RestoreRewardClaims(IReadOnlyList<string> ids)
         {
             claimedRewards.Clear();
             if (ids != null) foreach (string id in ids) if (!string.IsNullOrEmpty(id)) claimedRewards.Add(id);
+            UpdateRewardBonuses();
             rewardSavePending = false;
             Changed?.Invoke();
         }
+
+        private void UpdateRewardBonuses()
+        {
+            int dropClaims = CountClaims(CollectionGroup.Normal) + CountClaims(CollectionGroup.Raid);
+            MonsterDropRateBonus = dropClaims * CollectionRewards.DropRatePointsPerMilestone / 100f;
+
+            int titleTenths = CountClaims(CollectionGroup.Special) * CollectionRewards.SpecialTitleTenthsPerMilestone
+                + CountClaims(CollectionGroup.UltraSpecial) * CollectionRewards.UltraSpecialTitleTenthsPerMilestone;
+            TitleRateBonus = titleTenths / 1000f;
+
+            MinimumEquipmentLevelBonus = CountClaims(CollectionGroup.Equipment) * CollectionRewards.EquipmentLevelsPerMilestone;
+        }
+
+        private int CountClaims(CollectionGroup group)
+        {
+            int count = 0;
+            foreach (int milestone in CollectionRewards.Milestones)
+                if (RewardClaimed(group, milestone)) count++;
+            return count;
+        }
+
         public void CollectionCount(CollectionGroup group, out int owned, out int total)
         {
             var monsters = GetComponent<MonsterManager>();
@@ -41,17 +65,15 @@ namespace MixMaster.Core
         {
             if (claimingReward || !Enum.IsDefined(typeof(CollectionGroup), group) ||
                 Array.IndexOf(CollectionRewards.Milestones, percent) < 0 || RewardClaimed(group, percent)) return false;
-            var game = GetComponent<GameManager>();
-            if (game == null) return false;
             CollectionCount(group, out int owned, out int total);
             if (!CollectionRewards.Reached(owned, total, percent)) return false;
             claimingReward = true;
             try
             {
                 claimedRewards.Add(CollectionRewards.Key(group, percent));
+                UpdateRewardBonuses();
                 rewardSavePending = true;
                 rewardSaveAt = Time.unscaledTime;
-                game.AddGold(CollectionRewardGold(percent));
                 Changed?.Invoke();
                 return true;
             }

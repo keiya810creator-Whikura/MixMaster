@@ -217,7 +217,8 @@ namespace MixMaster.Core
         public float GetMapTitleRate(string mapId)
         {
             MapAltarProgressRecord record = GetOrCreateMap(mapId);
-            return AltarBalance.GetMapTitleRate(record.titledMonsterRateLevel);
+            return AltarBalance.GetMapTitleRate(record.titledMonsterRateLevel,
+                EncyclopediaManager.Instance?.TitleRateBonus ?? 0f);
         }
 
         /// <summary>
@@ -351,9 +352,8 @@ namespace MixMaster.Core
                     mapId,
                     monster.monsterId);
 
-            return AltarBalance.GetMonsterBodyDropRate(
-                monster,
-                record);
+            return AltarBalance.GetMonsterBodyDropRate(monster, record,
+                EncyclopediaManager.Instance?.MonsterDropRateBonus ?? 0f);
         }
 
         public void SetPostMaxRespawnControl(

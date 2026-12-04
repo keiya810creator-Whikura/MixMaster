@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using MixMaster.Core;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -115,25 +118,33 @@ namespace MixMaster.UI
         private void ShowRewards()
         {
             if (rewardPanel == null) rewardPanel = ProgressionPanelUI.Create(transform, "CollectionRewards");
-            var manager = MixMaster.Core.EncyclopediaManager.Instance;
-            var rows = new System.Collections.Generic.List<ProgressionPanelUI.Item>();
+            var manager = EncyclopediaManager.Instance;
+            var rows = new List<ProgressionPanelUI.Item>();
+            string note = string.Empty;
             if (manager != null)
-                foreach (MixMaster.Core.CollectionGroup group in System.Enum.GetValues(typeof(MixMaster.Core.CollectionGroup)))
+            {
+                note = $"適用中　モンスタードロップ率 +{manager.MonsterDropRateBonus * 100f:0.#}％　" +
+                    $"称号付与率 +{manager.TitleRateBonus * 100f:0.#}％\n" +
+                    $"装備最低レベル +{manager.MinimumEquipmentLevelBonus}";
+                foreach (CollectionGroup group in Enum.GetValues(typeof(CollectionGroup)))
                 {
                     manager.CollectionCount(group, out int owned, out int total);
-                    foreach (int percent in MixMaster.Core.CollectionRewards.Milestones)
+                    string rewardLabel = CollectionRewards.RewardLabel(group);
+                    foreach (int percent in CollectionRewards.Milestones)
                     {
                         bool claimed = manager.RewardClaimed(group, percent);
-                        bool ready = MixMaster.Core.CollectionRewards.Reached(owned, total, percent) && !claimed;
-                        var currentGroup = group;
-                        int milestone = percent;
+                        int remaining = CollectionRewards.Remaining(owned, total, percent);
+                        bool ready = !claimed && total > 0 && remaining == 0;
+                        string status = claimed ? "受取済み" : ready ? "タップで受取" :
+                            total == 0 ? "対象なし" : $"残り {remaining:N0} 種";
                         rows.Add(new ProgressionPanelUI.Item(
-                            $"{MixMaster.Core.CollectionRewards.Name(group)}　獲得 {owned}/{total}種　目標 {percent}%\n" +
-                            $"報酬 {manager.CollectionRewardGold(percent):N0} G　" + (claimed ? "受取済み" : ready ? "タップで受取" : "未達成"),
-                            ready ? () => { manager.ClaimCollectionReward(currentGroup, milestone); ShowRewards(); } : (System.Action)null));
+                            $"{CollectionRewards.Name(group)}　獲得 {owned:N0}/{total:N0}種　目標 {percent}％\n" +
+                            $"{rewardLabel}　{status}",
+                            ready ? () => { manager.ClaimCollectionReward(group, percent); ShowRewards(); } : (Action)null));
                     }
                 }
-            rewardPanel.Show("図鑑達成報酬", rows, "獲得履歴を集計します。各報酬は1回ずつ受け取れます。", keepPage: true);
+            }
+            rewardPanel.Show("図鑑達成報酬", rows, note, keepPage: true);
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.CollectionRewards, rewardPanel.transform);
         }
 
