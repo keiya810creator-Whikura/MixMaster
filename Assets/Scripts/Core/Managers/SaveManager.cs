@@ -18,7 +18,7 @@ namespace MixMaster.Core
         private const string SaveKey = "MixMaster.Save";
         private const string SaveFileName = "mixmaster_save_v1.json";
         private const float AutoSaveIntervalSeconds = 30f;
-        private const int StartingPlayerLevel = 5;
+        private const int StartingPlayerLevel = 1;
 
         private bool initialized;
         internal bool IsInitialized => initialized;
