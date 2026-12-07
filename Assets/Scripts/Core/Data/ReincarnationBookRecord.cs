@@ -36,18 +36,18 @@ namespace MixMaster.Core
     {
         public const string HumanBookId = "HUMAN";
         public const int RequiredIntimacyLevel = 5;
-        internal const long HumanHpGrowth = 5L;
-        internal const long HumanOtherStatGrowth = 1L;
+        internal const long HumanHpGrowth = 100L;
+        internal const long HumanOtherStatGrowth = 10L;
         internal const float HumanBaseMoveSpeed = 3f / StatCalculator.MovementSpeedMultiplier;
 
         internal static CharacterStats CreateHumanBaseStats() => new CharacterStats
         {
-            maxHp = 100L,
-            maxMp = 10L,
-            attack = 10L,
-            magic = 10L,
-            defense = 10L,
-            magicDefense = 10L,
+            maxHp = HumanHpGrowth,
+            maxMp = HumanOtherStatGrowth,
+            attack = HumanOtherStatGrowth,
+            magic = HumanOtherStatGrowth,
+            defense = HumanOtherStatGrowth,
+            magicDefense = HumanOtherStatGrowth,
             moveSpeed = HumanBaseMoveSpeed
         };
 
