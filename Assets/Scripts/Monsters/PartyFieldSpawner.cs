@@ -172,12 +172,10 @@ namespace MixMaster.Monsters
         {
             dirty = true;
             nextRetryTime = 0f;
-            if (monsterManager != null && monsterManager.IsApplyingPartyPreset)
-                RefreshPresetParty();
-            else RefreshParty();
+            RefreshChangedParty();
         }
 
-        private void RefreshPresetParty()
+        private void RefreshChangedParty()
         {
             EnsureEquipmentSubscription();
             PlayerController player = FindFirstObjectByType<PlayerController>();
@@ -352,7 +350,8 @@ namespace MixMaster.Monsters
             Vector3 position = trail.transform.position +
                 new Vector3(-0.6f + order * 0.6f, -0.65f, 0f);
             PartyMemberCombat combat = CreateMember(record, monster, BuildStats(record, monster),
-                actorsRoot.transform, position, order, trail);
+                actorsRoot.transform, position, order, trail, record.storedFieldHp);
+            record.storedFieldHp = 0L;
             GameObject actor = combat.gameObject;
             combat.SetCombatMode((PartyCombatMode)monsterManager.GetEffectiveCombatBehavior(record));
 
@@ -380,7 +379,8 @@ namespace MixMaster.Monsters
         }
 
         internal static PartyMemberCombat CreateMember(OwnedMonsterRecord record, MonsterSO monster,
-            CharacterStats stats, Transform parent, Vector3 position, int order, PlayerTrailRecorder trail)
+            CharacterStats stats, Transform parent, Vector3 position, int order, PlayerTrailRecorder trail,
+            long startingHp = 0L)
         {
             GameObject prefab = monster.partyPrefab;
             if (prefab == null || prefab.GetComponent<MixMaster.Combat.EnemyHealth>() != null)
@@ -405,7 +405,7 @@ namespace MixMaster.Monsters
             else follower.DisablePlayerFollowing();
 
             var combat = actor.GetComponent<PartyMemberCombat>() ?? actor.AddComponent<PartyMemberCombat>();
-            combat.ConfigureOwnedMonster(monster, stats, record.uniqueId);
+            combat.ConfigureOwnedMonster(monster, stats, record.uniqueId, startingHp);
             return combat;
         }
 

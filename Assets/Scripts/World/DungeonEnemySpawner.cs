@@ -144,9 +144,10 @@ namespace MixMaster.World
             int normalTotal = 0;
             int midTotal = 0;
             int finalTotal = 0;
-            int baseBossLevel = Mathf.Max(1, map.strongMonsterLevel);
-            int midBossLevel = (int)Math.Min(int.MaxValue, baseBossLevel * 3L);
-            int finalBossLevel = (int)Math.Min(int.MaxValue, baseBossLevel * 5L);
+            int baseLevel = Mathf.Max(1, map.normalMonsterLevel);
+            int normalLevel = (int)Math.Min(int.MaxValue, baseLevel + 5L);
+            int midBossLevel = (int)Math.Min(int.MaxValue, baseLevel + 10L);
+            int finalBossLevel = (int)Math.Min(int.MaxValue, baseLevel + 20L);
 
             foreach (DungeonRoom room in layout.Rooms)
             {
@@ -192,8 +193,8 @@ namespace MixMaster.World
                         count++;
 
                     if (danger) count *= 2;
-                    int level = Mathf.Max(1, map.normalMonsterLevel);
-                    if (danger) dangerEnemyLevel = (int)Math.Min(int.MaxValue, 3L * level);
+                    if (danger)
+                        dangerEnemyLevel = (int)Math.Min(int.MaxValue, 3L * baseLevel + 5L);
 
                     // Sample without replacement so a crowded room still
                     // reaches its requested count whenever it fits.
@@ -211,7 +212,7 @@ namespace MixMaster.World
                         MonsterSO chosen = roomPool[random.Next(roomPool.Count)];
                         if (danger)
                             dangerSpawns.Add((chosen, offsets[i]));
-                        else if (Spawn(chosen, room, offsets[i], level, EnemyRole.Normal, 1f, 1))
+                        else if (Spawn(chosen, room, offsets[i], normalLevel, EnemyRole.Normal, 1f, 1))
                             normalTotal++;
                     }
                 }

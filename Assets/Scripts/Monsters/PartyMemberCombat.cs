@@ -649,7 +649,8 @@ namespace MixMaster.Monsters
         public void ConfigureOwnedMonster(
             MonsterSO definition,
             CharacterStats calculatedStats,
-            string individualUniqueId = null)
+            string individualUniqueId = null,
+            long startingHp = 0L)
         {
             if (definition == null || calculatedStats == null)
                 return;
@@ -681,7 +682,7 @@ namespace MixMaster.Monsters
             SetCurrentTarget(null);
             targetRefreshTimer = 0f;
             attackGauge = 0f;
-            RestoreFullHp(false);
+            RestoreHp(startingHp > 0L ? startingHp : long.MaxValue, false);
             RestoreFullMp();
             SetAttackGauge(0f);
 
@@ -873,13 +874,13 @@ namespace MixMaster.Monsters
 
         public void RestoreFullHp()
         {
-            RestoreFullHp(true);
+            RestoreHp(long.MaxValue, true);
         }
 
-        private void RestoreFullHp(bool showFeedback)
+        private void RestoreHp(long hp, bool showFeedback)
         {
             long before = currentHp;
-            currentHp = Math.Max(1L, Stats.maxHp);
+            currentHp = Math.Min(hp, Math.Max(1L, Stats.maxHp));
             isAlive = true;
             if (showFeedback) DamagePopupText.ShowHealing(transform.position, currentHp - before);
 

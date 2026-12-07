@@ -184,8 +184,8 @@ namespace MixMaster.World
             if (manager == null)
             {
                 var definition = destinationMap.MapDefinition;
-                MixMaster.UI.StageNameBannerUI.Show(definition != null
-                    ? definition.displayName : destinationMap.name.Replace("TilemapMap_", ""));
+                string id = definition?.mapId ?? destinationMap.name.Replace("TilemapMap_", "");
+                MixMaster.UI.StageNameBannerUI.Show(MapSO.FormatNumberedName(id, definition?.displayName));
             }
 
             destinationMap.gameObject.SetActive(true);
