@@ -12,6 +12,7 @@ namespace MixMaster.World
     {
         [Header("MonsterSO")]
         [SerializeField] private MonsterSO monsterDefinition;
+        [Tooltip("MapSO が設定されていない場合に使う基準レベル。")]
         [SerializeField, Min(1)] private int monsterLevel = 1;
 
         [Header("Legacy / Fallback Enemy")]
@@ -36,7 +37,16 @@ namespace MixMaster.World
         private MapManager mapManager;
 
         public MonsterSO MonsterDefinition => monsterDefinition;
-        public int MonsterLevel => monsterLevel;
+        public int MonsterLevel
+        {
+            get
+            {
+                MonsterRuntimeSetup fallback = monsterDefinition == null
+                    ? enemyPrefab?.GetComponent<MonsterRuntimeSetup>() : null;
+                return ResolveBaseLevel(GetMapDefinition(),
+                    monsterDefinition ?? fallback?.Definition, fallback?.Level ?? monsterLevel, out _);
+            }
+        }
         public float BaseSpawnInterval => GetBaseSpawnInterval();
         public float SpawnIntervalMultiplier => spawnIntervalMultiplier;
         public int AliveCount => aliveEnemies.Count;
@@ -170,12 +180,14 @@ namespace MixMaster.World
                 enemyObject.GetComponent<MonsterRuntimeSetup>();
 
             MonsterSO definition = monsterDefinition ?? runtimeSetup?.Definition;
+            int fallbackLevel = monsterDefinition == null && runtimeSetup != null
+                ? runtimeSetup.Level : monsterLevel;
+            int baseLevel = ResolveBaseLevel(GetMapDefinition(), definition, fallbackLevel, out bool isStrongEnemy);
             if (definition != null)
             {
                 if (runtimeSetup == null)
                     runtimeSetup = enemyObject.AddComponent<MonsterRuntimeSetup>();
 
-                int baseLevel = monsterDefinition != null ? monsterLevel : runtimeSetup.Level;
                 runtimeSetup.Initialize(definition, MonsterRuntimeSetup.RollNonDungeonLevel(baseLevel));
             }
 
@@ -185,8 +197,7 @@ namespace MixMaster.World
             if (health == null)
                 health = enemyObject.AddComponent<EnemyHealth>();
 
-            var map = GetComponentInParent<TilemapMapRoot>()?.MapDefinition;
-            health.IsBoss = definition != null && map != null && map.bossMonster == definition;
+            health.IsBoss = isStrongEnemy;
 
             EnemyWanderAI wander =
                 enemyObject.GetComponent<EnemyWanderAI>();
@@ -196,6 +207,19 @@ namespace MixMaster.World
 
             aliveEnemies.Add(health);
             health.Died += HandleEnemyDied;
+        }
+
+        private MapSO GetMapDefinition() =>
+            GetComponentInParent<TilemapMapRoot>(true)?.MapDefinition;
+
+        private static int ResolveBaseLevel(MapSO map, MonsterSO definition, int fallbackLevel,
+            out bool isStrongEnemy)
+        {
+            isStrongEnemy = map != null && definition != null && map.bossMonster == definition;
+            if (map == null)
+                return Mathf.Max(1, fallbackLevel);
+
+            return Mathf.Max(1, isStrongEnemy ? map.strongMonsterLevel : map.normalMonsterLevel);
         }
 
         private GameObject ResolveEnemyPrefab()
