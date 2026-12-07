@@ -17,6 +17,8 @@ namespace MixMaster.Core
         private MonsterManager monsters;
         private MaterialInventoryManager materials;
         private SaveManager save;
+        private TestModeManager testMode;
+        private OfflineRewardReport pendingTestReward;
         private long observedGold;
 
         public bool IsReady { get; private set; }
@@ -25,6 +27,8 @@ namespace MixMaster.Core
         public OfflineRecordProfile LastCompletedProfile { get; private set; }
         public OfflineRecordProfile PendingProfile { get; private set; }
         public OfflineRewardReport PendingReward { get; private set; }
+        internal OfflineRewardReport ClaimableReward => IsInTestMode ? pendingTestReward : PendingReward;
+        private bool IsInTestMode => testMode != null && testMode.IsTestMode;
         public event Action Changed;
         public event Action RecordingCompleted;
         public double RemainingSeconds => IsRecording
@@ -39,6 +43,7 @@ namespace MixMaster.Core
             if (monsters == null) monsters = GetComponent<MonsterManager>();
             if (materials == null) materials = GetComponent<MaterialInventoryManager>();
             if (save == null) save = GetComponent<SaveManager>();
+            if (testMode == null) testMode = GetComponentInChildren<TestModeManager>(true);
         }
 
         private void Subscribe()
@@ -97,6 +102,7 @@ namespace MixMaster.Core
             recordingProfile = null;
             IsRecording = false;
             PendingReward = OfflineRewardRules.CopyReport(unclaimed);
+            pendingTestReward = null;
             IsReady = false;
             if (!OfflineRewardRules.TryParseUtc(utc, out checkpointUtc))
                 checkpointUtc = DateTime.UtcNow;
@@ -190,6 +196,7 @@ namespace MixMaster.Core
                 error = "保存に失敗しました。もう一度お試しください。";
                 return false;
             }
+            PrepareTestReward();
             Changed?.Invoke();
             return true;
         }
@@ -267,19 +274,34 @@ namespace MixMaster.Core
                 foreach (OfflineGainRecord gain in calculated)
                     OfflineRewardRules.AddGain(PendingReward.gains, gain.kind, gain.itemId, gain.amount);
             }
+            PrepareTestReward();
             // Save the unclaimed reward alongside the consumed offline interval.
             SaveProgress();
+        }
+
+        private void PrepareTestReward()
+        {
+            pendingTestReward = null;
+            if (!IsInTestMode) return;
+
+            double seconds = testMode.OfflineRewardSeconds;
+            List<OfflineGainRecord> gains = CalculateOfflineGains(seconds);
+            if (gains.Count > 0)
+                pendingTestReward = new OfflineRewardReport { elapsedSeconds = seconds, gains = gains };
         }
 
         internal bool TryClaimReward(OfflineRewardReport expected, bool doubleReward,
             out OfflineRewardReport receipt)
         {
             receipt = null;
-            if (!IsReady || applyingRewards || expected == null || PendingReward != expected)
+            if (!IsReady || applyingRewards || expected == null || ClaimableReward != expected)
                 return false;
 
             applyingRewards = true;
-            PendingReward = null;
+            if (expected == pendingTestReward)
+                pendingTestReward = null;
+            else
+                PendingReward = null;
             try
             {
                 receipt = new OfflineRewardReport { elapsedSeconds = expected.elapsedSeconds };

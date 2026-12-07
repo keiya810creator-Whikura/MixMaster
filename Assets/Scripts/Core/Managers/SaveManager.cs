@@ -297,6 +297,7 @@ namespace MixMaster.Core
                     equipment.PlayerEquipmentUniqueIds);
                 data.equipmentAutoSellEnabled = equipment.AutoSellEnabled;
                 data.equipmentAutoSellKeepLevel = equipment.AutoSellKeepLevel;
+                data.equipmentAutoSellKeepOptionCount = equipment.AutoSellKeepOptionCount;
             }
 
             if (offline != null)
@@ -445,7 +446,8 @@ namespace MixMaster.Core
             if (equipment != null)
                 equipment.SetAutoSellSettings(
                     data.version >= 7 && data.equipmentAutoSellEnabled,
-                    data.version >= 7 ? data.equipmentAutoSellKeepLevel : 50);
+                    data.version >= 7 ? data.equipmentAutoSellKeepLevel : 50,
+                    data.equipmentAutoSellKeepOptionCount);
             if (monster != null)
                 monster.SetAutoSellSettings(
                     data.version >= 7 && data.monsterAutoSellEnabled,

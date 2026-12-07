@@ -27,15 +27,19 @@ namespace MixMaster.Core
 
         public bool AutoSellEnabled { get; private set; }
         public int AutoSellKeepLevel { get; private set; } = 50;
+        public int AutoSellKeepOptionCount { get; private set; }
 
         /// <summary>
         /// Changing the rule never sells items already in the inventory.
         /// </summary>
-        public void SetAutoSellSettings(bool enabled, int minimumLevelToKeep)
+        public void SetAutoSellSettings(bool enabled, int minimumLevelToKeep,
+            int minimumOptionCountToKeep = 0)
         {
             AutoSellEnabled = enabled;
             AutoSellKeepLevel = Mathf.Clamp(minimumLevelToKeep,
                 MinEquipmentLevel, MaxEquipmentLevel);
+            AutoSellKeepOptionCount = Mathf.Clamp(minimumOptionCountToKeep,
+                0, EquipmentDropOptions.MaxRollCount);
         }
 
         private MonsterManager Monsters
@@ -146,7 +150,7 @@ namespace MixMaster.Core
             // Starter grants bypass this to avoid immediately selling a new
             // player's guaranteed equipment.
             if (allowAutoSell && AutoSellEnabled &&
-                item.level < AutoSellKeepLevel &&
+                (item.level < AutoSellKeepLevel || item.OptionCount < AutoSellKeepOptionCount) &&
                 TrySellEquipment(item.uniqueId, out _))
                 return item;
 

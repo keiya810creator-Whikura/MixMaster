@@ -72,6 +72,7 @@ namespace MixMaster.Core
         // Defaults are intentionally disabled for older save versions.
         public bool equipmentAutoSellEnabled;
         public int equipmentAutoSellKeepLevel = 50;
+        public int equipmentAutoSellKeepOptionCount;
 
         public bool monsterAutoSellEnabled;
         public bool monsterAutoSellUntitled;

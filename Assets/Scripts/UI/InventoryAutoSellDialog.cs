@@ -182,12 +182,13 @@ namespace MixMaster.UI
                 heading.text = "装備自動売却設定";
                 enabledToggle.SetIsOnWithoutNotify(equipment.AutoSellEnabled);
                 untitledRow.SetActive(false);
-                requiredCountRow.SetActive(false);
+                requiredCountRow.SetActive(true);
                 valueText.text = equipment.AutoSellKeepLevel.ToString();
-                ruleText.text = equipment.AutoSellKeepLevel +
-                    " Lv以上の装備以外を自動売却";
+                requiredCountText.text = equipment.AutoSellKeepOptionCount + "枠";
+                ruleText.text = "残す装備の最低レベル";
                 noticeText.text =
-                    "設定したレベル以上の装備を残します。\n" +
+                    "Lv" + equipment.AutoSellKeepLevel + "以上かつオプション" +
+                    equipment.AutoSellKeepOptionCount + "枠以上の装備を残します。\n" +
                     "※ 新規入手のみ。装備中・お気に入り・ロックは売却しません。";
             }
         }
@@ -198,7 +199,8 @@ namespace MixMaster.UI
                 monsters.SetAutoSellSettings(enabled, monsters.AutoSellUntitled,
                     monsters.AutoSellIvThreshold, monsters.AutoSellRequiredStats);
             else if (!monsterMode && equipment != null)
-                equipment.SetAutoSellSettings(enabled, equipment.AutoSellKeepLevel);
+                equipment.SetAutoSellSettings(enabled, equipment.AutoSellKeepLevel,
+                    equipment.AutoSellKeepOptionCount);
             dirty = true;
             Refresh();
         }
@@ -226,7 +228,7 @@ namespace MixMaster.UI
                 equipment.SetAutoSellSettings(equipment.AutoSellEnabled,
                     Mathf.Clamp(equipment.AutoSellKeepLevel + delta,
                         EquipmentManager.MinEquipmentLevel,
-                        EquipmentManager.MaxEquipmentLevel));
+                        EquipmentManager.MaxEquipmentLevel), equipment.AutoSellKeepOptionCount);
             }
             dirty = true;
             Refresh();
@@ -234,11 +236,18 @@ namespace MixMaster.UI
 
         private void ChangeCount(int delta)
         {
-            if (!monsterMode || monsters == null) return;
-            monsters.SetAutoSellSettings(monsters.AutoSellEnabled,
-                monsters.AutoSellUntitled, monsters.AutoSellIvThreshold,
-                Mathf.Clamp(monsters.AutoSellRequiredStats + delta, 1,
-                    MonsterManager.IndividualValueCount));
+            if (monsterMode && monsters != null)
+            {
+                monsters.SetAutoSellSettings(monsters.AutoSellEnabled,
+                    monsters.AutoSellUntitled, monsters.AutoSellIvThreshold,
+                    Mathf.Clamp(monsters.AutoSellRequiredStats + delta, 1,
+                        MonsterManager.IndividualValueCount));
+            }
+            else if (!monsterMode && equipment != null)
+            {
+                equipment.SetAutoSellSettings(equipment.AutoSellEnabled, equipment.AutoSellKeepLevel,
+                    equipment.AutoSellKeepOptionCount + delta);
+            }
             dirty = true;
             Refresh();
         }

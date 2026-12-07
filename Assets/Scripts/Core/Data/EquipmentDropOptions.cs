@@ -29,6 +29,7 @@ namespace MixMaster.Core
             "スキルHP回復量", "スキル消費MP"
         };
 
+        internal const int MaxRollCount = 3;
         internal static int KindCount => Names.Length;
         internal static string Name(EquipmentOptionKind kind) => Names[(int)kind];
         internal static bool ChangesCharacterStats(EquipmentOptionKind kind) =>
@@ -49,8 +50,8 @@ namespace MixMaster.Core
         {
             int roll = UnityEngine.Random.Range(0, 100);
             int count = danger
-                ? (roll < 45 ? 1 : roll < 90 ? 2 : 3)
-                : (roll < 20 ? 0 : roll < 75 ? 1 : roll < 97 ? 2 : 3);
+                ? (roll < 45 ? 1 : roll < 90 ? 2 : MaxRollCount)
+                : (roll < 20 ? 0 : roll < 75 ? 1 : roll < 97 ? 2 : MaxRollCount);
             if (count == 0) return Array.Empty<EquipmentDropOption>();
 
             int first = category == EquipmentCategory.Armor ? (int)EquipmentOptionKind.MaxHp :
