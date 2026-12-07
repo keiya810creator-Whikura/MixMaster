@@ -98,6 +98,7 @@ namespace MixMaster.UI
         private void AddDestination(TilemapMapRoot destination)
         {
             MapSO map = destination.MapDefinition;
+            string mapName = MapSO.FormatNumberedName(map.mapId, map.displayName);
             if (destinationTemplate != null)
             {
                 var destinationRow = Instantiate(destinationTemplate, content, false);
@@ -106,7 +107,7 @@ namespace MixMaster.UI
                 mapImage.sprite = map.thumbnail;
                 mapImage.enabled = map.thumbnail != null;
                 destinationRow.transform.Find("MapName").GetComponent<TMP_Text>().text =
-                    string.IsNullOrWhiteSpace(map.displayName) ? map.mapId : map.displayName;
+                    mapName;
                 destinationRow.onClick.AddListener(() => Travel(destination));
                 return;
             }
@@ -122,8 +123,7 @@ namespace MixMaster.UI
             image.enabled = map.thumbnail != null;
             image.raycastTarget = false;
 
-            var label = AddText(row.transform, "MapName",
-                string.IsNullOrWhiteSpace(map.displayName) ? map.mapId : map.displayName, 40f);
+            var label = AddText(row.transform, "MapName", mapName, 40f);
             label.rectTransform.offsetMin = new Vector2(126f, 6f);
             label.rectTransform.offsetMax = new Vector2(-16f, -6f);
             label.alignment = TextAlignmentOptions.MidlineLeft;

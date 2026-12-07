@@ -271,7 +271,7 @@ namespace MixMaster.Core
             if (partyCombatOrder == PartyCombatOrder.Individual)
                 return record != null
                     ? record.combatBehavior
-                    : MonsterCombatBehavior.PlayerAttackRange;
+                    : MonsterCombatBehavior.HostileEnemies;
 
             switch (partyCombatOrder)
             {
@@ -296,10 +296,13 @@ namespace MixMaster.Core
         public event Action<OwnedMonsterRecord> MonsterBehaviorChanged;
         public event Action<OwnedMonsterRecord> MonsterAttackRangeDisplayChanged;
         public event Action PartyChanged;
-        internal bool IsApplyingPartyPreset { get; private set; }
 
         internal void ApplyPresetParty(PartyPresetRecord preset)
         {
+            foreach (string id in partyMonsterUniqueIds)
+                if (!preset.members.Exists(member => member.ownerId == id))
+                    StoreReturnedHp(id);
+
             partyMonsterUniqueIds.Clear();
             foreach (PartyPresetActor actor in preset.members)
             {
@@ -311,16 +314,9 @@ namespace MixMaster.Core
 
         internal void NotifyPartyPresetChanged()
         {
-            // All configuration has already committed when observers run.
-            // Let the field spawner preserve matching live/dead members.
-            IsApplyingPartyPreset = true;
-            try
-            {
-                PartyCombatOrderChanged?.Invoke(partyCombatOrder);
-                foreach (string id in partyMonsterUniqueIds) MonsterBehaviorChanged?.Invoke(FindOwnedMonster(id));
-                PartyChanged?.Invoke();
-            }
-            finally { IsApplyingPartyPreset = false; }
+            PartyCombatOrderChanged?.Invoke(partyCombatOrder);
+            foreach (string id in partyMonsterUniqueIds) MonsterBehaviorChanged?.Invoke(FindOwnedMonster(id));
+            PartyChanged?.Invoke();
         }
         public event Action<OwnedMonsterRecord> MonsterProtectionChanged;
         public event Action<string> MonsterSold;
@@ -735,7 +731,7 @@ namespace MixMaster.Core
                     record.skillPoints = Math.Max(0, record.skillPoints);
                     record.spentSkillPoints = Math.Max(0, record.spentSkillPoints);
                     if (!Enum.IsDefined(typeof(MonsterCombatBehavior), record.combatBehavior))
-                        record.combatBehavior = MonsterCombatBehavior.PlayerAttackRange;
+                        record.combatBehavior = MonsterCombatBehavior.HostileEnemies;
                     record.level = Mathf.Clamp(record.level, 1, ExperienceProgression.MaxLevel);
                     record.experience = Math.Max(0L, record.experience);
                     // Normalize experience from older saves without altering
@@ -812,8 +808,22 @@ namespace MixMaster.Core
         public bool RemoveFromParty(string monsterUniqueId)
         {
             bool removed = partyMonsterUniqueIds.Remove(monsterUniqueId);
-            if (removed) PartyChanged?.Invoke();
+            if (removed)
+            {
+                StoreReturnedHp(monsterUniqueId);
+                PartyChanged?.Invoke();
+            }
             return removed;
+        }
+
+        private void StoreReturnedHp(string id)
+        {
+            var spawner = GetComponent<MixMaster.Monsters.PartyFieldSpawner>() ??
+                FindFirstObjectByType<MixMaster.Monsters.PartyFieldSpawner>();
+            var actor = spawner?.GetActiveMember(id);
+            var record = FindOwnedMonster(id);
+            if (actor != null && record != null)
+                record.storedFieldHp = Math.Max(1L, actor.CurrentHp);
         }
 
         public OwnedMonsterRecord FindOwnedMonster(string monsterUniqueId)
@@ -876,6 +886,8 @@ namespace MixMaster.Core
             if (partyMonsterUniqueIds.Count == 0)
                 return;
 
+            foreach (string id in partyMonsterUniqueIds)
+                StoreReturnedHp(id);
             partyMonsterUniqueIds.Clear();
             PartyChanged?.Invoke();
         }

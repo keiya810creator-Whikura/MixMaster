@@ -111,7 +111,7 @@ namespace MixMaster.World
             enemy.name = "RaidBoss";
             var setup = enemy.GetComponent<MonsterRuntimeSetup>() ?? enemy.AddComponent<MonsterRuntimeSetup>();
             setup.RaidRewardsOnly = true;
-            setup.Initialize(definition, level);
+            setup.Initialize(definition, IsTraining ? level : MonsterRuntimeSetup.RollNonDungeonLevel(level));
             DisableBehaviour<EnemyMaterialDropController>(enemy);
             DisableBehaviour<EnemyMonsterDropController>(enemy);
             DisableBehaviour<EnemyWanderAI>(enemy);

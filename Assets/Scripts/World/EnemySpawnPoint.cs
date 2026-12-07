@@ -169,17 +169,14 @@ namespace MixMaster.World
             MonsterRuntimeSetup runtimeSetup =
                 enemyObject.GetComponent<MonsterRuntimeSetup>();
 
-            if (monsterDefinition != null)
+            MonsterSO definition = monsterDefinition ?? runtimeSetup?.Definition;
+            if (definition != null)
             {
                 if (runtimeSetup == null)
-                {
-                    runtimeSetup =
-                        enemyObject.AddComponent<MonsterRuntimeSetup>();
-                }
+                    runtimeSetup = enemyObject.AddComponent<MonsterRuntimeSetup>();
 
-                runtimeSetup.Initialize(
-                    monsterDefinition,
-                    monsterLevel);
+                int baseLevel = monsterDefinition != null ? monsterLevel : runtimeSetup.Level;
+                runtimeSetup.Initialize(definition, MonsterRuntimeSetup.RollNonDungeonLevel(baseLevel));
             }
 
             EnemyHealth health =
@@ -189,7 +186,7 @@ namespace MixMaster.World
                 health = enemyObject.AddComponent<EnemyHealth>();
 
             var map = GetComponentInParent<TilemapMapRoot>()?.MapDefinition;
-            health.IsBoss = monsterDefinition != null && map != null && map.bossMonster == monsterDefinition;
+            health.IsBoss = definition != null && map != null && map.bossMonster == definition;
 
             EnemyWanderAI wander =
                 enemyObject.GetComponent<EnemyWanderAI>();

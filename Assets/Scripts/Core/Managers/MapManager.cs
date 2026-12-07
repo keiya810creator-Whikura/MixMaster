@@ -74,8 +74,7 @@ namespace MixMaster.Core
         private void ShowStageName()
         {
             MapSO map = MapCatalogSO.Load()?.GetMap(CurrentMapId);
-            string title = map != null && !string.IsNullOrWhiteSpace(map.displayName)
-                ? map.displayName : CurrentMapId.Replace("TilemapMap_", "");
+            string title = MapSO.FormatNumberedName(CurrentMapId.Replace("TilemapMap_", ""), map?.displayName);
             MixMaster.UI.StageNameBannerUI.Show(title);
         }
 

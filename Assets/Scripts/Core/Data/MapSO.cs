@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 
 namespace MixMaster.Core
@@ -13,6 +15,18 @@ namespace MixMaster.Core
         public string displayName;
         [TextArea(2, 5)] public string description;
         public Sprite thumbnail;
+
+        internal static string FormatNumberedName(string id, string name)
+        {
+            id = id ?? string.Empty;
+            string label = string.IsNullOrWhiteSpace(name) ? id : name;
+            if (id.StartsWith("MAP_", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(id.Substring(4), NumberStyles.None, CultureInfo.InvariantCulture,
+                    out int number) && number > 0)
+                return number.ToString(CultureInfo.InvariantCulture) + "." + label;
+
+            return label;
+        }
 
         [Header("Map Type")]
         [Tooltip("Treat this map as a town, including HP/MP recovery on entry.")]
@@ -51,7 +65,7 @@ namespace MixMaster.Core
         public List<MonsterSO> normalMonsters = new List<MonsterSO>();
         public MonsterSO bossMonster;
         [Min(1)] public int normalMonsterLevel = 1;
-        [Tooltip("強敵の元レベル。ダンジョンでは中ボスが3倍、最終ボスが5倍のレベルで出現します。")]
+        [Tooltip("フィールドの強敵の基準出現レベル。")]
         [Min(1)] public int strongMonsterLevel = 5;
 
         [Header("Dungeon")]

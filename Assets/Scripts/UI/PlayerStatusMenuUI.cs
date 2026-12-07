@@ -260,7 +260,8 @@ namespace MixMaster.UI
         public void Refresh()
         {
             EnsureGrowthControls();
-            SetText(growthInfoText,FormatGrowthInfo(player));
+            SetText(growthInfoText, FormatGrowthInfo(player));
+            ResizeGrowthSection();
             RefreshAutoAttack(player != null && player.AutoAttackEnabled);
             if (player == null)
             {
@@ -331,15 +332,7 @@ namespace MixMaster.UI
             if(growthInfoText==null)return;
             if (skillSettingsButton == null)
             {
-                var rect = growthInfoText.rectTransform;
-                rect.sizeDelta = new Vector2(rect.sizeDelta.x, Mathf.Max(170f, rect.sizeDelta.y));
                 var section = growthInfoText.transform.parent;
-                var layout = section.GetComponent<LayoutElement>();
-                if (layout != null)
-                {
-                    layout.preferredHeight = Mathf.Max(245f, layout.preferredHeight);
-                    layout.minHeight = Mathf.Max(245f, layout.minHeight);
-                }
                 var existing = section.Find("OpenSkillSettings");
                 skillSettingsButton = existing != null ? existing.GetComponent<Button>() :
                     InventoryUiFactory.Button(section, "OpenSkillSettings", "スキル設定",
@@ -347,6 +340,28 @@ namespace MixMaster.UI
             }
             if(skillSettingsButton!=null){skillSettingsButton.onClick.RemoveListener(OpenSkills);skillSettingsButton.onClick.AddListener(OpenSkills);}
         }
+        private void ResizeGrowthSection()
+        {
+            if (growthInfoText == null || !(growthInfoText.transform.parent is RectTransform section))
+                return;
+
+            RectTransform rect = growthInfoText.rectTransform;
+            float width = Mathf.Max(1f, rect.rect.width);
+            float preferredHeight = growthInfoText.GetPreferredValues(growthInfoText.text, width, 0f).y;
+            float textHeight = Mathf.Max(170f, Mathf.Ceil(preferredHeight));
+            rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, textHeight);
+
+            float sectionHeight = Mathf.Max(245f, -rect.anchoredPosition.y + textHeight + 15f);
+            var layout = section.GetComponent<LayoutElement>();
+            if (layout != null)
+            {
+                layout.minHeight = sectionHeight;
+                layout.preferredHeight = sectionHeight;
+            }
+            else
+                section.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, sectionHeight);
+        }
+
         public void OpenSkills()
         {
             if(!SkillScreenUI.OpenForOwner("player"))Debug.LogWarning("[PlayerStatusMenuUI] スキル設定を開けません。GameManagerとCanvasを確認してください。",this);

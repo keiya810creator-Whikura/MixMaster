@@ -75,7 +75,17 @@ namespace MixMaster.Monsters
         private void Start()
         {
             if (!initialized && monsterDefinition != null)
+            {
+                level = RollNonDungeonLevel(level);
                 ApplyDefinition();
+            }
+        }
+
+        internal static int RollNonDungeonLevel(int baseLevel)
+        {
+            double scaled = (double)Mathf.Max(1, baseLevel) * Random.Range(0.8f, 1.2f);
+            return (int)System.Math.Min(int.MaxValue,
+                System.Math.Max(1d, System.Math.Round(scaled, System.MidpointRounding.AwayFromZero)));
         }
 
         internal bool RaidRewardsOnly { get; set; }
