@@ -36,18 +36,34 @@ namespace MixMaster.Core
     {
         public const string HumanBookId = "HUMAN";
         public const int RequiredIntimacyLevel = 5;
+        internal const long HumanHpGrowth = 5L;
+        internal const long HumanOtherStatGrowth = 1L;
         internal const float HumanBaseMoveSpeed = 3f / StatCalculator.MovementSpeedMultiplier;
 
         internal static CharacterStats CreateHumanBaseStats() => new CharacterStats
         {
-            maxHp = 10L,
-            maxMp = 1L,
-            attack = 1L,
-            magic = 1L,
-            defense = 1L,
-            magicDefense = 1L,
+            maxHp = 100L,
+            maxMp = 10L,
+            attack = 10L,
+            magic = 10L,
+            defense = 10L,
+            magicDefense = 10L,
             moveSpeed = HumanBaseMoveSpeed
         };
+
+        internal static void UpdateSavedHumanStats(CharacterStats saved, CharacterStats humanBaseStats,
+            int level)
+        {
+            int gainedLevels = Math.Max(1, Math.Min(level, ExperienceProgression.MaxLevel)) - 1;
+            long hpGain = gainedLevels * HumanHpGrowth;
+            long otherGain = gainedLevels * HumanOtherStatGrowth;
+            saved.maxHp = LongMath.SaturatingAdd(humanBaseStats.maxHp, hpGain);
+            saved.maxMp = LongMath.SaturatingAdd(humanBaseStats.maxMp, otherGain);
+            saved.attack = LongMath.SaturatingAdd(humanBaseStats.attack, otherGain);
+            saved.magic = LongMath.SaturatingAdd(humanBaseStats.magic, otherGain);
+            saved.defense = LongMath.SaturatingAdd(humanBaseStats.defense, otherGain);
+            saved.magicDefense = LongMath.SaturatingAdd(humanBaseStats.magicDefense, otherGain);
+        }
 
         // Used points become available again when skills are reset.
         public static int TotalSkillPoints(int availableA, int spentA,

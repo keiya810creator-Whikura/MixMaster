@@ -101,12 +101,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   stats:
-    maxHp: 10
-    maxMp: 1
-    attack: 1
-    magic: 1
-    defense: 1
-    magicDefense: 1
+    maxHp: 100
+    maxMp: 10
+    attack: 10
+    magic: 10
+    defense: 10
+    magicDefense: 10
     criticalRate: 0.05
     criticalMultiplier: 1.5
     moveSpeed: 1.5
