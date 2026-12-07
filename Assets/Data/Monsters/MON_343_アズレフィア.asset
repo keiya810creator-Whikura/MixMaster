@@ -50,7 +50,7 @@ MonoBehaviour:
   uniqueMaterial: {fileID: 11400000, guid: 557e299918020cb4a97f21dd1f54c4c8, type: 2}
   materialBaseDropRate: 1.25
   baseMonsterDropRate: 0.0001
-  experienceReward: 15
+  experienceReward: 2070
   titlePool:
   - {fileID: 11400000, guid: dac6cec0c0aeebc4cbaf1b228743dbcf, type: 2}
   availableSkills:
