@@ -21,22 +21,32 @@ namespace MixMaster.UI
         private readonly List<(MenuTutorialId id, Transform window, Action onAcknowledged)> visits =
             new List<(MenuTutorialId, Transform, Action)>();
         private GameObject previousSelection;
+        private float fieldTimeScaleBeforePause;
 
         private void Awake() => acknowledgeButton.onClick.AddListener(Acknowledge);
         private void OnDestroy() => acknowledgeButton.onClick.RemoveListener(Acknowledge);
 
-        internal static void ShowAdventureStart()
+        internal static void ShowAdventureStart() => ShowWorldGuide(MenuTutorialId.AdventureStart);
+        internal static void ShowTownReturn() => ShowWorldGuide(MenuTutorialId.TownReturn);
+
+        internal static void ShowFieldArrival(string mapId)
         {
-            if (HasRead(MenuTutorialId.AdventureStart)) return;
+            if (string.Equals(mapId, "MAP_001", StringComparison.OrdinalIgnoreCase))
+                ShowWorldGuide(MenuTutorialId.FirstField);
+        }
+
+        private static void ShowWorldGuide(MenuTutorialId id)
+        {
+            if (HasRead(id)) return;
             var joystick = FindFirstObjectByType<FloatingJoystick>();
-            if (joystick != null && ShowOnce(MenuTutorialId.AdventureStart, joystick.transform))
+            if (joystick != null && ShowOnce(id, joystick.transform))
                 return;
 
             foreach (var raycaster in FindObjectsByType<GraphicRaycaster>(FindObjectsSortMode.None))
             {
                 var canvas = raycaster.GetComponent<Canvas>();
                 if (canvas != null && canvas.isRootCanvas && canvas.renderMode != RenderMode.WorldSpace &&
-                    ShowOnce(MenuTutorialId.AdventureStart, canvas.transform))
+                    ShowOnce(id, canvas.transform))
                     return;
             }
         }
@@ -115,6 +125,8 @@ namespace MixMaster.UI
                 titleText.text = copy.title;
                 bodyText.text = copy.body;
                 gameObject.SetActive(true);
+                SetFieldPaused(visit.id == MenuTutorialId.FirstField);
+                Canvas.ForceUpdateCanvases();
                 bodyScroll.StopMovement();
                 bodyScroll.verticalNormalizedPosition = 1f;
                 acknowledgeButton.Select();
@@ -122,6 +134,20 @@ namespace MixMaster.UI
             }
 
             gameObject.SetActive(false);
+        }
+
+        private void SetFieldPaused(bool pause)
+        {
+            if (pause && fieldTimeScaleBeforePause == 0f && Time.timeScale > 0f)
+            {
+                fieldTimeScaleBeforePause = Time.timeScale;
+                Time.timeScale = 0f;
+            }
+            else if (!pause && fieldTimeScaleBeforePause > 0f)
+            {
+                if (Time.timeScale == 0f) Time.timeScale = fieldTimeScaleBeforePause;
+                fieldTimeScaleBeforePause = 0f;
+            }
         }
 
         private void Acknowledge()
@@ -151,6 +177,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            SetFieldPaused(false);
             visits.Clear();
             var events = EventSystem.current;
             if (events != null && (events.currentSelectedGameObject == null ||

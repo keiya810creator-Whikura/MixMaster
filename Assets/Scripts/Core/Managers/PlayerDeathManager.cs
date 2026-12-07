@@ -173,6 +173,7 @@ namespace MixMaster.Core
                 FinishRecovery(loseGold
                     ? $"街に帰還しました\n{lostGold:N0} Gを失いました。"
                     : "街に帰還しました\n所持金はそのままです。");
+                MenuTutorialPanelUI.ShowTownReturn();
             }
             finally
             {

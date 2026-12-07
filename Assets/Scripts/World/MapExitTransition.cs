@@ -169,10 +169,10 @@ namespace MixMaster.World
 
             // Update the map ID before enabling the new map: enemy spawn
             // points can look up the current MapManager in OnEnable.
+            MapSO mapDefinition = destinationMap.MapDefinition;
             MapManager manager = FindFirstObjectByType<MapManager>();
             if (manager != null)
             {
-                MapSO mapDefinition = destinationMap.MapDefinition;
                 if (mapDefinition == null || mapDefinition.isTown)
                     manager.EnterTown(mapDefinition != null
                         ? mapDefinition.mapId : destinationMap.name);
@@ -183,9 +183,8 @@ namespace MixMaster.World
 
             if (manager == null)
             {
-                var definition = destinationMap.MapDefinition;
-                string id = definition?.mapId ?? destinationMap.name.Replace("TilemapMap_", "");
-                MixMaster.UI.StageNameBannerUI.Show(MapSO.FormatNumberedName(id, definition?.displayName));
+                string id = mapDefinition?.mapId ?? destinationMap.name.Replace("TilemapMap_", "");
+                MixMaster.UI.StageNameBannerUI.Show(MapSO.FormatNumberedName(id, mapDefinition?.displayName));
             }
 
             destinationMap.gameObject.SetActive(true);
@@ -205,6 +204,11 @@ namespace MixMaster.World
             CameraFollow2D cameraFollow = FindFirstObjectByType<CameraFollow2D>();
             if (cameraFollow != null)
                 cameraFollow.SetTarget(player.transform, true);
+
+            if (mapDefinition?.isTown == true && currentMap.MapDefinition?.isTown == false)
+                MixMaster.UI.MenuTutorialPanelUI.ShowTownReturn();
+            else
+                MixMaster.UI.MenuTutorialPanelUI.ShowFieldArrival(mapDefinition?.mapId);
 
             return true;
         }

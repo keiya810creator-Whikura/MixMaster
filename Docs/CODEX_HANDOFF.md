@@ -388,6 +388,8 @@ MainSceneの実体189MBをLFSから読み、ローカルで不足3画面/スキ�
 - 説明文は `Assets/Scripts/UI/MenuTutorialContent.cs` にまとめる。保存キーは `MixMaster.MenuTutorial.` と `MenuTutorialId` 名を結合する。既存ID名は維持し、新しいメニューを追加するときはIDと本文を登録して、画面を開いた箇所から `MenuTutorialPanelUI.ShowOnce` を呼ぶ。
 - 見た目は `Assets/Resources/UI/ScenePanels/MenuTutorialPanel.prefab` で調整する。MainSceneの編集時は既存のUI配置処理が共有SafeArea直下へ置く。未配置のCanvasではプレファブを読み込んで再利用する。確認時は、未読の配合と装備画面を順に開いてそれぞれの案内を閉じ、同じ画面を開き直してからゲームを再起動し、既読の案内が再表示されないことを確認する。
 
+- ステージ1「始まりの平野」へ移動したときはフィールドの案内を表示し、読んでいる間は戦闘を止める。死亡画面からの帰還、帰還の翼、フィールドから出口を通って街に戻るときは街の案内を表示する。各ガイドは「わかった」を押すと端末に既読を記録する。「その他 → ヘルプ → チュートリアル」では歓迎・フィールド・街の同じ本文を読み返せる。
+
 ### ストア提出用のモバイルビルド
 
 - 新規登録用のパッケージIDとBundle IDは両方 `com.whikura.mixmaster`、初回はバージョン1.0／ビルド番号1。既にストアへビルドを送っている場合は、登録と同じID・使用済みの番号より大きい番号を使う。プロジェクトのCompany NameとProduct Nameは、エディター上のセーブを引き続き読み込めるよう従来の値を使う。
