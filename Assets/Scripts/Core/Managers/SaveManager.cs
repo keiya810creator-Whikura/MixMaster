@@ -406,6 +406,14 @@ namespace MixMaster.Core
 
             GetComponent<PlayerDeathManager>()?.RestoreContinuesUsed(data.playerContinuesUsed);
             if (player != null && data.playerStats != null)
+            {
+                if (data.version < GameSaveData.HumanBaseStatsVersion &&
+                    player.ReincarnationBookId == ReincarnationRules.HumanBookId)
+                {
+                    ReincarnationRules.UpdateSavedHumanStats(
+                        data.playerStats, player.HumanBaseStats, data.playerLevel);
+                }
+
                 player.RestorePlayerState(
                     data.playerStats,
                     data.playerCurrentHp,
@@ -413,6 +421,7 @@ namespace MixMaster.Core
                     data.playerLevel,
                     data.playerExperience,
                     data.version < 2 || data.playerAutoAttackEnabled);
+            }
 
             if (offline != null)
                 offline.RestoreProgress(data.offlineProfile,

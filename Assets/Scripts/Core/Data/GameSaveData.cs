@@ -7,7 +7,8 @@ namespace MixMaster.Core
     [Serializable]
     public sealed class GameSaveData
     {
-        public const int CurrentVersion = 26;
+        public const int CurrentVersion = 27;
+        internal const int HumanBaseStatsVersion = 27;
         public int activeFarmIndex;
         public List<int> farmTargetLevels = new List<int>();
         public List<string> claimedCollectionRewards = new List<string>();

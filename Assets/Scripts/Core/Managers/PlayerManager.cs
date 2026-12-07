@@ -265,10 +265,16 @@ namespace MixMaster.Core
         {
             get
             {
-                var species=ReincarnationSpecies;var g=species!=null?species.baseStats:null;
-                return new CharacterStats{maxHp=g!=null?Math.Max(1L,g.maxHp):5L,maxMp=g!=null?Math.Max(0L,g.maxMp):1L,
-                    attack=g!=null?Math.Max(0L,g.attack):1L,magic=g!=null?Math.Max(0L,g.magic):1L,
-                    defense=g!=null?Math.Max(0L,g.defense):1L,magicDefense=g!=null?Math.Max(0L,g.magicDefense):1L};
+                CharacterStats bases = ReincarnationSpecies?.baseStats;
+                return new CharacterStats
+                {
+                    maxHp = bases != null ? Math.Max(1L, bases.maxHp) : ReincarnationRules.HumanHpGrowth,
+                    maxMp = bases != null ? Math.Max(0L, bases.maxMp) : ReincarnationRules.HumanOtherStatGrowth,
+                    attack = bases != null ? Math.Max(0L, bases.attack) : ReincarnationRules.HumanOtherStatGrowth,
+                    magic = bases != null ? Math.Max(0L, bases.magic) : ReincarnationRules.HumanOtherStatGrowth,
+                    defense = bases != null ? Math.Max(0L, bases.defense) : ReincarnationRules.HumanOtherStatGrowth,
+                    magicDefense = bases != null ? Math.Max(0L, bases.magicDefense) : ReincarnationRules.HumanOtherStatGrowth
+                };
             }
         }
         private void ApplyLevelUpStats()
