@@ -91,6 +91,12 @@ namespace MixMaster.Core
             Ensure<MixMaster.World.DungeonMapGenerator>(root);
             Ensure<MixMaster.World.DungeonEnemySpawner>(root);
             Ensure<EquipmentManager>(root);
+            if (root.GetComponentInChildren<TestModeManager>(true) == null)
+            {
+                var testMode = new GameObject(nameof(TestModeManager));
+                testMode.transform.SetParent(root.transform, false);
+                testMode.AddComponent<TestModeManager>();
+            }
             Ensure<OfflineRewardManager>(root);
             // The reward manager must see EquipmentManager in OnEnable
             // even when no manager-settings prefab exists.

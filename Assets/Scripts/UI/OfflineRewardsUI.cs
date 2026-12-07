@@ -142,12 +142,12 @@ namespace MixMaster.UI
             // Changed/load/focus notifications never open its confirmation.
             if (manager.PendingProfile == null) recordingPanel?.Hide();
             if (receiptPanel == null) return;
-            if (manager.PendingReward != null) receipt = null;
-            OfflineRewardReport report = manager.PendingReward ?? receipt;
+            if (manager.ClaimableReward != null) receipt = null;
+            OfflineRewardReport report = manager.ClaimableReward ?? receipt;
             if (report == null) { receiptPanel.Hide(); return; }
             if (recordingPanel != null && recordingPanel.IsVisible) return;
 
-            bool canClaim = manager.PendingReward != null;
+            bool canClaim = manager.ClaimableReward != null;
             string status = canClaim ? "受取前" : doubledReceipt ? "受取済み（2倍）" : "受取済み";
             receiptPanel.Show("放置時間 " + OfflineRewardPanelUI.Duration(report.elapsedSeconds) +
                 " ／ " + status, report.gains, null);
@@ -182,13 +182,13 @@ namespace MixMaster.UI
             }
 
             claiming = true;
-            manager.TryClaimReward(manager.PendingReward, false, out OfflineRewardReport awarded);
+            manager.TryClaimReward(manager.ClaimableReward, false, out OfflineRewardReport awarded);
             FinishClaim(awarded, false);
         }
 
         private void ReceiveWithAd()
         {
-            if (claiming || manager == null || manager.IsAway || manager.PendingReward == null) return;
+            if (claiming || manager == null || manager.IsAway || manager.ClaimableReward == null) return;
             var ads = RewardedAdManager.Instance;
             if (ads == null)
             {
@@ -197,7 +197,7 @@ namespace MixMaster.UI
             }
 
             OfflineRewardManager rewards = manager;
-            OfflineRewardReport pending = rewards.PendingReward;
+            OfflineRewardReport pending = rewards.ClaimableReward;
             claiming = true;
             receiptPanel.SetClaimControls(true, true);
             if (ads.TryShow(message =>
