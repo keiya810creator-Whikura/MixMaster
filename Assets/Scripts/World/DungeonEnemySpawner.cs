@@ -17,6 +17,8 @@ namespace MixMaster.World
     {
         private enum EnemyRole { Normal, MidBoss, FinalBoss, Danger }
 
+        private const decimal NormalLevelMultiplier = 1.025m;
+
         [Header("Normal monster placement")]
         [SerializeField, Min(0)] private int minMonstersPerRoom = 2;
         [SerializeField, Min(0)] private int maxMonstersPerRoom = 3;
@@ -145,9 +147,9 @@ namespace MixMaster.World
             int midTotal = 0;
             int finalTotal = 0;
             int baseLevel = Mathf.Max(1, map.normalMonsterLevel);
-            int normalLevel = (int)Math.Min(int.MaxValue, baseLevel + 5L);
-            int midBossLevel = (int)Math.Min(int.MaxValue, baseLevel + 10L);
-            int finalBossLevel = (int)Math.Min(int.MaxValue, baseLevel + 20L);
+            int normalLevel = ScaleLevel(baseLevel, NormalLevelMultiplier);
+            int midBossLevel = ScaleLevel(baseLevel, 1.05m);
+            int finalBossLevel = ScaleLevel(baseLevel, 1.2m);
 
             foreach (DungeonRoom room in layout.Rooms)
             {
@@ -194,7 +196,7 @@ namespace MixMaster.World
 
                     if (danger) count *= 2;
                     if (danger)
-                        dangerEnemyLevel = (int)Math.Min(int.MaxValue, 3L * baseLevel + 5L);
+                        dangerEnemyLevel = ScaleLevel(3L * baseLevel, NormalLevelMultiplier);
 
                     // Sample without replacement so a crowded room still
                     // reaches its requested count whenever it fits.
@@ -224,6 +226,12 @@ namespace MixMaster.World
                     " / 最終ボス " + finalTotal +
                     " / 危険ルート予定数 " + dangerSpawns.Count +
                     " (予定中ボス " + midCount + ")", this);
+        }
+
+        private static int ScaleLevel(long baseLevel, decimal multiplier)
+        {
+            decimal rounded = Math.Round(baseLevel * multiplier, MidpointRounding.AwayFromZero);
+            return (int)Math.Min(int.MaxValue, rounded);
         }
 
         private void SpawnDangerRoom()
