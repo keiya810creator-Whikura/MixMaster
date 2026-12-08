@@ -13,11 +13,22 @@ namespace MixMaster.UI
         Settings, DisplayAndAudio, Records, Goals, Help, Purchases, Minimap, Teleport,
         Altar, DungeonEntrance, DungeonResults, DungeonRewardEquipment, Breeding, Reincarnation,
         Blacksmith, EquipmentEnhancement, ConsumableShop, OfflineRecording, OfflineRewards, PlayerDeath,
-        OfflineRecordingStart, AdventureStart
+        OfflineRecordingStart, AdventureStart, FirstField, TownReturn
     }
 
     internal static class MenuTutorialContent
     {
+        internal static string AdventureGuide =>
+            FormatGuide(MenuTutorialId.AdventureStart) + "\n\n" +
+            FormatGuide(MenuTutorialId.FirstField) + "\n\n" +
+            FormatGuide(MenuTutorialId.TownReturn);
+
+        private static string FormatGuide(MenuTutorialId id)
+        {
+            var (title, body) = Get(id);
+            return "【" + title + "】\n" + body;
+        }
+
         internal static (string title, string body) Get(MenuTutorialId id) => id switch
         {
             MenuTutorialId.AdventureStart => ("ようこそ、ミックステイマーへ！",
@@ -25,6 +36,29 @@ namespace MixMaster.UI
                 "手に入れた装備でパーティを強くして、次のステージへ！\n\n" +
                 "さっそく冒険に出よう！ ジョイスティックで村の上の出口へ進むと、ステージ1「始まりの平野」に着きます。\n" +
                 "始まりの平野では、各モンスターを初めて倒すと仲間にできます。"),
+            MenuTutorialId.FirstField => ("始まりの平野でやること",
+                "1. 敵に近づいて戦おう\n" +
+                "ジョイスティックで移動し、まずは近くの敵を1体ずつ狙いましょう。自動攻撃がONなら、主人公は射程に入った敵を攻撃します。セット済みのスキルはボタンを押して使えます。敵のHPバー横のLvと、味方のHP・MPを見ながら戦いましょう。\n\n" +
+                "2. 種類の違うモンスターを倒して集めよう\n" +
+                "始まりの平野では、各種族のフィールド敵を初めて倒すと、そのモンスターが所持一覧に加わります。討伐で経験値とゴールドを稼ぎ、落ちた素材も集めましょう。素材は街での装備強化や、フィールドの祭壇に使えます。\n\n" +
+                "3. 仲間と装備を見直そう\n" +
+                "「モンスター所持一覧」で仲間をタップし、詳細からパーティに編成できます。連れていける仲間は最大3体です。手に入れた装備は主人公の「装備変更」や仲間の詳細から付け替えられます。戦闘がきついときは、近くの敵でレベルを上げてから先へ進みましょう。\n\n" +
+                "4. 慣れたら祭壇やダンジョンへ\n" +
+                "ミニマップの黄色はマップの出入口、緑は活性化祭壇、青はダンジョン入口です。施設に近づいて頭上の「開く」を押します。活性化祭壇では素材を使って敵の再出現や仲間の集めやすさを強化できます。ダンジョンではボスを目指し、装備や固有素材を狙えます。\n\n" +
+                "5. 苦しくなったら街に戻ろう\n" +
+                "HP・MPが減ったら、来た道を戻るか「帰還の翼」を使いましょう。街に戻ると主人公と編成中の仲間のHP・MPが回復します。余裕が出たら、ミニマップの出入口を目印に次のフィールドへ進みましょう。"),
+            MenuTutorialId.TownReturn => ("街で冒険の準備をしよう",
+                "街に戻ると、主人公と編成中の仲間のHP・MPが回復します。施設は近づいたときに頭上に出る「開く」から利用できます。\n\n" +
+                "1. 消耗品屋で次の冒険に備えよう\n" +
+                "HP・MP回復薬や「帰還の翼」をゴールドで買えます。買った品は消耗品インベントリから使えます。よく使う品はショートカットに登録し、回復薬は残りHP・MPに応じた自動使用も設定できます。\n\n" +
+                "2. 鍛冶屋で装備を強化しよう\n" +
+                "使っている装備を選び、ゴールドと装備の出身地の素材を使って強化できます。必要素材が足りなければ、素材インベントリの詳細で入手先を確認しましょう。入手した装備の付け替えや仲間の入れ替えも、このタイミングで済ませておくと次の探索が楽になります。\n\n" +
+                "3. 配合屋で新しい仲間を生み出そう\n" +
+                "Lv." + BreedingManager.MinimumParentLevel + "以上の仲間2体を親に選び、配合結果と成功率を確認できます。編成中・ロック中・お気に入りの個体は親にできません。通常は失敗しても親を失うので、結果を確認してから実行しましょう。\n\n" +
+                "4. 転生の祭壇とファームを使おう\n" +
+                "仲間の親密度がLv." + ReincarnationRules.RequiredIntimacyLevel + "になると、その種族の転生の書が解放されます。転生の祭壇で書を選ぶと、主人公はLv.1からその種族の能力と成長で育ち直します。使っていない仲間は詳細の「ファームに送る」から預けると、稼働中のファームで戦闘経験値の一部を受け取れます。育った仲間はレイド受付から出撃させ、勝利するとレイド勲晶などを獲得できます。\n\n" +
+                "5. 準備ができたら再出発しよう\n" +
+                "転移魔方陣から、一度訪れたフィールドを選んで移動できます。素材が欲しい地域へ戻るときや、攻略途中の地域に戻るときに使いましょう。"),
             MenuTutorialId.PlayerStatus => ("プレイヤーステータス",
                 "HP・MP、攻撃力や属性耐性など、現在の能力を確認できます。\n\n" +
                 "「装備変更」で装備を付け替えられます。「装備中」には装備3枠分のオプション合計が表示されます。\n\n" +
@@ -128,7 +162,7 @@ namespace MixMaster.UI
                 "モンスター・装備・素材から対象を選び、必要数を入力して登録します。同じ対象を選ぶと必要数を更新できます。\n\n" +
                 "「目標表示」をオンにした目標は、最大7件まで戦闘画面に表示できます。達成した目標は×で解除できます。配合目標は図鑑から登録できます。"),
             MenuTutorialId.Help => ("ヘルプ",
-                "上のプルダウンで調べたい項目を選んでください。基本操作や配合、転生、装備強化などの仕様を確認できます。\n\n" +
+                "上のプルダウンで調べたい項目を選んでください。基本操作や配合、転生、装備強化などの仕様を確認できます。「チュートリアル」では冒険開始・フィールド・街の案内を読み返せます。\n\n" +
                 "説明が長いときは下へスクロールして読み進められます。"),
             MenuTutorialId.Purchases => ("ショップ・購入の復元",
                 "各商品の説明とストアから取得した価格を確認してから選びます。配合のお守りは、使用を選んだ配合の結果にかかわらず両親を保護します。残数はショップで確認できます。\n\n" +

@@ -102,8 +102,16 @@ namespace MixMaster.UI
             helpRoot.SetActive(page == GameGuidePage.Help);
             title.text = page == GameGuidePage.Records ? "プレイ記録・配合履歴" : page == GameGuidePage.Goals ? "目標リスト" : "ヘルプ";
             if (page == GameGuidePage.Goals) UpdateChoices();
-            if (page == GameGuidePage.Help) ShowHelp(0);
             gameObject.SetActive(true); transform.SetAsLastSibling(); refreshAt = 0; Refresh();
+            if (page == GameGuidePage.Help)
+            {
+                if (helpPicker.options.Count != GameHelpContent.Titles.Length)
+                {
+                    helpPicker.ClearOptions();
+                    helpPicker.AddOptions(new List<string>(GameHelpContent.Titles));
+                }
+                ShowHelp(0);
+            }
             MenuTutorialId tutorial = page switch
             {
                 GameGuidePage.Records => MenuTutorialId.Records,

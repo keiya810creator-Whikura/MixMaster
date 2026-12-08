@@ -170,6 +170,7 @@ namespace MixMaster.Core
                 village = FindFirstObjectByType<VillageSpawnPoint>(FindObjectsInactive.Include);
                 if (village == null) { message = "街の帰還地点が見つかりません。"; return false; }
             }
+            bool returningToTown = village != null && game?.CurrentMode != GameMode.Town;
             busy = true;
             try
             {
@@ -189,6 +190,7 @@ namespace MixMaster.Core
                 Changed?.Invoke();
                 RequestSave();
                 message = item.displayName + "を使用しました。";
+                if (returningToTown) MixMaster.UI.MenuTutorialPanelUI.ShowTownReturn();
                 return true;
             }
             finally { busy = false; }
