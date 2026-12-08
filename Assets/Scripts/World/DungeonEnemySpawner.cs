@@ -18,6 +18,7 @@ namespace MixMaster.World
         private enum EnemyRole { Normal, MidBoss, FinalBoss, Danger }
 
         private const decimal NormalLevelMultiplier = 1.025m;
+        private const int NormalMinimumLevelGain = 1;
 
         [Header("Normal monster placement")]
         [SerializeField, Min(0)] private int minMonstersPerRoom = 2;
@@ -147,9 +148,9 @@ namespace MixMaster.World
             int midTotal = 0;
             int finalTotal = 0;
             int baseLevel = Mathf.Max(1, map.normalMonsterLevel);
-            int normalLevel = ScaleLevel(baseLevel, NormalLevelMultiplier);
-            int midBossLevel = ScaleLevel(baseLevel, 1.05m);
-            int finalBossLevel = ScaleLevel(baseLevel, 1.2m);
+            int normalLevel = ScaleLevel(baseLevel, NormalLevelMultiplier, NormalMinimumLevelGain);
+            int midBossLevel = ScaleLevel(baseLevel, 1.05m, 5);
+            int finalBossLevel = ScaleLevel(baseLevel, 1.2m, 15);
 
             foreach (DungeonRoom room in layout.Rooms)
             {
@@ -196,7 +197,7 @@ namespace MixMaster.World
 
                     if (danger) count *= 2;
                     if (danger)
-                        dangerEnemyLevel = ScaleLevel(3L * baseLevel, NormalLevelMultiplier);
+                        dangerEnemyLevel = ScaleLevel(3L * baseLevel, NormalLevelMultiplier, NormalMinimumLevelGain);
 
                     // Sample without replacement so a crowded room still
                     // reaches its requested count whenever it fits.
@@ -228,10 +229,11 @@ namespace MixMaster.World
                     " (予定中ボス " + midCount + ")", this);
         }
 
-        private static int ScaleLevel(long baseLevel, decimal multiplier)
+        private static int ScaleLevel(long baseLevel, decimal multiplier, int minimumGain)
         {
             decimal rounded = Math.Round(baseLevel * multiplier, MidpointRounding.AwayFromZero);
-            return (int)Math.Min(int.MaxValue, rounded);
+            decimal level = Math.Max(rounded, baseLevel + minimumGain);
+            return (int)Math.Min(int.MaxValue, level);
         }
 
         private void SpawnDangerRoom()
