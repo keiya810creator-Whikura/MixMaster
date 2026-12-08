@@ -44,8 +44,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 0d6d183605bc0a948aa479aab92ad3b4, type: 2}
   - {fileID: 11400000, guid: a51a3c7b6cf8fbb409c9abcf7c974737, type: 2}
   bossMonster: {fileID: 11400000, guid: bd758351cb3789848a6230bf61456634, type: 2}
-  normalMonsterLevel: 7108
-  strongMonsterLevel: 7819
+  normalMonsterLevel: 2458
+  strongMonsterLevel: 2704
   dungeonMaterial: {fileID: 11400000, guid: 694098cfc0235fd43809853fec0c9cc8, type: 2}
   dungeonEquipment:
   - {fileID: 11400000, guid: 01e882990e202164283bea807a91be43, type: 2}
