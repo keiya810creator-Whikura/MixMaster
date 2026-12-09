@@ -245,7 +245,7 @@ namespace MixMaster.UI
                 ? altar.GetOrCreateMap(currentMapId).titledMonsterRateLevel : 0;
             level = Mathf.Clamp(level, 0, AltarBalance.TitleRateMaxLevel);
             bool maxed = level >= AltarBalance.TitleRateMaxLevel;
-            long cost = maxed ? 0L : AltarBalance.GetUpgradeCost(level);
+            long cost = maxed ? 0L : AltarBalance.GetMapTitleUpgradeCost(level);
 
             if (levelText != null)
                 levelText.text = "称号付与率強化  Lv " + level + " / " +

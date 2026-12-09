@@ -316,9 +316,8 @@ namespace MixMaster.UI
             if (!won) return;
             GameAudio.Play(SoundCue.Clear);
 
-            int materials = reception.GetReward(tier);
+            long materials = monsters.CompleteRaid(tier, reception.GetReward(tier));
             var baby = reception.GetRewardBaby(tier, catalog);
-            monsters.CompleteRaid(tier, materials);
             var obtained = baby != null ? monsters.ObtainMonster(baby.monsterId,
                 MonsterDropRoller.RollIndividualValues(), bypassAutoSell: true) : null;
             bool saved = FindFirstObjectByType<SaveManager>()?.SaveGame() == true;

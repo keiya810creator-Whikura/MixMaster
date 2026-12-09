@@ -240,7 +240,7 @@ namespace MixMaster.Core
             if (level >= AltarBalance.TitleRateMaxLevel)
                 return false;
 
-            long cost = AltarBalance.GetUpgradeCost(level);
+            long cost = AltarBalance.GetMapTitleUpgradeCost(level);
             if (!inventory.TryConsume(dungeonMaterial, cost))
                 return false;
 

@@ -143,7 +143,7 @@ namespace MixMaster.UI
             if (manager.PendingProfile == null) recordingPanel?.Hide();
             if (receiptPanel == null) return;
             if (manager.ClaimableReward != null) receipt = null;
-            OfflineRewardReport report = manager.ClaimableReward ?? receipt;
+            OfflineRewardReport report = manager.GetClaimPreview() ?? receipt;
             if (report == null) { receiptPanel.Hide(); return; }
             if (recordingPanel != null && recordingPanel.IsVisible) return;
 

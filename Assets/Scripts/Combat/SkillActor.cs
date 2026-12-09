@@ -278,6 +278,7 @@ namespace MixMaster.Combat
             var result = IsPlayer ? MaterialDropSourceInfo.Player(Stats.dropRateBonus) : party != null ? MaterialDropSourceInfo.Party(party.PartySlot, Stats.dropRateBonus, ownerId) : MaterialDropSourceInfo.Unknown();
             result.isSkill = true;
             result.isBoss = enemy != null && enemy.IsBoss;
+            result.dungeonRole = enemy != null ? enemy.DungeonRole : DungeonEnemyRole.None;
             return result;
         }
         private void Update()
@@ -389,12 +390,13 @@ namespace MixMaster.Combat
             }
         }
         public float Remaining(SkillSO s) => s != null && Cooldowns.TryGetValue(s.skillId, out float end) ? Mathf.Max(0, end - Time.time) : 0;
-        private long EffectiveMpCost(SkillSO skill)
+        internal long EffectiveMpCost(SkillSO skill)
         {
             double multiplier = SkillPassiveRules.SkillCostMultiplier(PassiveAmount(SkillPassiveType.MpCostReduction) +
                 (IsEnemy ? 0d : EquipmentDropOptions.Bonus(ownerId, EquipmentOptionKind.SkillMp)));
-            return skill.mpCost <= 0 ? 0 : multiplier == 1d ? skill.mpCost :
+            long cost = skill.mpCost <= 0 ? 0 : multiplier == 1d ? skill.mpCost :
                 Math.Max(1L, SkillMath.Amount(skill.mpCost * multiplier));
+            return IsPlayer ? RegionDeliveryManager.Cost(cost, DeliveryBonus.PlayerSkillMp, 0.5m) : cost;
         }
 
         public bool TryCast(SkillSO s, out string message)
@@ -428,6 +430,7 @@ namespace MixMaster.Combat
             // Set the gate before resource events fire, preventing reentrant double casts.
             float cooldown = s.cooldown * (float)SkillPassiveRules.SkillCostMultiplier(
                 PassiveAmount(SkillPassiveType.CooldownReduction));
+            if (IsPlayer && RegionDeliveryManager.Has(DeliveryBonus.PlayerSkillCooldown)) cooldown *= 0.995f;
             Cooldowns[s.skillId] = Time.time + cooldown; globalUntil = Time.time + Mathf.Max(0.02f, s.globalCooldown);
             bool paid = enemy != null ? enemy.TrySpendMp(cost) : party != null ? party.TrySpendMp(cost) : player.TrySpendMp(cost);
             if (!paid) { Cooldowns.Remove(s.skillId); globalUntil = Time.time; return false; }
@@ -510,8 +513,13 @@ namespace MixMaster.Combat
                 else if (s.effect == SkillBaseEffect.Heal)
                 {
                     long before = target.Hp;
-                    target.Heal(SkillPassiveRules.Increase(amount, PassiveAmount(SkillPassiveType.HealingPower) +
-                        (IsEnemy ? 0d : EquipmentDropOptions.Bonus(ownerId, EquipmentOptionKind.SkillHealing))));
+                    amount = SkillPassiveRules.Increase(amount, PassiveAmount(SkillPassiveType.HealingPower) +
+                        (IsEnemy ? 0d : EquipmentDropOptions.Bonus(ownerId, EquipmentOptionKind.SkillHealing)));
+                    if (IsPlayer)
+                        amount = RegionDeliveryManager.Scale(amount, DeliveryBonus.PlayerSkillHealing, 1m);
+                    if (target.party != null && !target.party.RaidDamageFeedback)
+                        amount = RegionDeliveryManager.Scale(amount, DeliveryBonus.PartySkillHealingReceived, 1m);
+                    target.Heal(amount);
                     long recovered = Math.Max(0L, target.Hp - before);
                     if (recovered > 0) HealingPerformed?.Invoke(recovered);
                 }
@@ -571,6 +579,7 @@ namespace MixMaster.Combat
                 else if (party != null) party.TakeDamage(amount, feedback);
                 else
                 {
+                    amount = RegionDeliveryManager.Guard(amount, source?.dungeonRole ?? DungeonEnemyRole.None);
                     player.TakeDamage(amount, out long finalDamage);
                     DamagePopupText.Show(transform.position, finalDamage, true, feedback);
                 }

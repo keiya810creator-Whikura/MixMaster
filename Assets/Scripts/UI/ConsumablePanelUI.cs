@@ -107,8 +107,9 @@ namespace MixMaster.UI
                 if (rows.Count <= index) rows.Add(Instantiate(rowPrefab, rowsRoot));
                 var row = rows[index++]; row.gameObject.SetActive(true);
                 string id = item.itemId; int amount = PurchaseQuantity;
-                bool canBuy = game != null && item.purchasePrice >= 0 && item.purchasePrice <= long.MaxValue / amount &&
-                    game.Gold >= item.purchasePrice * amount && manager.Quantity(id) <= long.MaxValue - amount;
+                long price = ConsumableManager.PurchasePrice(item);
+                bool canBuy = game != null && price >= 0 && price <= long.MaxValue / amount &&
+                    game.Gold >= price * amount && manager.Quantity(id) <= long.MaxValue - amount;
                 row.Bind(item, manager.UsableQuantity(item), shopMode, amount, canBuy,
                     () => Act(id), () => Select(id), shopMode ? 0f : manager.CooldownRemaining(id));
             }

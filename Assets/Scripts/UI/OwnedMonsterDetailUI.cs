@@ -340,8 +340,8 @@ namespace MixMaster.UI
 
             CharacterStats stats = monster != null
                 ? StatCalculator.CalculateOwnedMonsterStats(
-                    monster, selectedRecord, title,
-                    GetEquippedModifiers())
+                    monster, selectedRecord, title, GetEquippedModifiers(),
+                    isFieldParty: monsterManager != null && monsterManager.PartyMonsterUniqueIds.Contains(selectedRecord.uniqueId))
                 : null;
 
             // Drop-rate bonus is a shared additive stat (not an

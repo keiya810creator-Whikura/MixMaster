@@ -119,7 +119,8 @@ namespace MixMaster.UI
 
         internal void ShowProjectedLoss(long lostGold)
         {
-            lossText.text = $"街へ帰還すると所持金の半分\n（{lostGold:N0} G）を失います。";
+            int percent = RegionDeliveryManager.Has(DeliveryBonus.ReturnGoldProtection) ? 49 : 50;
+            lossText.text = $"街へ帰還すると所持金の{percent}％\n（{lostGold:N0} G）を失います。";
         }
 
         internal void SetActionsEnabled(bool enabled)

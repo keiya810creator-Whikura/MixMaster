@@ -254,7 +254,9 @@ namespace MixMaster.Core
                 out error)) return false;
             cost = new EquipmentEnhancementCost
             {
-                map = map, amountPerMaterial = EquipmentReforging.MaterialCost
+                map = map,
+                amountPerMaterial = RegionDeliveryManager.Cost(
+                    EquipmentReforging.MaterialCost, DeliveryBonus.ReforgeMaterial, 0.5m)
             };
             cost.materials.AddRange(required);
             MaterialInventoryManager materials = GetComponent<MaterialInventoryManager>() ??
@@ -263,17 +265,18 @@ namespace MixMaster.Core
             { error = "素材管理を確認してください。"; return false; }
             foreach (MaterialSO material in cost.materials)
                 if (materials.GetAmount(material) < cost.amountPerMaterial)
-                { error = "再錬成素材が不足しています（6種を各50,000個）。"; return false; }
+                { error = $"再錬成素材が不足しています（6種を各{cost.amountPerMaterial:N0}個）。"; return false; }
             return true;
         }
 
         public int GetReforgeMinimumPercent(EquipmentRecord record)
         {
             MapSO map = ResolveEnhancementMap(record);
-            if (map == null) return 1;
             AltarManager altar = GetComponent<AltarManager>() ?? FindFirstObjectByType<AltarManager>();
-            return altar == null ? 1 : 1 + altar.GetDungeonAppliedLevel(
-                map.mapId, DungeonUpgradeType.ReforgeResearch);
+            int research = map != null && altar != null
+                ? altar.GetDungeonAppliedLevel(map.mapId, DungeonUpgradeType.ReforgeResearch) : 0;
+            return Math.Min(100, 1 + research +
+                (RegionDeliveryManager.Has(DeliveryBonus.ReforgeMinimum) ? 1 : 0));
         }
 
         public bool TryReforgeEquipment(string uniqueId, out string error)
@@ -341,7 +344,8 @@ namespace MixMaster.Core
         /// </summary>
         public long GetEquipmentSaleGold(EquipmentRecord record)
         {
-            return record == null ? 0L : Math.Max(0L, GetScaledValue(record));
+            return record == null ? 0L : LongMath.SaturatingAdd(Math.Max(0L, GetScaledValue(record)),
+                RegionDeliveryManager.Has(DeliveryBonus.EquipmentSale) ? 2L : 0L);
         }
 
         public bool TrySellEquipment(string uniqueId, out long earnedGold)

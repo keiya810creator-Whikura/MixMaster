@@ -145,6 +145,9 @@ namespace MixMaster.Core
         public const int RaidTierCount = 10;
         public int FarmExperienceRate => Math.Min(100, FarmRates[FarmLevel - 1] +
             (int)Math.Min(100d, SkillProgressionManager.PartyBonus(SkillPassiveType.FarmExperience)));
+        private int FarmExperienceTenths => Math.Min(1000, FarmExperienceRate * 10 +
+            (RegionDeliveryManager.Has(DeliveryBonus.FarmExperience) ? 2 : 0));
+        internal float EffectiveFarmExperienceRate => FarmExperienceTenths / 10f;
         public int FarmUpgradeCost => FarmLevel <= FarmCosts.Length ? FarmCosts[FarmLevel - 1] : 0;
         public IReadOnlyList<OwnedMonsterRecord> FarmMonsters => farms[ActiveFarmIndex];
         public IReadOnlyList<OwnedMonsterRecord> GetFarm(int index) => farms[index];
@@ -180,12 +183,15 @@ namespace MixMaster.Core
             return true;
         }
 
-        internal void CompleteRaid(int tier, int reward)
+        internal long CompleteRaid(int tier, int reward)
         {
-            if (tier < 0 || tier >= RaidTierCount || tier > ClearedRaidTiers || reward <= 0) return;
-            RaidMaterials = LongMath.SaturatingAdd(RaidMaterials, reward);
+            if (tier < 0 || tier >= RaidTierCount || tier > ClearedRaidTiers || reward <= 0) return 0L;
+            long amount = RegionDeliveryManager.Instance?.ApplyRaidVictoryBonus(reward) ?? reward;
+            long before = RaidMaterials;
+            RaidMaterials = LongMath.SaturatingAdd(RaidMaterials, amount);
             ClearedRaidTiers = Math.Max(ClearedRaidTiers, tier + 1);
             FarmChanged?.Invoke();
+            return RaidMaterials - before;
         }
 
         public bool SetFarmRegistration(string uniqueId, bool registered)
@@ -208,6 +214,7 @@ namespace MixMaster.Core
                 monster.farmStartLevel = 0;
             }
             monster.farmExperienceRemainder = 0;
+            monster.farmExperienceThousandths = 0;
             monster.acknowledgedFarmTarget = 0;
             FarmChanged?.Invoke();
             return true;
@@ -218,7 +225,7 @@ namespace MixMaster.Core
             if (amount <= 0) return 0L;
 
             long awarded = 0L;
-            int rate = FarmExperienceRate;
+            int rate = FarmExperienceTenths;
             var farm = farms[ActiveFarmIndex];
             for (int i = farm.Count - 1; i >= 0; i--)
             {
@@ -227,9 +234,8 @@ namespace MixMaster.Core
                     partyMonsterUniqueIds.Contains(monster.uniqueId))
                     continue;
 
-                int remainder = (int)(amount % 100) * rate + monster.farmExperienceRemainder;
-                long share = (amount / 100) * rate + remainder / 100;
-                monster.farmExperienceRemainder = remainder % 100;
+                long share = RegionDeliveryRules.FarmShare(amount, rate,
+                    ref monster.farmExperienceRemainder, ref monster.farmExperienceThousandths);
                 if (share > 0)
                 {
                     AddExperience(monster.uniqueId, share);
@@ -393,7 +399,7 @@ namespace MixMaster.Core
                 number, Math.Max(1, record.level));
             if (!string.IsNullOrWhiteSpace(record.titleId))
                 gold = LongMath.SaturatingMultiply(gold, 2L);
-            return gold;
+            return RegionDeliveryManager.Add(gold, DeliveryBonus.MonsterSale, 2L);
         }
 
         /// <summary>
@@ -610,9 +616,12 @@ namespace MixMaster.Core
                 if (string.IsNullOrWhiteSpace(inheritedTitleId))
                 {
                     float titleChance = 0.10f + (EncyclopediaManager.Instance?.TitleRateBonus ?? 0f);
+                    if (RegionDeliveryManager.Has(DeliveryBonus.BreedingTitle)) titleChance += 0.002f;
                     inheritedTitleId = MonsterDropRoller.RollTitle(childSpecies.titlePool, titleChance)?.titleId ?? string.Empty;
                 }
                 BreedingIndividualValueBonus.Apply(inheritedIvs, parentA, parentB);
+                if (RegionDeliveryManager.Has(DeliveryBonus.BreedingSkillPoint) && inheritedSkillPoints < int.MaxValue)
+                    inheritedSkillPoints++;
             }
 
             JournalMonster[] ancestors = null;
@@ -758,11 +767,13 @@ namespace MixMaster.Core
                         farm.Add(record);
                         record.farmExperienceRemainder = Mathf.Clamp(
                             record.farmExperienceRemainder + (record.farmHalfExperiencePending ? 50 : 0), 0, 99);
+                        record.farmExperienceThousandths = Mathf.Clamp(record.farmExperienceThousandths, 0, 9);
                     }
                     else
                     {
                         record.farmStartLevel = 0;
                         record.farmExperienceRemainder = 0;
+                        record.farmExperienceThousandths = 0;
                     }
                     record.farmHalfExperiencePending = false;
                     AddOwnedMonster(record);
@@ -846,6 +857,7 @@ namespace MixMaster.Core
             {
                 record.farmStartLevel = 0;
                 record.farmExperienceRemainder = 0;
+                record.farmExperienceThousandths = 0;
                 FarmChanged?.Invoke();
             }
         }

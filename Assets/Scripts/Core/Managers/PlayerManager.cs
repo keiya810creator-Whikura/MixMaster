@@ -144,6 +144,12 @@ namespace MixMaster.Core
             // Neutral IV and Lv1: only equipment percentages are applied.
             effectiveStats = StatCalculator.CalculateStats(
                 stats, 1, new MonsterIndividualValues(), null, mods);
+            effectiveStats.maxHp = RegionDeliveryManager.Scale(effectiveStats.maxHp, DeliveryBonus.PlayerHp, 1m);
+            effectiveStats.maxMp = RegionDeliveryManager.Scale(effectiveStats.maxMp, DeliveryBonus.PlayerMp, 1m);
+            effectiveStats.attack = RegionDeliveryManager.Scale(effectiveStats.attack, DeliveryBonus.PlayerAttack, 0.5m);
+            effectiveStats.magic = RegionDeliveryManager.Scale(effectiveStats.magic, DeliveryBonus.PlayerMagic, 0.5m);
+            effectiveStats.defense = RegionDeliveryManager.Scale(effectiveStats.defense, DeliveryBonus.PlayerDefense, 0.5m);
+            effectiveStats.magicDefense = RegionDeliveryManager.Scale(effectiveStats.magicDefense, DeliveryBonus.PlayerMagicDefense, 0.5m);
             long newMaxHp = Math.Max(1L, effectiveStats.maxHp);
             long newMaxMp = Math.Max(0L, effectiveStats.maxMp);
             if (CurrentHp > 0L)

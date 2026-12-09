@@ -15,7 +15,6 @@ namespace MixMaster.World
     [DisallowMultipleComponent]
     public sealed class DungeonEnemySpawner : MonoBehaviour
     {
-        private enum EnemyRole { Normal, MidBoss, FinalBoss, Danger }
 
         private const decimal NormalLevelMultiplier = 1.025m;
         private const int NormalMinimumLevelGain = 1;
@@ -35,8 +34,8 @@ namespace MixMaster.World
         [Header("Debug")]
         [SerializeField] private bool logSpawnSummary = true;
 
-        private readonly Dictionary<EnemyHealth, EnemyRole> liveEnemies =
-            new Dictionary<EnemyHealth, EnemyRole>();
+        private readonly Dictionary<EnemyHealth, DungeonEnemyRole> liveEnemies =
+            new Dictionary<EnemyHealth, DungeonEnemyRole>();
         private DungeonMapGenerator generator;
         private DungeonManager dungeon;
         private bool finalBossReported;
@@ -162,7 +161,7 @@ namespace MixMaster.World
                         (pool.Count > 0 ? pool[pool.Count - 1] : null);
                     if (Spawn(boss, room, Vector2Int.zero,
                         finalBossLevel,
-                        EnemyRole.FinalBoss, finalBossSizeMultiplier,
+                        DungeonEnemyRole.FinalBoss, finalBossSizeMultiplier,
                         finalBossHpMultiplier))
                         finalTotal++;
                 }
@@ -172,7 +171,7 @@ namespace MixMaster.World
                         ? pool[random.Next(pool.Count)] : map.bossMonster;
                     if (Spawn(mid, room, Vector2Int.zero,
                         midBossLevel,
-                        EnemyRole.MidBoss, midBossSizeMultiplier,
+                        DungeonEnemyRole.MidBoss, midBossSizeMultiplier,
                         midBossHpMultiplier))
                         midTotal++;
                 }
@@ -215,7 +214,7 @@ namespace MixMaster.World
                         MonsterSO chosen = roomPool[random.Next(roomPool.Count)];
                         if (danger)
                             dangerSpawns.Add((chosen, offsets[i]));
-                        else if (Spawn(chosen, room, offsets[i], normalLevel, EnemyRole.Normal, 1f, 1))
+                        else if (Spawn(chosen, room, offsets[i], normalLevel, DungeonEnemyRole.Normal, 1f, 1))
                             normalTotal++;
                     }
                 }
@@ -243,7 +242,7 @@ namespace MixMaster.World
                 dangerSpawns.Count == 0) return;
 
             foreach (var (monster, offset) in dangerSpawns)
-                if (Spawn(monster, room, offset, dangerEnemyLevel, EnemyRole.Danger, 1f, 1))
+                if (Spawn(monster, room, offset, dangerEnemyLevel, DungeonEnemyRole.Danger, 1f, 1))
                     remainingDangerEnemies++;
 
             dangerSpawns.Clear();
@@ -251,7 +250,7 @@ namespace MixMaster.World
         }
 
         private bool Spawn(MonsterSO definition, DungeonRoom room,
-            Vector2Int cellOffset, int level, EnemyRole role,
+            Vector2Int cellOffset, int level, DungeonEnemyRole role,
             float sizeMultiplier, int hpMultiplier)
         {
             if (definition == null || definition.enemyPrefab == null)
@@ -288,7 +287,8 @@ namespace MixMaster.World
                 return false;
             }
 
-            health.IsBoss = role == EnemyRole.MidBoss || role == EnemyRole.FinalBoss;
+            health.DungeonRole = role;
+            health.IsBoss = role == DungeonEnemyRole.MidBoss || role == DungeonEnemyRole.FinalBoss;
             health.RefreshOriginalScale();
 
             if (hpMultiplier > 1)
@@ -301,9 +301,9 @@ namespace MixMaster.World
             if (wander != null)
                 wander.SetHome(position);
 
-            if (role == EnemyRole.MidBoss || role == EnemyRole.FinalBoss)
+            if (role == DungeonEnemyRole.MidBoss || role == DungeonEnemyRole.FinalBoss)
             {
-                enemy.name = (role == EnemyRole.MidBoss ? "MidBoss_" : "FinalBoss_") +
+                enemy.name = (role == DungeonEnemyRole.MidBoss ? "MidBoss_" : "FinalBoss_") +
                     definition.monsterId;
                 EnemyCombatAI combat = enemy.GetComponent<EnemyCombatAI>();
                 if (combat != null) combat.IgnoreMonsterLure = true;
@@ -317,7 +317,7 @@ namespace MixMaster.World
         private void HandleEnemyDied(EnemyHealth enemy)
         {
             if (enemy == null || !liveEnemies.TryGetValue(enemy,
-                out EnemyRole role))
+                out DungeonEnemyRole role))
                 return;
 
             enemy.Died -= HandleEnemyDied;
@@ -326,19 +326,19 @@ namespace MixMaster.World
             if (dungeon == null || !dungeon.IsDungeonActive)
                 return;
 
-            if (role == EnemyRole.Normal || role == EnemyRole.Danger)
+            if (role == DungeonEnemyRole.Normal || role == DungeonEnemyRole.Danger)
             {
                 MonsterRuntimeSetup setup =
                     enemy.GetComponent<MonsterRuntimeSetup>();
                 if (setup != null && setup.Definition != null)
                     NormalEnemyDefeated?.Invoke(
                         setup.Definition, enemy.transform.position);
-                if (role == EnemyRole.Danger && --remainingDangerEnemies == 0)
+                if (role == DungeonEnemyRole.Danger && --remainingDangerEnemies == 0)
                     DangerRoomCleared?.Invoke();
             }
-            else if (role == EnemyRole.MidBoss)
+            else if (role == DungeonEnemyRole.MidBoss)
                 dungeon.RegisterSideBossDefeated();
-            else if (role == EnemyRole.FinalBoss && !finalBossReported)
+            else if (role == DungeonEnemyRole.FinalBoss && !finalBossReported)
             {
                 finalBossReported = true;
                 dungeon.NotifyFinalBossDefeated(enemy.transform.position);

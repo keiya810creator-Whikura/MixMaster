@@ -201,6 +201,7 @@ namespace MixMaster.Core
         {
             GameSaveData data = new GameSaveData();
             data.savedUtc = DateTime.UtcNow.ToString("o");
+            GetComponent<RegionDeliveryManager>()?.Capture(data);
             data.journal = GetComponent<GameJournalManager>()?.Capture();
             data.claimedCollectionRewards = GetComponent<EncyclopediaManager>()?.CaptureRewardClaims() ?? new List<string>();
             data.displaySettings = GetComponent<DisplaySettingsManager>()?.Capture();
@@ -344,6 +345,7 @@ namespace MixMaster.Core
 
         private void Apply(GameSaveData data)
         {
+            GetComponent<RegionDeliveryManager>()?.Restore(data);
             GetComponent<SkillProgressionManager>()?.UpgradeMonsterSkillDistribution(data);
             GetComponent<GameJournalManager>()?.Restore(data.journal);
             // Apply display preferences before restoring combat/party actors.
@@ -629,16 +631,26 @@ namespace MixMaster.Core
 
         private bool WriteSaveFile(string json)
         {
+            string temp = FilePath + ".tmp";
             try
             {
                 Directory.CreateDirectory(Application.persistentDataPath);
-                string temp = FilePath + ".tmp";
                 File.WriteAllText(temp, json);
 
                 if (File.Exists(FilePath))
                     File.Copy(FilePath, FilePath + ".bak", true);
 
                 File.Copy(temp, FilePath, true);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("[SaveManager] JSONの書き込みに失敗しました: " + exception);
+                return false;
+            }
+
+            // The save is committed now. Cleanup errors must not roll it back in memory.
+            try
+            {
                 File.Delete(temp);
 
                 // Obsolete PlayerPrefs data should not shadow the file.
@@ -648,14 +660,12 @@ namespace MixMaster.Core
                     PlayerPrefs.Save();
                 }
 
-                return true;
             }
             catch (Exception exception)
             {
-                Debug.LogError(
-                    "[SaveManager] JSONの書き込みに失敗しました: " + exception);
-                return false;
+                Debug.LogWarning("[SaveManager] 保存後の一時データを削除できませんでした: " + exception);
             }
+            return true;
         }
 
         private static string TryReadFile(string path)

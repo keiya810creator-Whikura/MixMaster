@@ -28,12 +28,45 @@ namespace MixMaster.World
         {
             Grid = GetComponent<Grid>();
 
-            // The existing village scene already has this circle and its collider.
             if (mapDefinition != null && !mapDefinition.isTown) return;
             Transform circle = transform.Find("_MapObjects/転移魔方陣");
-            if (circle == null || circle.GetComponent<MapBuildingAccess>() != null) return;
-            if (circle.GetComponent<Collider2D>() == null) circle.gameObject.AddComponent<BoxCollider2D>();
-            circle.gameObject.AddComponent<MapBuildingAccess>().Configure(MapBuildingType.TeleportCircle);
+            if (circle != null && circle.GetComponent<MapBuildingAccess>() == null)
+            {
+                if (circle.GetComponent<Collider2D>() == null) circle.gameObject.AddComponent<BoxCollider2D>();
+                circle.gameObject.AddComponent<MapBuildingAccess>().Configure(MapBuildingType.TeleportCircle);
+            }
+
+            ConfigureDeliveryShop(transform.Find("_MapObjects/納品屋") ?? transform.Find("納品屋"));
+        }
+
+        private static void ConfigureDeliveryShop(Transform shop)
+        {
+            if (shop == null || shop.GetComponentInChildren<MapBuildingAccess>(true) != null) return;
+
+            Collider2D existing = shop.GetComponent<Collider2D>();
+            if (existing != null && existing.isTrigger)
+            {
+                shop.gameObject.AddComponent<MapBuildingAccess>().Configure(MapBuildingType.MaterialDelivery);
+                return;
+            }
+
+            // Keep the building's collision and place the interaction trigger around it.
+            var triggerObject = new GameObject("RegionDeliveryAccess");
+            triggerObject.transform.SetParent(shop, false);
+            var trigger = triggerObject.AddComponent<BoxCollider2D>();
+            var renderer = shop.GetComponent<SpriteRenderer>();
+            if (existing is BoxCollider2D box)
+            {
+                trigger.offset = box.offset;
+                trigger.size = box.size;
+            }
+            else if (renderer != null && renderer.sprite != null)
+            {
+                trigger.offset = renderer.sprite.bounds.center;
+                trigger.size = renderer.sprite.bounds.size;
+            }
+            trigger.size += Vector2.one * 0.4f;
+            triggerObject.AddComponent<MapBuildingAccess>().Configure(MapBuildingType.MaterialDelivery);
         }
 
         public void SetMapDefinition(MapSO map)

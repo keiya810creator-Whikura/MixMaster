@@ -346,7 +346,10 @@ namespace MixMaster.Combat
             return TakePhysicalHit(attackPower, ElementType.None, false);
         }
 
-        public long TakePhysicalHit(long attackPower, ElementType element, bool isCritical, bool bossAttack = false)
+        public long TakePhysicalHit(long attackPower, ElementType element, bool isCritical, bool bossAttack = false) =>
+            TakePhysicalHit(attackPower, element, isCritical, bossAttack, DungeonEnemyRole.None);
+
+        internal long TakePhysicalHit(long attackPower, ElementType element, bool isCritical, bool bossAttack, DungeonEnemyRole role)
         {
             if (playerManager == null || playerManager.CurrentHp <= 0L || attackPower <= 0L)
                 return 0L;
@@ -357,7 +360,8 @@ namespace MixMaster.Combat
             damage = DamageCalculator.ApplyResistance(damage, resistance);
 
             long before = playerManager.CurrentHp;
-            playerManager.TakeDamage(EquipmentDropOptions.Guard(damage, "player", bossAttack));
+            damage = EquipmentDropOptions.Guard(damage, "player", bossAttack);
+            playerManager.TakeDamage(RegionDeliveryManager.Guard(damage, role));
             long actualDamage = Math.Max(0L, before - playerManager.CurrentHp);
             DamagePopupText.Show(transform.position, actualDamage, true, new DamageFeedback(isCritical, resistance < 0f));
 
@@ -377,7 +381,10 @@ namespace MixMaster.Combat
             return TakeMagicHit(magicPower, ElementType.None, false);
         }
 
-        public long TakeMagicHit(long magicPower, ElementType element, bool isCritical, bool bossAttack = false)
+        public long TakeMagicHit(long magicPower, ElementType element, bool isCritical, bool bossAttack = false) =>
+            TakeMagicHit(magicPower, element, isCritical, bossAttack, DungeonEnemyRole.None);
+
+        internal long TakeMagicHit(long magicPower, ElementType element, bool isCritical, bool bossAttack, DungeonEnemyRole role)
         {
             if (playerManager == null ||
                 playerManager.CurrentHp <= 0L ||
@@ -395,7 +402,8 @@ namespace MixMaster.Combat
             damage = DamageCalculator.ApplyResistance(damage, resistance);
 
             long before = playerManager.CurrentHp;
-            playerManager.TakeDamage(EquipmentDropOptions.Guard(damage, "player", bossAttack));
+            damage = EquipmentDropOptions.Guard(damage, "player", bossAttack);
+            playerManager.TakeDamage(RegionDeliveryManager.Guard(damage, role));
 
             long actualDamage =
                 Math.Max(0L, before - playerManager.CurrentHp);
@@ -631,31 +639,32 @@ namespace MixMaster.Combat
             float baseRange = usePlayerManagerStats && playerManager != null
                 ? playerManager.Stats.attackRange : fallbackAttackRange;
             MonsterSO species = playerManager != null ? playerManager.ReincarnationSpecies : null;
-            return Mathf.Max(0.1f, baseRange) * (UsesRangedAttack(species) ? 2f : 1f);
+            bool ranged = UsesRangedAttack(species);
+            float range = Mathf.Max(0.1f, baseRange) * (ranged ? 2f : 1f);
+            var bonus = ranged ? DeliveryBonus.MagicRange : DeliveryBonus.MeleeRange;
+            return RegionDeliveryManager.Has(bonus) ? range * 1.01f : range;
         }
 
         private float GetAttackSpeed()
         {
-            if (usePlayerManagerStats && playerManager != null)
-                return Mathf.Max(0.1f, playerManager.Stats.attackSpeed);
-
-            return Mathf.Max(0.1f, fallbackAttackSpeed);
+            float speed = Mathf.Max(0.1f, usePlayerManagerStats && playerManager != null
+                ? playerManager.Stats.attackSpeed : fallbackAttackSpeed);
+            return RegionDeliveryManager.Has(DeliveryBonus.NormalAttackSpeed) ? speed * 1.005f : speed;
         }
 
         private float GetCriticalRate()
         {
-            if (usePlayerManagerStats && playerManager != null)
-                return Mathf.Clamp01((float)playerManager.Stats.criticalRate);
-
-            return Mathf.Clamp01(fallbackCriticalRate);
+            float rate = usePlayerManagerStats && playerManager != null
+                ? playerManager.Stats.criticalRate : fallbackCriticalRate;
+            if (RegionDeliveryManager.Has(DeliveryBonus.NormalCriticalRate)) rate += 0.001f;
+            return Mathf.Clamp01(rate);
         }
 
         private float GetCriticalMultiplier()
         {
-            if (usePlayerManagerStats && playerManager != null)
-                return Mathf.Max(1f, (float)playerManager.Stats.criticalMultiplier);
-
-            return Mathf.Max(1f, fallbackCriticalMultiplier);
+            float multiplier = Mathf.Max(1f, usePlayerManagerStats && playerManager != null
+                ? playerManager.Stats.criticalMultiplier : fallbackCriticalMultiplier);
+            return RegionDeliveryManager.Has(DeliveryBonus.NormalCriticalMultiplier) ? multiplier + 0.01f : multiplier;
         }
 
         private void CreateSwordVisual()

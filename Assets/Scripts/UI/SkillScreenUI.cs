@@ -155,7 +155,9 @@ namespace MixMaster.UI
                 var slot=manager.Loadout("player").slots[i];var skill=manager.Catalog!=null?manager.Catalog.Get(slot.skillId):null;
                 float cd=player!=null?player.Remaining(skill):0;
                 castLabels[i].text=skill==null?"未登録":skill.displayName+(cd>0?"\n"+cd.ToString("0.0")+"秒":"");
-                castButtons[i].interactable=skill!=null&&skill.category==SkillCategory.Active&&player!=null&&player.Alive&&cd<=0&&player.Mp>=skill.mpCost&&!player.SkillBlocked;
+                castButtons[i].interactable = skill != null && skill.category == SkillCategory.Active &&
+                    player != null && player.Alive && cd <= 0 && player.Mp >= player.EffectiveMpCost(skill) &&
+                    !player.SkillBlocked;
             }
         }
         private void Cast(int index)

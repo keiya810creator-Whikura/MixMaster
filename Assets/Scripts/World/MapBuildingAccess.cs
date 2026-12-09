@@ -13,7 +13,8 @@ namespace MixMaster.World
         Reincarnation,
         ConsumableShop,
         TeleportCircle,
-        RaidReception
+        RaidReception,
+        MaterialDelivery
     }
 
     [DisallowMultipleComponent]

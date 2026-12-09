@@ -209,11 +209,29 @@ namespace MixMaster.Core
                 if (previous > long.MaxValue - amount) return false;
                 costs[material.materialId] = previous + amount;
             }
+            return TryConsumeAmounts(costs);
+        }
+
+        // Notifications are deferred until the caller commits the transaction.
+        internal bool TryConsumeAmounts(IReadOnlyDictionary<string, long> costs)
+        {
             foreach (var cost in costs)
-                if (GetAmount(cost.Key) < cost.Value) return false;
+                if (cost.Value <= 0L || GetAmount(cost.Key) < cost.Value) return false;
             foreach (var cost in costs)
                 records.Find(x => x.materialId == cost.Key).amount -= cost.Value;
             return true;
+        }
+
+        internal void RestoreConsumedAmounts(IReadOnlyDictionary<string, long> costs)
+        {
+            foreach (var cost in costs)
+                records.Find(x => x.materialId == cost.Key).amount += cost.Value;
+        }
+
+        internal void NotifyConsumedAmounts(IReadOnlyDictionary<string, long> costs)
+        {
+            foreach (var cost in costs)
+                MaterialChanged?.Invoke(cost.Key, -cost.Value, GetAmount(cost.Key));
         }
 
         internal void NotifyConsumedSet(IReadOnlyList<MaterialSO> materials, long amount)

@@ -104,8 +104,10 @@ namespace MixMaster.Core
             result.materials.AddRange(required);
 
             // The requested MAP1 cost is 6 G, independent of enemy Lv/titles.
-            result.gold = GoldCost(number, Count(record));
-            result.amountPerMaterial = MaterialCost(result.gold);
+            long baseGold = GoldCost(number, Count(record));
+            result.gold = RegionDeliveryManager.Cost(baseGold, DeliveryBonus.EnhanceGold, 1m);
+            result.amountPerMaterial = RegionDeliveryManager.Cost(
+                MaterialCost(baseGold), DeliveryBonus.EnhanceMaterial, 0.5m);
             cost = result;
             return true;
         }

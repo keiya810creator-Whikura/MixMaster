@@ -544,7 +544,7 @@ namespace MixMaster.UI
             EnsureCharmButton();
             var adLabel = confirmAdButton != null ? confirmAdButton.GetComponentInChildren<TMP_Text>(true) : null;
             if (adLabel != null) adLabel.text = RewardedAdManager.CanSkip ? "＋15％で配合" : "広告を見て＋15％で配合";
-            int adRate = BreedingManager.GetRewardedAdSuccessPercent(offer.successPercent);
+            float adRate = BreedingManager.GetRewardedAdSuccessPercent(offer.successPercent);
             adAddsChance = adRate > offer.successPercent;
             confirmationDescription =
                 $"配合成功率 {offer.successPercent}％ ／ ＋15補正後 {adRate}％\n\n" +
@@ -761,8 +761,9 @@ namespace MixMaster.UI
         {
             if (successRateText != null)
                 successRateText.text = "配合成功率: " +
-                    BreedingManager.GetSuccessPercent(materialStepsA, materialStepsB) +
-                    "％ （初期80％ / 1万個につき＋2％）";
+                    BreedingManager.GetEffectiveSuccessPercent(materialStepsA, materialStepsB).ToString("0.#") +
+                    "％ （素材" + BreedingManager.EffectiveMaterialCostPerStep.ToString("N0") +
+                    "個につき＋2ポイント）";
 
             RefreshMaterialLine(true);
             RefreshMaterialLine(false);
@@ -789,7 +790,7 @@ namespace MixMaster.UI
                 label.text = (forA ? "親A素材: " : "親B素材: ") +
                     (material != null ? material.displayName : "未設定") +
                     "\n所持: " + amount.ToString("N0") +
-                    " / 投入: " + (steps * BreedingManager.MaterialCostPerStep).ToString("N0") +
+                    " / 投入: " + (steps * BreedingManager.EffectiveMaterialCostPerStep).ToString("N0") +
                     "（" + steps + "/5）";
             }
 

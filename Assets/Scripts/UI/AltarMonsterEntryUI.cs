@@ -275,8 +275,7 @@ namespace MixMaster.UI
             }
 
             long cost =
-                AltarBalance.GetUpgradeCost(
-                    level);
+                AltarBalance.GetRecruitmentUpgradeCost(level);
 
             if (dropCostText != null)
             {
@@ -407,9 +406,8 @@ namespace MixMaster.UI
             if (level >= maxLevel)
                 return false;
 
-            cost =
-                AltarBalance.GetUpgradeCost(
-                    level);
+            cost = spawn ? AltarBalance.GetUpgradeCost(level)
+                : AltarBalance.GetRecruitmentUpgradeCost(level);
 
             return inventoryManager.GetAmount(material) >= cost;
         }

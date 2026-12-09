@@ -86,7 +86,7 @@ namespace MixMaster.Core
             panel = PlayerDeathPanelUI.FindOrCreate(body.gameObject.scene);
             if (panel == null) return;
 
-            panel.ShowDecision(game.Gold / 2L, ContinuesRemaining, ReturnWithPenalty, ReviveWithAd, ReturnWithAd);
+            panel.ShowDecision(GetGoldLoss(game.Gold), ContinuesRemaining, ReturnWithPenalty, ReviveWithAd, ReturnWithAd);
             panel.SetActionsEnabled(!adPending);
             if (!paused)
             {
@@ -99,8 +99,11 @@ namespace MixMaster.Core
         private void HandleGoldChanged(long gold)
         {
             if (awaitingReturn && !returning && panel != null && panel.IsDecisionVisible)
-                panel.ShowProjectedLoss(gold / 2L);
+                panel.ShowProjectedLoss(GetGoldLoss(gold));
         }
+
+        private static long GetGoldLoss(long gold) =>
+            RegionDeliveryRules.ReturnGoldLoss(gold, RegionDeliveryManager.Has(DeliveryBonus.ReturnGoldProtection));
 
         private void ReturnWithPenalty()
         {
@@ -168,7 +171,7 @@ namespace MixMaster.Core
                     return;
                 }
 
-                long lostGold = loseGold ? game.Gold / 2L : 0L;
+                long lostGold = loseGold ? GetGoldLoss(game.Gold) : 0L;
                 if (lostGold > 0L) game.TrySpendGold(lostGold);
                 FinishRecovery(loseGold
                     ? $"街に帰還しました\n{lostGold:N0} Gを失いました。"

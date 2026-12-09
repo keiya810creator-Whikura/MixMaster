@@ -75,10 +75,10 @@ namespace MixMaster.Monsters
                 ? equipmentManager.GetEquippedModifiers(record.equippedItemUniqueIds)
                 : null;
             return StatCalculator.CalculateOwnedMonsterStats(
-                definition, record, title, mods);
+                definition, record, title, mods, isFieldParty: true);
         }
 
-        private void HandleEquipmentChanged()
+        internal void HandleEquipmentChanged()
         {
             if (monsterManager == null || catalog == null)
                 return;

@@ -254,7 +254,13 @@ namespace MixMaster.World
             return Mathf.Max(0f, spawnInterval);
         }
 
-        private float GetEffectiveSpawnInterval() => GetAltarSpawnInterval()/(float)(1+SkillProgressionManager.PartyBonus(SkillPassiveType.RespawnSpeed)/100);
+        private float GetEffectiveSpawnInterval()
+        {
+            float interval = GetAltarSpawnInterval() /
+                (float)(1d + SkillProgressionManager.PartyBonus(SkillPassiveType.RespawnSpeed) / 100d);
+            return !isStrongEnemy && RegionDeliveryManager.IsField &&
+                RegionDeliveryManager.Has(DeliveryBonus.FieldRespawn) ? interval * 0.995f : interval;
+        }
         private float GetAltarSpawnInterval()
         {
             float baseInterval =

@@ -21,7 +21,7 @@ namespace MixMaster.Core
         public long requiredB;
         public long ownedA;
         public long ownedB;
-        public int successPercent;
+        public float successPercent;
     }
 
     /// <summary>
@@ -68,8 +68,19 @@ namespace MixMaster.Core
                     Mathf.Clamp(stepsB, 0, MaxMaterialStepsPerParent));
         }
 
-        public static int GetRewardedAdSuccessPercent(int successPercent) =>
-            Math.Min(100, successPercent + RewardedAdBonusPercent);
+        public static float GetRewardedAdSuccessPercent(float successPercent) =>
+            Math.Min(100f, successPercent + RewardedAdBonusPercent);
+
+        internal static float GetEffectiveSuccessPercent(int stepsA, int stepsB)
+        {
+            int percent = (int)Math.Min(100, GetSuccessPercent(stepsA, stepsB) +
+                SkillProgressionManager.PartyBonus(SkillPassiveType.BreedingChance));
+            return Math.Min(100f, percent +
+                (RegionDeliveryManager.Has(DeliveryBonus.BreedingChance) ? 0.5f : 0f));
+        }
+
+        internal static long EffectiveMaterialCostPerStep =>
+            RegionDeliveryManager.Cost(MaterialCostPerStep, DeliveryBonus.BreedingMaterial, 1m);
 
         private void Awake()
         {
@@ -344,8 +355,8 @@ namespace MixMaster.Core
             MonsterSO speciesB = monsterCatalog.GetMonster(b.monsterId);
             MaterialSO materialA = speciesA != null ? speciesA.uniqueMaterial : null;
             MaterialSO materialB = speciesB != null ? speciesB.uniqueMaterial : null;
-            long requiredA = stepsA * MaterialCostPerStep;
-            long requiredB = stepsB * MaterialCostPerStep;
+            long requiredA = stepsA * EffectiveMaterialCostPerStep;
+            long requiredB = stepsB * EffectiveMaterialCostPerStep;
             string materialAId = materialA != null ? materialA.materialId : null;
             string materialBId = materialB != null ? materialB.materialId : null;
 
@@ -389,7 +400,7 @@ namespace MixMaster.Core
                 requiredB = requiredB,
                 ownedA = ownedA,
                 ownedB = ownedB,
-                successPercent = (int)Math.Min(100, GetSuccessPercent(stepsA, stepsB) + SkillProgressionManager.PartyBonus(SkillPassiveType.BreedingChance))
+                successPercent = GetEffectiveSuccessPercent(stepsA, stepsB)
             };
             return true;
         }
