@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.Json;
 using MixMaster.Core;
 using MixMaster.Monsters;
+using MixMaster.World;
 using UnityEngine;
 
 internal static class RegionDeliveryChecks
@@ -22,7 +24,7 @@ internal static class RegionDeliveryChecks
             InventoryCapAndInstallments, ExactThresholdAndRepeat, DraftEntryAllAndClear, SaveFailureAndRetry,
             OldSaveRoundTrip, DuplicateAndInvalidSaveEntries, ReentrantSave, RefreshEffectiveStats,
             FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing,
-            AltarChances, DeathPenalty, FarmXpRemainder, RaidCounterResumes,
+            AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, FarmXpRemainder, RaidCounterResumes,
             OfflinePreviewMatchesClaim, LongOverflow
         };
         foreach (Action test in tests)
@@ -341,6 +343,47 @@ internal static class RegionDeliveryChecks
             GameManager.Instance.CurrentMode = GameMode.Dungeon;
             True(Math.Abs(AltarBalance.GetMonsterBodyDropRate(species, null) - 0.005f) < 0.000001f);
             True(Math.Abs(AltarBalance.GetMapTitleRate(0) - 0.011f) < 0.000001f);
+        }
+        finally { GameManager.Instance = null; }
+    }
+
+    private static void FieldRespawnSkipsStrongEnemies()
+    {
+        using var fixture = new Fixture();
+        var normal = new MonsterSO { baseRespawnInterval = 100f };
+        var strong = new MonsterSO { baseRespawnInterval = 100f };
+        var map = new MapSO { normalMonsterLevel = 20, strongMonsterLevel = 30, bossMonster = strong };
+        var spawner = new EnemySpawnPoint { Parent = new TilemapMapRoot { MapDefinition = map } };
+        FieldInfo spawnTime = typeof(EnemySpawnPoint).GetField("nextSpawnTime", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        float Schedule(MonsterSO monster)
+        {
+            spawner.SetMonster(monster);
+            return (float)spawnTime.GetValue(spawner) - Time.time;
+        }
+
+        GameManager.Instance = new GameManager { CurrentMode = GameMode.Exploration };
+        try
+        {
+            Equal(100f, Schedule(normal));
+            fixture.Restore((DeliveryBonus.FieldRespawn, Target));
+            Equal(99.5f, Schedule(normal));
+            Equal(20, spawner.MonsterLevel);
+            Equal(100f, Schedule(strong));
+            Equal(30, spawner.MonsterLevel);
+
+            // Some spawners get their monster definition from the prefab.
+            var prefab = new GameObject();
+            var runtime = prefab.AddComponent<MonsterRuntimeSetup>();
+            spawner.SetEnemyPrefab(prefab);
+            runtime.Initialize(strong, 1);
+            Equal(5f, Schedule(null));
+            Equal(30, spawner.MonsterLevel);
+            runtime.Initialize(normal, 1);
+            True(Math.Abs(Schedule(null) - 4.975f) < 0.00001f);
+
+            GameManager.Instance.CurrentMode = GameMode.Dungeon;
+            Equal(100f, Schedule(normal));
         }
         finally { GameManager.Instance = null; }
     }
