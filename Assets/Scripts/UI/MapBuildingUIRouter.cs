@@ -26,6 +26,7 @@ namespace MixMaster.UI
 
         [SerializeField] private VillageTeleportPanelUI teleportPanel;
         [SerializeField] private RaidPanelUI raidPanel;
+        private RegionDeliveryPanelUI deliveryPanel;
 
         [Header("Behavior")]
         [SerializeField] private bool lockPlayerMovementWhileOpen = true;
@@ -330,7 +331,8 @@ namespace MixMaster.UI
             // usable when no global EventSystem has been provided.
             if ((type == MapBuildingType.BreedingShop || type == MapBuildingType.Blacksmith ||
                 type == MapBuildingType.Reincarnation || type == MapBuildingType.ConsumableShop ||
-                 type == MapBuildingType.TeleportCircle || type == MapBuildingType.RaidReception) &&
+                type == MapBuildingType.TeleportCircle || type == MapBuildingType.RaidReception ||
+                type == MapBuildingType.MaterialDelivery) &&
                 EventSystem.current == null)
             {
                 new GameObject("MapBuildingEventSystem",
@@ -342,8 +344,14 @@ namespace MixMaster.UI
             if (type == MapBuildingType.Reincarnation)
                 ResolveReincarnationPanel();
             if (type == MapBuildingType.ConsumableShop) ResolveConsumableShop();
+            if (type == MapBuildingType.MaterialDelivery)
+            {
+                if (deliveryPanel == null) deliveryPanel = RegionDeliveryPanelUI.Create(transform);
+                deliveryPanel.Prepare(this);
+            }
 
             GameObject targetPanel =
+                type == MapBuildingType.MaterialDelivery && deliveryPanel != null ? deliveryPanel.gameObject :
                 type == MapBuildingType.RaidReception && raidPanel != null ? raidPanel.gameObject :
                 type == MapBuildingType.TeleportCircle && teleportPanel != null ? teleportPanel.gameObject :
                 type == MapBuildingType.Altar ? altarPanel :
@@ -501,6 +509,7 @@ namespace MixMaster.UI
             CurrentBuilding = null;
 
             if (raidPanel != null) SetPanelActive(raidPanel.gameObject, false);
+            if (deliveryPanel != null) SetPanelActive(deliveryPanel.gameObject, false);
             if (teleportPanel != null) SetPanelActive(teleportPanel.gameObject, false);
             SetPanelActive(altarPanel, false);
             SetPanelActive(dungeonEntrancePanel, false);

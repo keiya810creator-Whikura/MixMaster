@@ -17,7 +17,7 @@ namespace MixMaster.Core
     {
         public string utc;
         public bool succeeded, specialRecipe, parentsProtected;
-        public int successPercent;
+        public float successPercent;
         public JournalMonster parentA, parentB, child;
         public List<string> inheritedSkills = new List<string>();
     }

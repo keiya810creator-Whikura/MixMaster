@@ -25,8 +25,8 @@ namespace MixMaster.Core
             : effect == ConsumableEffect.ReturnToTown
             ? "街へ帰還する。ダンジョン探索中は探索を終了する"
             : effect == ConsumableEffect.MonsterLure
-            ? "マップ上の全魔物を" + durationSeconds.ToString("0") + "秒間引き寄せる"
-            : (effect == ConsumableEffect.RestoreHp ? "HP" : "MP") + "を" + recoveryAmount.ToString("N0") + "回復";
+            ? "マップ上の全魔物を" + ConsumableManager.LureDuration(this).ToString("0") + "秒間引き寄せる"
+            : (effect == ConsumableEffect.RestoreHp ? "HP" : "MP") + "を" + ConsumableManager.RecoveryAmount(this).ToString("N0") + "回復";
     }
 
     [CreateAssetMenu(fileName = "ConsumableCatalog", menuName = "MixMaster/Data/Consumable Catalog")]

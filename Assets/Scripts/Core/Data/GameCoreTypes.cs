@@ -78,6 +78,7 @@ namespace MixMaster.Core
         public bool farmHalfExperiencePending; // Legacy save migration.
         public int farmPresetIndex;
         public int farmExperienceRemainder;
+        public int farmExperienceThousandths;
         public MonsterCombatBehavior combatBehavior = MonsterCombatBehavior.HostileEnemies;
         // Zero denotes an individual without HP stored on return to inventory.
         public long storedFieldHp;

@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace MixMaster.Core
 {
+    internal enum DungeonEnemyRole { None, Normal, MidBoss, FinalBoss, Danger }
+
     public enum MaterialDropSourceType
     {
         Unknown,
@@ -21,6 +23,7 @@ namespace MixMaster.Core
         public float dropRateBonus;
         public bool isSkill;
         public bool isBoss;
+        internal DungeonEnemyRole dungeonRole;
         public int attackSequence;
         public ElementType attackElement;
         public bool isCritical;
@@ -84,6 +87,7 @@ namespace MixMaster.Core
                 sourceType = sourceType,
                 isSkill = isSkill,
                 isBoss = isBoss,
+                dungeonRole = dungeonRole,
                 attackSequence = attackSequence,
                 attackElement = attackElement,
                 isCritical = isCritical,

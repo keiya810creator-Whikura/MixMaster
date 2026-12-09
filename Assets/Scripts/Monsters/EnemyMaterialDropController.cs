@@ -70,6 +70,10 @@ namespace MixMaster.Monsters
             quantity = EquipmentDropOptions.IncreaseQuantity(quantity,
                 EquipmentDropOptions.Bonus(EquipmentDropOptions.Owner(source), EquipmentOptionKind.Material));
 
+            if (quantity > 0L && enemy != null && !enemy.RaidDamageFeedback)
+                quantity = RegionDeliveryManager.MaterialDropAmount(
+                    quantity, enemy.DungeonRole, RegionDeliveryManager.IsField);
+
             if (quantity <= 0L)
                 return;
 

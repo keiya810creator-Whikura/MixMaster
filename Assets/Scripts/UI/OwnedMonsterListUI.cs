@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -784,7 +785,8 @@ namespace MixMaster.UI
             return StatCalculator.CalculateOwnedMonsterStats(
                 monster, record, title,
                 equipmentManager != null ? equipmentManager.GetEquippedModifiers(
-                    record.equippedItemUniqueIds) : null);
+                    record.equippedItemUniqueIds) : null,
+                isFieldParty: monsterManager != null && monsterManager.PartyMonsterUniqueIds.Contains(record.uniqueId));
         }
 
         private static string[] CreateSortOptions()

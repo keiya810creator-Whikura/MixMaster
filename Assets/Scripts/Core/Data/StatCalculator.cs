@@ -39,7 +39,8 @@ namespace MixMaster.Core
             MonsterSO monster,
             OwnedMonsterRecord individual,
             TitleSO title = null,
-            IReadOnlyList<StatPercentageModifiers> equipmentModifiers = null)
+            IReadOnlyList<StatPercentageModifiers> equipmentModifiers = null,
+            bool isFieldParty = false)
         {
             if (individual == null)
                 return CalculateMonsterStats(monster, 1,
@@ -61,6 +62,11 @@ namespace MixMaster.Core
             stats.magic = ScaleLong(stats.magic, multiplier);
             stats.defense = ScaleLong(stats.defense, multiplier);
             stats.magicDefense = ScaleLong(stats.magicDefense, multiplier);
+            if (isFieldParty)
+            {
+                stats.maxHp = RegionDeliveryManager.Scale(stats.maxHp, DeliveryBonus.PartyHp, 1m);
+                stats.maxMp = RegionDeliveryManager.Scale(stats.maxMp, DeliveryBonus.PartyMp, 1m);
+            }
             return stats;
         }
 

@@ -84,6 +84,7 @@ namespace MixMaster.Core
             Ensure<SpawnManager>(root);
             Ensure<DropManager>(root);
             Ensure<MaterialInventoryManager>(root);
+            Ensure<RegionDeliveryManager>(root);
             Ensure<MixMaster.UI.MaterialDropLogUI>(root);
             Ensure<MixMaster.UI.MonsterObtainLogUI>(root);
             Ensure<BreedingManager>(root);

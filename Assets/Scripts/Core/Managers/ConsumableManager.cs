@@ -113,16 +113,31 @@ namespace MixMaster.Core
         public ConsumableAutoUseRule AutoUseRule(ConsumableEffect effect) =>
             (effect == ConsumableEffect.RestoreMp ? mpAutoUse : hpAutoUse).Copy();
 
+        internal static long PurchasePrice(ConsumableDefinition item) => IsRecovery(item)
+            ? RegionDeliveryManager.Cost(item.purchasePrice, DeliveryBonus.RecoveryPrice, 1m)
+            : item.purchasePrice;
+
+        internal static long RecoveryAmount(ConsumableDefinition item) =>
+            RegionDeliveryManager.Scale(item.recoveryAmount,
+                item.effect == ConsumableEffect.RestoreHp ? DeliveryBonus.HpPotion : DeliveryBonus.MpPotion, 1m);
+
+        internal static float LureDuration(ConsumableDefinition item) =>
+            item.durationSeconds + (RegionDeliveryManager.Has(DeliveryBonus.LureDuration) ? 2f : 0f);
+
+        private static bool IsRecovery(ConsumableDefinition item) =>
+            item.effect == ConsumableEffect.RestoreHp || item.effect == ConsumableEffect.RestoreMp;
+
         public bool TryPurchase(string id, int quantity, out string message)
         {
             message = "購入できません。";
             Resolve();
             ConsumableDefinition item = Catalog != null ? Catalog.Get(id) : null;
             if (busy || item == null || item.IsUnlimited || quantity <= 0 || game == null) return false;
-            if (item.purchasePrice < 0) { message = "価格未設定です。"; return false; }
-            if (item.purchasePrice > long.MaxValue / quantity || Quantity(id) > long.MaxValue - quantity)
+            long price = PurchasePrice(item);
+            if (price < 0) { message = "価格未設定です。"; return false; }
+            if (price > long.MaxValue / quantity || Quantity(id) > long.MaxValue - quantity)
             { message = "購入可能な上限を超えています。"; return false; }
-            long cost = item.purchasePrice * quantity;
+            long cost = price * quantity;
             if (game.Gold < cost) { message = "ゴールドが足りません。"; return false; }
             busy = true;
             try
@@ -182,11 +197,12 @@ namespace MixMaster.Core
                     return false;
                 }
                 if (village != null) GameAudio.Play(SoundCue.Teleport);
-                if (item.effect == ConsumableEffect.RestoreHp || item.effect == ConsumableEffect.RestoreMp)
-                    recoveryReadyAt = Time.time + RecoveryCooldownSeconds;
-                if (item.effect == ConsumableEffect.RestoreHp) player.Heal(item.recoveryAmount);
-                else if (item.effect == ConsumableEffect.RestoreMp) player.RecoverMp(item.recoveryAmount);
-                else if (item.effect == ConsumableEffect.MonsterLure) lureUntil = Time.realtimeSinceStartupAsDouble + item.durationSeconds;
+                if (IsRecovery(item))
+                    recoveryReadyAt = Time.time + RecoveryCooldownSeconds -
+                        (RegionDeliveryManager.Has(DeliveryBonus.RecoveryCooldown) ? 0.1f : 0f);
+                if (item.effect == ConsumableEffect.RestoreHp) player.Heal(RecoveryAmount(item));
+                else if (item.effect == ConsumableEffect.RestoreMp) player.RecoverMp(RecoveryAmount(item));
+                else if (item.effect == ConsumableEffect.MonsterLure) lureUntil = Time.realtimeSinceStartupAsDouble + LureDuration(item);
                 Changed?.Invoke();
                 RequestSave();
                 message = item.displayName + "を使用しました。";

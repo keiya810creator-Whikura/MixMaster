@@ -194,6 +194,13 @@ namespace MixMaster.Core
         /// </summary>
         public static long Cost(DungeonUpgradeType type, int currentLevel)
         {
+            long cost = BaseCost(type, currentLevel);
+            return cost < long.MaxValue
+                ? RegionDeliveryManager.Cost(cost, DeliveryBonus.DungeonUpgradeCost, 0.5m) : cost;
+        }
+
+        private static long BaseCost(DungeonUpgradeType type, int currentLevel)
+        {
             int level = Mathf.Clamp(currentLevel, 0, MaxLevel(type));
             long next = level + 1L;
             switch (type)

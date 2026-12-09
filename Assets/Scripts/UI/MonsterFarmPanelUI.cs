@@ -205,7 +205,7 @@ namespace MixMaster.UI
             int cost = monsters != null ? monsters.FarmUpgradeCost : 0;
             upgradeButton.interactable = cost > 0 && monsters.RaidMaterials >= cost;
             upgradeLabel.text = monsters == null ? "" :
-                $"ファーム Lv{monsters.FarmLevel}　経験値 {monsters.FarmExperienceRate}%\n" +
+                $"ファーム Lv{monsters.FarmLevel}　経験値 {monsters.EffectiveFarmExperienceRate:0.#}%\n" +
                 (cost == 0 ? $"最大レベル　レイド勲晶 {monsters.RaidMaterials:N0}個" :
                     $"レベルアップ　レイド勲晶 {monsters.RaidMaterials:N0} / {cost:N0}");
             for (int i = 0; i < slots.Length; i++)

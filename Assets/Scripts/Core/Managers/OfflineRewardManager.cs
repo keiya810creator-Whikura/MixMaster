@@ -290,6 +290,31 @@ namespace MixMaster.Core
                 pendingTestReward = new OfflineRewardReport { elapsedSeconds = seconds, gains = gains };
         }
 
+        internal OfflineRewardReport GetClaimPreview()
+        {
+            OfflineRewardReport earned = ClaimableReward;
+            if (earned == null) return null;
+            var preview = new OfflineRewardReport { elapsedSeconds = earned.elapsedSeconds };
+            foreach (OfflineGainRecord gain in earned.gains)
+                OfflineRewardRules.AddGain(preview.gains, gain.kind, gain.itemId, ClaimAmount(gain));
+            return preview;
+        }
+
+        private static long ClaimAmount(OfflineGainRecord gain)
+        {
+            switch (gain.kind)
+            {
+                case OfflineGainKind.Gold:
+                    return RegionDeliveryManager.Scale(gain.amount, DeliveryBonus.OfflineGold, 1m);
+                case OfflineGainKind.Experience:
+                    return RegionDeliveryManager.Scale(gain.amount, DeliveryBonus.OfflineExperience, 1m);
+                case OfflineGainKind.Material:
+                    return RegionDeliveryManager.Add(gain.amount, DeliveryBonus.OfflineMaterial, 1L);
+                default:
+                    return gain.amount;
+            }
+        }
+
         internal bool TryClaimReward(OfflineRewardReport expected, bool doubleReward,
             out OfflineRewardReport receipt)
         {
@@ -307,7 +332,8 @@ namespace MixMaster.Core
                 receipt = new OfflineRewardReport { elapsedSeconds = expected.elapsedSeconds };
                 foreach (OfflineGainRecord gain in expected.gains)
                 {
-                    long amount = doubleReward ? LongMath.SaturatingAdd(gain.amount, gain.amount) : gain.amount;
+                    long amount = ClaimAmount(gain);
+                    if (doubleReward) amount = LongMath.SaturatingAdd(amount, amount);
                     long actual = 0L;
                     switch (gain.kind)
                     {

@@ -1,0 +1,501 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using MixMaster.Core;
+using MixMaster.Monsters;
+using UnityEngine;
+
+internal static class RegionDeliveryChecks
+{
+    private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions { IncludeFields = true };
+    private static MapCatalogSO catalog;
+    private const long Target = RegionDeliveryRules.Target;
+
+    public static int Main()
+    {
+        catalog = new MapCatalogSO();
+        Resources.Asset = catalog;
+        Action[] tests =
+        {
+            CatalogAndBonusIds, RegionalMaterials, MixedDonation, InvalidRequests,
+            InventoryCapAndInstallments, ExactThresholdAndRepeat, DraftEntryAllAndClear, SaveFailureAndRetry,
+            OldSaveRoundTrip, DuplicateAndInvalidSaveEntries, ReentrantSave, RefreshEffectiveStats,
+            FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing,
+            AltarChances, DeathPenalty, FarmXpRemainder, RaidCounterResumes,
+            OfflinePreviewMatchesClaim, LongOverflow
+        };
+        foreach (Action test in tests)
+        {
+            test();
+            Console.WriteLine("PASS " + test.Method.Name);
+        }
+        Console.WriteLine(tests.Length + " tests passed.");
+        return 0;
+    }
+
+    private static void CatalogAndBonusIds()
+    {
+        Equal(61, Enum.GetValues<DeliveryBonus>().Length);
+        for (int id = 1; id <= 61; id++)
+        {
+            True(Enum.IsDefined(typeof(DeliveryBonus), id));
+            Equal("MAP_" + id.ToString("D3"), RegionDeliveryRules.MapId(id));
+            True(RegionDeliveryRules.Describe(id).Length > 0);
+        }
+        Equal(7, (int)DeliveryBonus.ReturnGoldProtection);
+        Equal(61, (int)DeliveryBonus.OfflineExperience);
+        Equal("", RegionDeliveryRules.Describe(62));
+    }
+
+    private static void RegionalMaterials()
+    {
+        using var fixture = new Fixture();
+        MapSO map = RegionDeliveryManager.GetRegion(1);
+        Equal("1.Test field", MapSO.FormatNumberedName(map.mapId, map.displayName));
+        Equal("fang,hide,dungeon", string.Join(",", RegionDeliveryManager.GetEligibleMaterials(map)
+            .Select(material => material.materialId)));
+        True(RegionDeliveryManager.GetRegion(0) == null);
+        True(RegionDeliveryManager.GetRegion(62) == null);
+
+        fixture.Stock(("fang", 80), ("different", 80));
+        True(!fixture.Manager.TrySubmit(1, Amounts(("different", 1)), out _));
+        True(!fixture.Manager.TrySubmit(2, Amounts(("fang", 1)), out _));
+        Equal(80L, fixture.Inventory.GetAmount("different"));
+        Equal(0, fixture.Saves);
+    }
+
+    private static void MixedDonation()
+    {
+        using var fixture = new Fixture();
+        fixture.Stock(("fang", 90), ("hide", 80), ("dungeon", 60));
+        var events = new List<string>();
+        fixture.Inventory.MaterialChanged += (id, delta, amount) =>
+        {
+            Equal(1, fixture.Saves);
+            Equal(115L, fixture.Manager.GetDelivered(1));
+            events.Add($"{id}/{delta}/{amount}");
+        };
+        True(fixture.Manager.TrySubmit(1, Amounts(("fang", 50), ("hide", 35), ("dungeon", 30)), out _));
+        Equal(115L, fixture.GetSaved().regionDeliveries.Single().delivered);
+        Equal(40L, fixture.GetSaved().materials.Single(row => row.materialId == "fang").amount);
+        Equal("fang/-50/40,hide/-35/45,dungeon/-30/30", string.Join(",", events));
+        Equal(0L, fixture.Manager.GetDelivered(2));
+        True(!RegionDeliveryManager.Has(DeliveryBonus.DefeatGold));
+    }
+
+    private static void InvalidRequests()
+    {
+        using var fixture = new Fixture();
+        fixture.Stock(("fang", 3), ("hide", 7));
+        foreach (var amounts in new[]
+        {
+            null, Amounts(), Amounts(("fang", -1)), Amounts(("fang", 0)), Amounts(("fang", long.MaxValue)),
+            Amounts(("fang", 1), ("hide", 8)), Amounts(("fang", 1), ("different", 1))
+        })
+            True(!fixture.Manager.TrySubmit(1, amounts, out _));
+        True(!fixture.Manager.TrySubmit(-1, Amounts(("fang", 1)), out _));
+        fixture.Save.IsInitialized = false;
+        True(!fixture.Manager.TrySubmit(1, Amounts(("fang", 1)), out _));
+        Equal(3L, fixture.Inventory.GetAmount("fang"));
+        Equal(7L, fixture.Inventory.GetAmount("hide"));
+        Equal(0L, fixture.Manager.GetDelivered(1));
+        Equal(0, fixture.Saves);
+    }
+
+    private static void InventoryCapAndInstallments()
+    {
+        using var fixture = new Fixture();
+        for (int i = 0; i < 10; i++)
+        {
+            fixture.Stock(("fang", long.MaxValue));
+            Equal(999_999L, fixture.Inventory.GetAmount("fang"));
+            True(fixture.Manager.TrySubmit(1, Amounts(("fang", 999_999L)), out _));
+        }
+        Equal(Target - 10, fixture.Manager.GetDelivered(1));
+        fixture.Stock(("fang", 10));
+        True(fixture.Manager.TrySubmit(1, Amounts(("fang", 10)), out _));
+        True(RegionDeliveryManager.Has(DeliveryBonus.DefeatGold));
+        Equal(11, fixture.Saves);
+    }
+
+    private static void ExactThresholdAndRepeat()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.DefeatGold, Target - 15));
+        fixture.Stock(("fang", 100), ("hide", 100));
+        True(!fixture.Manager.TrySubmit(1, Amounts(("fang", 10), ("hide", 10)), out _));
+        Equal(100L, fixture.Inventory.GetAmount("fang"));
+        long max = RegionDeliveryRules.ClampInput(100, 100, 15, 10);
+        Equal(5L, max);
+        Equal(0L, RegionDeliveryRules.ClampInput(-1, 100, 15, 10));
+        Equal(3L, RegionDeliveryRules.ClampInput(100, 3, 15, 10));
+        True(fixture.Manager.TrySubmit(1, Amounts(("fang", 10), ("hide", max)), out _));
+        Equal(95L, fixture.Inventory.GetAmount("hide"));
+        True(RegionDeliveryManager.Has(DeliveryBonus.DefeatGold));
+        Equal(203L, RegionDeliveryManager.Add(200, DeliveryBonus.DefeatGold, 3L));
+        True(!fixture.Manager.TrySubmit(1, Amounts(("fang", 1)), out _));
+        Equal(1, fixture.Saves);
+    }
+
+    private static void DraftEntryAllAndClear()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.DefeatGold, Target - 15));
+        fixture.Stock(("fang", 10), ("hide", 100));
+        var draft = new RegionDeliveryDraft();
+        draft.Set("fang", 4L, 10L, 15L);
+        draft.Set("hide", 100L, 100L, 15L);
+        Equal(11L, draft.Get("hide"));
+        Equal(15L, draft.Total);
+        draft.Set("fang", 0L, 10L, 15L);
+        Equal(11L, draft.Total);
+        draft.Set("hide", 100L, 100L, 15L);
+        Equal(15L, draft.Total);
+        Equal(100L, fixture.Inventory.GetAmount("hide"));
+        True(fixture.Manager.TrySubmit(1, draft.Amounts, out _));
+        Equal(85L, fixture.Inventory.GetAmount("hide"));
+        Equal(10L, fixture.Inventory.GetAmount("fang"));
+        draft.Clear();
+        Equal(0L, draft.Total);
+        Equal(0, draft.Amounts.Count);
+    }
+
+    private static void SaveFailureAndRetry()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.DefeatGold, Target - 15));
+        fixture.Stock(("fang", 100), ("hide", 50));
+        int notifications = 0;
+        fixture.Inventory.MaterialChanged += (_, _, _) => notifications++;
+        fixture.SaveSucceeds = false;
+        True(!fixture.Manager.TrySubmit(1, Amounts(("fang", 10), ("hide", 5)), out string error));
+        True(error.Contains("保存"));
+        Equal(100L, fixture.Inventory.GetAmount("fang"));
+        Equal(50L, fixture.Inventory.GetAmount("hide"));
+        Equal(Target - 15, fixture.Manager.GetDelivered(1));
+        True(!RegionDeliveryManager.Has(DeliveryBonus.DefeatGold));
+        Equal(0, notifications);
+        fixture.SaveSucceeds = true;
+        True(fixture.Manager.TrySubmit(1, Amounts(("fang", 10), ("hide", 5)), out _));
+        True(RegionDeliveryManager.Has(DeliveryBonus.DefeatGold));
+        Equal(2, notifications);
+    }
+
+    private static void OldSaveRoundTrip()
+    {
+        using var fixture = new Fixture();
+        var legacy = JsonSerializer.Deserialize<GameSaveData>(
+            "{\"version\":27,\"gold\":80,\"materials\":[{\"materialId\":\"fang\",\"amount\":45}],"
+            + "\"journal\":{\"history\":[{\"successPercent\":80}]}}", JsonOptions);
+        fixture.Manager.Restore(legacy);
+        fixture.Inventory.RestoreMaterials(legacy.materials);
+        Equal(45L, fixture.Inventory.GetAmount("fang"));
+        Equal(80f, legacy.journal.history.Single().successPercent);
+        Equal(0L, fixture.Manager.GetDelivered(1));
+
+        var everyRegion = Enum.GetValues<DeliveryBonus>();
+        fixture.Restore(everyRegion.Select(bonus => (bonus, Target)).ToArray());
+        var snapshot = new GameSaveData();
+        fixture.Manager.Capture(snapshot);
+        fixture.Manager.Restore(legacy);
+        fixture.Manager.Restore(JsonSerializer.Deserialize<GameSaveData>(
+            JsonSerializer.Serialize(snapshot, JsonOptions), JsonOptions));
+        True(everyRegion.All(RegionDeliveryManager.Has));
+    }
+
+    private static void DuplicateAndInvalidSaveEntries()
+    {
+        using var fixture = new Fixture();
+        fixture.Manager.Restore(new GameSaveData { regionDeliveries = null });
+        Equal(0L, fixture.Manager.GetDelivered(1));
+        var data = new GameSaveData { regionDeliveries = new List<RegionDeliveryRecord>
+        {
+            new RegionDeliveryRecord { region = 1, delivered = 50 },
+            new RegionDeliveryRecord { region = 1, delivered = 45 },
+            new RegionDeliveryRecord { region = 2, delivered = long.MaxValue },
+            new RegionDeliveryRecord { region = 3, delivered = -40 },
+            new RegionDeliveryRecord { region = 0, delivered = Target },
+            new RegionDeliveryRecord { region = 62, delivered = Target },
+            null
+        }};
+        fixture.Manager.Restore(data);
+        Equal(50L, fixture.Manager.GetDelivered(1));
+        Equal(Target, fixture.Manager.GetDelivered(2));
+        Equal(0L, fixture.Manager.GetDelivered(3));
+        Equal(0L, fixture.Manager.GetDelivered(62));
+    }
+
+    private static void ReentrantSave()
+    {
+        using var fixture = new Fixture();
+        fixture.Stock(("fang", 100));
+        fixture.Save.Persist = () =>
+        {
+            True(!fixture.Manager.TrySubmit(1, Amounts(("fang", 50)), out _));
+            Equal(20L, fixture.Manager.GetDelivered(1));
+            Equal(80L, fixture.Inventory.GetAmount("fang"));
+            return true;
+        };
+        True(fixture.Manager.TrySubmit(1, Amounts(("fang", 20)), out _));
+        Equal(80L, fixture.Inventory.GetAmount("fang"));
+    }
+
+    private static void RefreshEffectiveStats()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.PlayerHp, Target - 1), (DeliveryBonus.PartyHp, Target - 1),
+            (DeliveryBonus.PartyMp, Target));
+        foreach (int id in new[] { (int)DeliveryBonus.PlayerHp, (int)DeliveryBonus.PartyHp })
+        {
+            var map = BuildMap(id, "test");
+            catalog.SetData(new List<MapSO> { map });
+            fixture.Stock(("test", 1L));
+            True(fixture.Manager.TrySubmit(id, Amounts(("test", 1)), out _));
+        }
+        Equal(1, fixture.Player.RefreshCount);
+        Equal(1, fixture.Party.RefreshCount);
+        var species = new MonsterSO { baseStats = new CharacterStats { maxHp = 10_000, maxMp = 5_000 } };
+        var individual = new OwnedMonsterRecord();
+        CharacterStats baseline = StatCalculator.CalculateOwnedMonsterStats(species, individual);
+        CharacterStats boosted = StatCalculator.CalculateOwnedMonsterStats(species, individual, isFieldParty: true);
+        Equal((long)Math.Round(baseline.maxHp * 1.01m, MidpointRounding.AwayFromZero), boosted.maxHp);
+        Equal((long)Math.Round(baseline.maxMp * 1.01m, MidpointRounding.AwayFromZero), boosted.maxMp);
+        Equal(baseline.attack, boosted.attack);
+    }
+
+    private static void FlatMaterialBonuses()
+    {
+        using var fixture = new Fixture();
+        Equal(5L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.None, true));
+        fixture.Restore((DeliveryBonus.FieldMaterial, Target), (DeliveryBonus.DungeonEnemyMaterial, Target),
+            (DeliveryBonus.DungeonClearMaterial, Target), (DeliveryBonus.DangerClearMaterial, Target));
+        Equal(0L, RegionDeliveryManager.MaterialDropAmount(0L, DungeonEnemyRole.None, true));
+        Equal(0L, RegionDeliveryManager.MaterialDropAmount(0L, DungeonEnemyRole.Normal, false));
+        Equal(6L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.None, true));
+        Equal(5L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.None, false));
+        Equal(6L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.Normal, false));
+        Equal(5L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.MidBoss, false));
+        Equal(5L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.Danger, false));
+        Equal(501L, RegionDeliveryManager.Add(500, DeliveryBonus.DungeonClearMaterial, 1L));
+        Equal(501L, RegionDeliveryManager.Add(500, DeliveryBonus.DangerClearMaterial, 1L));
+        Equal(0L, RegionDeliveryManager.Add(0, DeliveryBonus.DangerClearMaterial, 1L));
+    }
+
+    private static void DamageRolesAndStacking()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.DungeonBossGuard, Target), (DeliveryBonus.DangerGuard, Target),
+            (DeliveryBonus.DungeonBossDamage, Target), (DeliveryBonus.WeaknessDamage, Target),
+            (DeliveryBonus.PlayerSkillDamage, Target));
+        Equal(1_015L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.FinalBoss, true, true));
+        Equal(1_005L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.MidBoss, false, false));
+        Equal(1_000L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.Danger, false, false));
+        Equal(995L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.MidBoss));
+        Equal(995L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.Danger));
+        Equal(1_000L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.Normal));
+        Equal(1L, RegionDeliveryManager.Guard(1L, DungeonEnemyRole.FinalBoss));
+        var strike = MaterialDropSourceInfo.Unknown();
+        strike.dungeonRole = DungeonEnemyRole.Danger;
+        Equal(DungeonEnemyRole.Danger, strike.Clone().dungeonRole);
+    }
+
+    private static void UpgradePricing()
+    {
+        using var fixture = new Fixture();
+        MapSO map = BuildMap(61, "one", "two", "three", "four", "five", "six");
+        map.bossMonster.monsterId = "MON_360";
+        var item = new EquipmentRecord { enhancementCount = 24 };
+        True(EquipmentEnhancement.TryBuildCost(item, map, out var baseline, out _));
+
+        fixture.Restore((DeliveryBonus.EnhanceGold, Target), (DeliveryBonus.RecruitAltarCost, Target),
+            (DeliveryBonus.DungeonUpgradeCost, Target));
+        True(EquipmentEnhancement.TryBuildCost(item, map, out var goldOnly, out _));
+        Equal(RegionDeliveryRules.Discount(baseline.gold, 1m), goldOnly.gold);
+        Equal(baseline.amountPerMaterial, goldOnly.amountPerMaterial);
+        Equal(1_000L, AltarBalance.GetUpgradeCost(99));
+        Equal(995L, AltarBalance.GetRecruitmentUpgradeCost(99));
+        Equal(995L, AltarBalance.GetMapTitleUpgradeCost(99));
+        Equal(49_750L, DungeonUpgradeBalance.Cost(DungeonUpgradeType.ReforgeResearch, 0));
+
+        fixture.Restore((DeliveryBonus.EnhanceMaterial, Target));
+        True(EquipmentEnhancement.TryBuildCost(item, map, out var materialOnly, out _));
+        Equal(baseline.gold, materialOnly.gold);
+        Equal(RegionDeliveryRules.Discount(baseline.amountPerMaterial, 0.5m), materialOnly.amountPerMaterial);
+    }
+
+    private static void AltarChances()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.FieldRecruitChance, Target), (DeliveryBonus.RecruitTitleChance, Target));
+        var species = new MonsterSO();
+        GameManager.Instance = new GameManager { CurrentMode = GameMode.Exploration };
+        try
+        {
+            True(Math.Abs(AltarBalance.GetMonsterBodyDropRate(species, null) - 0.0052f) < 0.000001f);
+            Equal(0f, AltarBalance.GetMonsterBodyDropRate(species, new AltarProgressRecord
+            {
+                dropRateLevel = AltarBalance.MonsterDropRateMaxLevel,
+                postMaxMonsterDropRateScale = 0f
+            }));
+            GameManager.Instance.CurrentMode = GameMode.Dungeon;
+            True(Math.Abs(AltarBalance.GetMonsterBodyDropRate(species, null) - 0.005f) < 0.000001f);
+            True(Math.Abs(AltarBalance.GetMapTitleRate(0) - 0.011f) < 0.000001f);
+        }
+        finally { GameManager.Instance = null; }
+    }
+
+    private static void DeathPenalty()
+    {
+        Equal(50L, RegionDeliveryRules.ReturnGoldLoss(101, false));
+        Equal(49L, RegionDeliveryRules.ReturnGoldLoss(101, true));
+        Equal(490L, RegionDeliveryRules.ReturnGoldLoss(1_000, true));
+        Equal(0L, RegionDeliveryRules.ReturnGoldLoss(0, true));
+        True(RegionDeliveryRules.ReturnGoldLoss(long.MaxValue, true) < long.MaxValue / 2);
+    }
+
+    private static void FarmXpRemainder()
+    {
+        int hundredths = 50;
+        int thousandths = 0;
+        long total = 0L;
+        for (int i = 0; i < 250; i++)
+            total += RegionDeliveryRules.FarmShare(1, 502, ref hundredths, ref thousandths);
+        Equal(126L, total);
+        Equal(0, hundredths);
+        Equal(0, thousandths);
+        Equal(long.MaxValue, RegionDeliveryRules.FarmShare(long.MaxValue, 1000, ref hundredths, ref thousandths));
+    }
+
+    private static void RaidCounterResumes()
+    {
+        using var fixture = new Fixture();
+        Equal(3L, fixture.Manager.ApplyRaidVictoryBonus(3L));
+        fixture.Restore((DeliveryBonus.RaidMedal, Target));
+        for (int i = 0; i < 19; i++)
+            Equal(3L, fixture.Manager.ApplyRaidVictoryBonus(3L));
+        var snapshot = new GameSaveData();
+        fixture.Manager.Capture(snapshot);
+        Equal(19, snapshot.deliveryRaidWins);
+        fixture.Manager.Restore(new GameSaveData());
+        fixture.Manager.Restore(snapshot);
+        Equal(4L, fixture.Manager.ApplyRaidVictoryBonus(3L));
+        Equal(3L, fixture.Manager.ApplyRaidVictoryBonus(3L));
+    }
+
+    private static void OfflinePreviewMatchesClaim()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.OfflineGold, Target),
+            (DeliveryBonus.OfflineMaterial, Target), (DeliveryBonus.OfflineExperience, Target));
+        var offline = new OfflineRewardManager();
+        var game = new GameManager();
+        offline.Attach(game);
+        offline.Attach(fixture.Save);
+        offline.Attach(fixture.Player);
+        offline.Attach(fixture.Inventory);
+        var pending = new OfflineRewardReport { elapsedSeconds = 60d };
+        OfflineRewardRules.AddGain(pending.gains, OfflineGainKind.Gold, null, 10_000L);
+        OfflineRewardRules.AddGain(pending.gains, OfflineGainKind.Material, "fang", 60L);
+        OfflineRewardRules.AddGain(pending.gains, OfflineGainKind.Material, "hide", 25L);
+        OfflineRewardRules.AddGain(pending.gains, OfflineGainKind.Experience, null, 500L);
+        offline.RestoreProgress(null, null, DateTime.UtcNow.AddMinutes(1).ToString("o"), unclaimed: pending);
+        offline.InitializeAfterLoad();
+
+        OfflineRewardReport firstPreview = offline.GetClaimPreview();
+        OfflineRewardReport secondPreview = offline.GetClaimPreview();
+        Equal("10100,61,26,505", string.Join(",", firstPreview.gains.Select(gain => gain.amount)));
+        Equal("10100,61,26,505", string.Join(",", secondPreview.gains.Select(gain => gain.amount)));
+        Equal("10000,60,25,500", string.Join(",", offline.ClaimableReward.gains.Select(gain => gain.amount)));
+        True(!offline.TryClaimReward(firstPreview, false, out _));
+        True(offline.TryClaimReward(offline.ClaimableReward, true, out OfflineRewardReport receipt));
+        Equal("20200,122,52,1010", string.Join(",", receipt.gains.Select(gain => gain.amount)));
+        Equal(20_200L, game.Gold);
+        Equal(122L, fixture.Inventory.GetAmount("fang"));
+        Equal(52L, fixture.Inventory.GetAmount("hide"));
+        Equal(1_010L, fixture.Player.Experience);
+        True(offline.GetClaimPreview() == null);
+        True(!offline.TryClaimReward(pending, false, out _));
+    }
+
+    private static void LongOverflow()
+    {
+        Equal(long.MaxValue, RegionDeliveryRules.RoundPercent(long.MaxValue, 0.5m));
+        Equal(long.MaxValue, RegionDeliveryRules.AddToPositive(long.MaxValue - 1, 3));
+        Equal(49_750L, RegionDeliveryRules.Discount(50_000, 0.5m));
+        Equal(50_000L, RegionDeliveryRules.RoundPercent(50_000, 0m));
+        Equal(1L, RegionDeliveryRules.Discount(1, 0.5m));
+    }
+
+    private static MapSO BuildMap(int region, params string[] ids)
+    {
+        var map = new MapSO { mapId = RegionDeliveryRules.MapId(region), displayName = "Test field" };
+        foreach (string id in ids)
+            map.monsters.Add(new MonsterSO { uniqueMaterial = new MaterialSO { materialId = id } });
+        map.bossMonster = map.monsters.Last();
+        return map;
+    }
+
+    private static Dictionary<string, long> Amounts(params (string id, long amount)[] values) =>
+        values.ToDictionary(value => value.id, value => value.amount, StringComparer.Ordinal);
+
+    private static void Equal<T>(T expected, T actual)
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException($"Expected {expected}, received {actual}.");
+    }
+
+    private static void True(bool condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+    {
+        if (!condition) throw new InvalidOperationException($"Check failed at line {line}.");
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        public readonly RegionDeliveryManager Manager = new RegionDeliveryManager();
+        public readonly MaterialInventoryManager Inventory = new MaterialInventoryManager();
+        public readonly SaveManager Save = new SaveManager();
+        public readonly PlayerManager Player = new PlayerManager();
+        public readonly PartyFieldSpawner Party = new PartyFieldSpawner();
+        public int Saves { get; private set; }
+        public bool SaveSucceeds = true;
+        private string saved;
+
+        public Fixture()
+        {
+            Manager.Attach(Save);
+            Manager.Attach(Inventory);
+            Manager.Attach(Player);
+            Manager.Attach(Party);
+            Manager.InvokeLifecycle("Awake");
+            MapSO first = BuildMap(1, "fang", "hide");
+            first.normalMonsters.Add(first.monsters[0]);
+            first.dungeonMaterial = new MaterialSO { materialId = "dungeon" };
+            catalog.SetData(new List<MapSO> { first, BuildMap(2, "different") });
+            Save.Persist = () =>
+            {
+                Saves++;
+                if (!SaveSucceeds) return false;
+                var snapshot = new GameSaveData { materials = Inventory.Records.ToList() };
+                Manager.Capture(snapshot);
+                saved = JsonSerializer.Serialize(snapshot, JsonOptions);
+                return true;
+            };
+        }
+
+        public void Stock(params (string id, long amount)[] items) =>
+            Inventory.RestoreMaterials(items.Select(item =>
+                new MaterialInventoryRecord { materialId = item.id, amount = item.amount }).ToList());
+
+        public GameSaveData GetSaved() => JsonSerializer.Deserialize<GameSaveData>(saved, JsonOptions);
+
+        public void Restore(params (DeliveryBonus bonus, long delivered)[] entries) =>
+            Manager.Restore(new GameSaveData
+            {
+                regionDeliveries = entries.Select(entry =>
+                    new RegionDeliveryRecord { region = (int)entry.bonus, delivered = entry.delivered }).ToList()
+            });
+
+        public void Dispose() => Manager.InvokeLifecycle("OnDestroy");
+    }
+}

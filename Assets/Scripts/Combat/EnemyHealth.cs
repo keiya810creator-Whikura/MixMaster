@@ -55,6 +55,7 @@ namespace MixMaster.Combat
         }
         public bool IsAlive { get; private set; }
         internal bool IsBoss { get; set; }
+        internal DungeonEnemyRole DungeonRole { get; set; }
         internal bool RaidDamageFeedback { get; set; }
         internal bool IsTrainingTarget { get; set; }
         public MaterialDropSourceInfo LastHitSource =>
@@ -190,6 +191,8 @@ namespace MixMaster.Combat
             if (feedback.IsWeakness) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.Weakness);
             if (IsBoss) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.BossDamage);
             damage = SkillPassiveRules.Increase(damage, bonus);
+            if (sourceInfo?.sourceType == MaterialDropSourceType.Player)
+                damage = RegionDeliveryManager.PlayerDamage(damage, DungeonRole, feedback.IsWeakness, sourceInfo.isSkill);
 
             if (RaidDamageFeedback && attacker != null && !attacker.IsEnemy)
                 damage = SkillPassiveRules.Increase(damage, attacker.RaidDamageBonus);

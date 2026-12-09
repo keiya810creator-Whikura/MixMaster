@@ -98,6 +98,9 @@ namespace MixMaster.Monsters
             if (monsterDropController != null && monsterDropController.isActiveAndEnabled)
                 monsterDropController.AwardMonster(firstDefeat);
 
+            DungeonEnemyRole role = defeatedEnemy != null ? defeatedEnemy.DungeonRole : DungeonEnemyRole.None;
+            bool strongFieldEnemy = RegionDeliveryManager.IsField && defeatedEnemy != null && defeatedEnemy.IsBoss;
+
             // Award exactly once from the enemy death event, regardless of
             // the killing attacker. The reward follows monster sale pricing:
             // numeric ID x enemy level, doubled for titled enemies.
@@ -117,6 +120,12 @@ namespace MixMaster.Monsters
 
                 goldReward = SkillPassiveRules.Increase(goldReward,
                     SkillProgressionManager.PartyBonus(SkillPassiveType.DefeatGold));
+
+                goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.DefeatGold, 3L);
+                if (strongFieldEnemy)
+                    goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.StrongEnemyGold, 5L);
+                if (role == DungeonEnemyRole.MidBoss)
+                    goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.MidBossGold, 10L);
 
                 GameManager game = GameManager.Instance != null
                     ? GameManager.Instance
@@ -144,25 +153,29 @@ namespace MixMaster.Monsters
             if (monsterDefinition.experienceReward <= 0L)
                 return;
 
-            // Every battle participant gets the same experience, regardless
-            // of which character landed the final hit.
+            // The base reward is independent of which character landed the final hit.
             long reward = LongMath.SaturatingMultiply(
                 monsterDefinition.experienceReward, Mathf.Max(1, level));
             reward = SkillPassiveRules.Increase(reward,
                 SkillProgressionManager.PartyBonus(SkillPassiveType.DefeatExperience) +
                 EquipmentDropOptions.PartyBonus(EquipmentOptionKind.Experience));
 
-            PlayerManager player = RewardPlayer();
-            if (player != null)
-                player.AddExperience(reward);
+            if (strongFieldEnemy)
+                reward = RegionDeliveryManager.Scale(reward, DeliveryBonus.StrongEnemyExperience, 1m);
+            if (role == DungeonEnemyRole.FinalBoss)
+                reward = RegionDeliveryManager.Scale(reward, DeliveryBonus.FinalBossExperience, 1m);
+
+            RewardPlayer()?.AddExperience(
+                RegionDeliveryManager.Scale(reward, DeliveryBonus.PlayerExperience, 0.5m));
 
             MonsterManager monsters = RewardMonsters();
             if (monsters == null)
                 return;
 
             var party = monsters.PartyMonsterUniqueIds;
+            long partyReward = RegionDeliveryManager.Scale(reward, DeliveryBonus.PartyExperience, 0.5m);
             for (int i = 0; i < party.Count; i++)
-                monsters.AddExperience(party[i], reward);
+                monsters.AddExperience(party[i], partyReward);
             monsters.AwardFarmExperience(reward);
         }
 

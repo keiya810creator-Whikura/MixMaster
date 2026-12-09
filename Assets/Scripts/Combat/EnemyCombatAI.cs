@@ -359,7 +359,7 @@ namespace MixMaster.Combat
                 attackPower = DamageCalculator.ApplyCritical(attackPower, criticalMultiplier);
 
             if (playerTarget != null)
-                playerTarget.TakePhysicalHit(attackPower, element, critical, IsBossAttacker);
+                playerTarget.TakePhysicalHit(attackPower, element, critical, IsBossAttacker, AttackerRole);
             else if (partyTarget != null)
                 partyTarget.TakePhysicalHit(attackPower, element, critical, IsBossAttacker);
             else
@@ -373,6 +373,7 @@ namespace MixMaster.Combat
         }
 
         private bool IsBossAttacker => GetComponent<EnemyHealth>()?.IsBoss == true;
+        private DungeonEnemyRole AttackerRole => GetComponent<EnemyHealth>()?.DungeonRole ?? DungeonEnemyRole.None;
 
         private void FireMagicProjectile(long magicPower, ElementType element, bool critical)
         {
@@ -389,7 +390,7 @@ namespace MixMaster.Combat
             Component aim = playerTarget != null ? (Component)playerTarget : partyTarget;
             GameAudio.Play(SoundCue.Magic);
             projectile.Initialize(playerTarget != null ? playerTarget : cachedPlayer, aim,
-                magicPower, projectileSpeed, projectileHoming, element, critical, IsBossAttacker);
+                magicPower, projectileSpeed, projectileHoming, element, critical, IsBossAttacker, AttackerRole);
         }
 
         private void ClearTarget()
