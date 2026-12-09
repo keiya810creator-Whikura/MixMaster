@@ -103,9 +103,12 @@ namespace MixMaster.UI
             // Build() adds this component before assigning its UI references.
             if(initialized||panel==null)return;initialized=true;
             EnsureDetailsScroll();
+            RectTransform window = panel.transform.Find("SkillPanel") as RectTransform ??
+                panel.GetComponent<RectTransform>();
             if (autoSetupButton == null)
-                autoSetupButton = InventoryUiFactory.Button(panel.transform, "AutoSetupSkills", "スキル一括設定",
+                autoSetupButton = InventoryUiFactory.Button(window, "AutoSetupSkills", "スキル一括設定",
                     new Vector2(24, -1425), new Vector2(880, 42));
+            FitSettingsWindow(window);
             autoSetupButton.GetComponentInChildren<TMP_Text>(true).font = message.font;
             autoSetupButton.onClick.AddListener(OpenAutoSetup);
             openButton.onClick.AddListener(ToggleSettingsWindow);
@@ -319,6 +322,42 @@ namespace MixMaster.UI
                 SkillTrigger.Kill => "通常攻撃で敵を " + count + " 体倒したら",
                 _ => "未設定"
             };
+        }
+
+        private void FitSettingsWindow(RectTransform window)
+        {
+            // Convert older fixed-size scene copies without discarding their authored positions.
+            if (window.anchorMin != Vector2.zero || window.anchorMax != Vector2.one)
+            {
+                if (autoSetupButton.transform.parent == panel.transform && window != panel.transform)
+                    autoSetupButton.transform.SetParent(window, false);
+
+                Vector2 size = window.rect.size;
+                if (size.x > 0f && size.y > 0f)
+                {
+                    foreach (Transform node in window)
+                    {
+                        if (!(node is RectTransform child)) continue;
+                        Vector2 lower = child.offsetMin;
+                        Vector2 upper = child.offsetMax;
+                        Vector2 min = child.anchorMin + new Vector2(lower.x / size.x, lower.y / size.y);
+                        Vector2 max = child.anchorMax + new Vector2(upper.x / size.x, upper.y / size.y);
+                        child.anchorMin = min;
+                        child.anchorMax = max;
+                        child.offsetMin = Vector2.zero;
+                        child.offsetMax = Vector2.zero;
+                    }
+                }
+            }
+
+            window.localScale = Vector3.one;
+            InventoryUiFactory.Stretch(window);
+            if (window != panel.transform)
+            {
+                var backdrop = (RectTransform)panel.transform;
+                backdrop.localScale = Vector3.one;
+                InventoryUiFactory.Stretch(backdrop);
+            }
         }
 
         private void SetDetailsText(string text, bool resetScroll)
