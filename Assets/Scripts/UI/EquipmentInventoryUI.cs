@@ -44,6 +44,7 @@ namespace MixMaster.UI
         private InventoryBulkSaleDialog saleDialog;
         private readonly List<string> filteredIds = new List<string>();
         private const int PageSize = 30;
+        private const float ExpandedDetailSpace = 63f;
         private int pageIndex;
         private Button previousPageButton;
         private Button nextPageButton;
@@ -711,7 +712,7 @@ namespace MixMaster.UI
                 rt.anchorMax = new Vector2(1f, 0f);
                 rt.pivot = new Vector2(0f, 0f);
                 rt.anchoredPosition = new Vector2(28f, 75f);
-                rt.sizeDelta = new Vector2(-56f, 125f);
+                rt.sizeDelta = new Vector2(-56f, 125f + ExpandedDetailSpace);
             }
         }
 
@@ -979,7 +980,7 @@ namespace MixMaster.UI
                 rect.anchorMin = Vector2.zero;
                 rect.anchorMax = Vector2.zero;
                 rect.pivot = Vector2.zero;
-                rect.anchoredPosition = new Vector2(positions[i], 215f);
+                rect.anchoredPosition = new Vector2(positions[i], 215f + ExpandedDetailSpace);
             }
             favoriteLabel = favoriteButton.GetComponentInChildren<TMP_Text>();
             lockLabel = lockButton.GetComponentInChildren<TMP_Text>();
@@ -1024,7 +1025,7 @@ namespace MixMaster.UI
                 rect.offsetMax = new Vector2(rect.offsetMax.x,
                     Mathf.Min(rect.offsetMax.y, -325f));
                 rect.offsetMin = new Vector2(rect.offsetMin.x,
-                    Mathf.Max(rect.offsetMin.y, 300f));
+                    Mathf.Max(rect.offsetMin.y, 300f + ExpandedDetailSpace));
             }
         }
 
@@ -1140,7 +1141,7 @@ namespace MixMaster.UI
             bar.anchorMin = new Vector2(0f, 0f);
             bar.anchorMax = new Vector2(1f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
-            bar.anchoredPosition = new Vector2(0f, 275f);
+            bar.anchoredPosition = new Vector2(0f, 275f + ExpandedDetailSpace);
             bar.sizeDelta = new Vector2(0f, 60f);
 
             previousPageButton = InventoryUiFactory.Button(bar,
@@ -1173,7 +1174,7 @@ namespace MixMaster.UI
             {
                 RectTransform rect = scroll.GetComponent<RectTransform>();
                 rect.offsetMin = new Vector2(rect.offsetMin.x,
-                    Mathf.Max(rect.offsetMin.y, 355f));
+                    Mathf.Max(rect.offsetMin.y, 355f + ExpandedDetailSpace));
             }
         }
 

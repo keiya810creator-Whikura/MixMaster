@@ -179,8 +179,8 @@ namespace MixMaster.EditorTools
                 viewportRoot.GetComponent<RectTransform>();
             scrollRect.anchorMin = Vector2.zero;
             scrollRect.anchorMax = Vector2.one;
-            scrollRect.offsetMin = new Vector2(20f, 208f);
-            scrollRect.offsetMax = new Vector2(-20f, -250f);
+            scrollRect.offsetMin = new Vector2(20f, 418f);
+            scrollRect.offsetMax = new Vector2(-20f, -325f);
 
             GameObject viewportGo = new GameObject(
                 "Viewport", typeof(RectTransform),
@@ -228,8 +228,8 @@ namespace MixMaster.EditorTools
             selectedRect.anchorMin = new Vector2(0f, 0f);
             selectedRect.anchorMax = new Vector2(1f, 0f);
             selectedRect.pivot = new Vector2(0f, 0f);
-            selectedRect.anchoredPosition = new Vector2(28f, 25f);
-            selectedRect.sizeDelta = new Vector2(-56f, 150f);
+            selectedRect.anchoredPosition = new Vector2(28f, 75f);
+            selectedRect.sizeDelta = new Vector2(-56f, 188f);
 
             EquipmentInventoryUI inventory =
                 root.GetComponent<EquipmentInventoryUI>();
