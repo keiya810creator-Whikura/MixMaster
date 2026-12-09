@@ -74,6 +74,7 @@ namespace MixMaster.UI
             if (buttonsWired || upgradeButton == null ||
                 challengeButton == null || closeButton == null)
                 return;
+            ExpandLegacyCard();
             EnsureResearchRow();
             HoldToUpgradeButton.Attach(
                 upgradeButton, TryUpgradeTitleRate, SaveUpgradeProgress);
@@ -92,6 +93,44 @@ namespace MixMaster.UI
                     altar != null ? altar.GetDungeonUpgradeLevel(currentMapId, type) : 0));
             }
             buttonsWired = true;
+        }
+
+        private void ExpandLegacyCard()
+        {
+            if (!(transform.Find("DungeonEntrancePanelCard") is RectTransform card) ||
+                card.anchorMin != card.anchorMax)
+                return;
+
+            // Older unpacked copies place every control relative to the top-left.
+            Vector2 originalSize = card.rect.size;
+            if (originalSize.x <= 0f || originalSize.y <= 0f)
+                return;
+
+            Transform list = card.Find("DungeonUpgradeScroll");
+            var topLeft = new Vector2(0f, 1f);
+            foreach (Transform node in card)
+            {
+                if (!(node is RectTransform child) || child.anchorMin != topLeft || child.anchorMax != topLeft)
+                    continue;
+
+                bool footer = node == challengeButton.transform || node == closeButton.transform ||
+                    (noticeText != null && node == noticeText.transform);
+                Vector2 min = child.offsetMin;
+                Vector2 max = child.offsetMax;
+                max.x -= originalSize.x;
+                if (footer || node == list) min.y += originalSize.y;
+                if (footer) max.y += originalSize.y;
+
+                child.anchorMin = footer || node == list ? Vector2.zero : topLeft;
+                child.anchorMax = new Vector2(1f, footer ? 0f : 1f);
+                child.offsetMin = min;
+                child.offsetMax = max;
+            }
+
+            card.anchorMin = Vector2.zero;
+            card.anchorMax = Vector2.one;
+            card.offsetMin = new Vector2(20f, 24f);
+            card.offsetMax = new Vector2(-20f, -24f);
         }
 
         // Upgrade old unpacked scene panels once; authored prefab rows are preferred.
