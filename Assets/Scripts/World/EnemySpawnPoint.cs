@@ -212,10 +212,13 @@ namespace MixMaster.World
         private MapSO GetMapDefinition() =>
             GetComponentInParent<TilemapMapRoot>(true)?.MapDefinition;
 
+        private static bool IsStrongEnemy(MapSO map, MonsterSO definition) =>
+            map != null && definition != null && map.bossMonster == definition;
+
         private static int ResolveBaseLevel(MapSO map, MonsterSO definition, int fallbackLevel,
             out bool isStrongEnemy)
         {
-            isStrongEnemy = map != null && definition != null && map.bossMonster == definition;
+            isStrongEnemy = IsStrongEnemy(map, definition);
             if (map == null)
                 return Mathf.Max(1, fallbackLevel);
 
@@ -258,9 +261,14 @@ namespace MixMaster.World
         {
             float interval = GetAltarSpawnInterval() /
                 (float)(1d + SkillProgressionManager.PartyBonus(SkillPassiveType.RespawnSpeed) / 100d);
-            return !isStrongEnemy && RegionDeliveryManager.IsField &&
-                RegionDeliveryManager.Has(DeliveryBonus.FieldRespawn) ? interval * 0.995f : interval;
+            if (!RegionDeliveryManager.IsField || !RegionDeliveryManager.Has(DeliveryBonus.FieldRespawn))
+                return interval;
+
+            MonsterSO definition = monsterDefinition != null
+                ? monsterDefinition : enemyPrefab?.GetComponent<MonsterRuntimeSetup>()?.Definition;
+            return IsStrongEnemy(GetMapDefinition(), definition) ? interval : interval * 0.995f;
         }
+
         private float GetAltarSpawnInterval()
         {
             float baseInterval =

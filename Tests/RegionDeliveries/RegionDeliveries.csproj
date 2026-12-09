@@ -27,5 +27,7 @@
     <Compile Include="$(Scripts)/Core/Managers/MaterialInventoryManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/OfflineRewardManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/RegionDeliveryManager.cs" />
+    <Compile Include="$(Scripts)/Core/Managers/SpawnManager.cs" />
+    <Compile Include="$(Scripts)/World/EnemySpawnPoint.cs" />
   </ItemGroup>
 </Project>

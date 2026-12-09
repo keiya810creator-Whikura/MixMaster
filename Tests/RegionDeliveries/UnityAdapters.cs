@@ -7,22 +7,62 @@ namespace UnityEngine
     public class MonoBehaviour
     {
         private readonly Dictionary<Type, MonoBehaviour> components = new Dictionary<Type, MonoBehaviour>();
+        public GameObject gameObject { get; } = new GameObject();
+        public Transform transform => gameObject.transform;
+        public MonoBehaviour Parent { get; set; }
         public void Attach(MonoBehaviour component) => components.Add(component.GetType(), component);
         public T GetComponent<T>() where T : MonoBehaviour =>
             components.TryGetValue(typeof(T), out MonoBehaviour value) ? (T)value : null;
 
         public T GetComponentInChildren<T>(bool includeInactive) where T : MonoBehaviour => GetComponent<T>();
+        public T GetComponentInParent<T>(bool includeInactive) where T : MonoBehaviour => Parent as T;
+        public static T FindFirstObjectByType<T>() where T : MonoBehaviour => null;
 
         public void InvokeLifecycle(string method) => GetType()
             .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)?.Invoke(this, null);
 
         public static void Destroy(MonoBehaviour component) => component.InvokeLifecycle("OnDestroy");
+        public static void Destroy(GameObject target) => target.SetActive(false);
+        public static GameObject Instantiate(GameObject prefab, Vector3 position, Quaternion rotation) =>
+            throw new NotSupportedException("Enemy instantiation requires Unity.");
     }
     public class ScriptableObject {}
     public class Sprite {}
-    public class GameObject {}
+    public class GameObject
+    {
+        private readonly Dictionary<Type, MonoBehaviour> components = new Dictionary<Type, MonoBehaviour>();
+        public SceneManagement.Scene scene;
+        public Transform transform { get; } = new Transform();
+        public void SetActive(bool active) {}
+        public T GetComponent<T>() where T : MonoBehaviour =>
+            components.TryGetValue(typeof(T), out var value) ? (T)value : null;
+        public T AddComponent<T>() where T : MonoBehaviour, new()
+        {
+            var component = new T();
+            components.Add(typeof(T), component);
+            return component;
+        }
+    }
     public class TextAsset {}
-    public struct Vector3 { public float x, y, z; }
+    public class Transform { public Vector3 position; }
+    public struct Vector3
+    {
+        public float x, y, z;
+        public static Vector3 operator +(Vector3 a, Vector3 b) =>
+            new Vector3 { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z };
+    }
+    public struct Vector2
+    {
+        public float x, y;
+        public static Vector2 zero => default;
+        public static Vector2 operator *(Vector2 vector, float scale) =>
+            new Vector2 { x = vector.x * scale, y = vector.y * scale };
+        public static explicit operator Vector3(Vector2 vector) => new Vector3 { x = vector.x, y = vector.y };
+    }
+    public struct Quaternion { public static Quaternion identity => default; }
+    public static class Random { public static Vector2 insideUnitCircle => default; }
+    public static class Application { public static bool isPlaying => true; }
+    public static class Gizmos { public static void DrawWireSphere(Vector3 center, float radius) {} }
     public sealed class DisallowMultipleComponent : Attribute {}
     public sealed class SerializeField : Attribute {}
     public sealed class HeaderAttribute : Attribute { public HeaderAttribute(string label) {} }
@@ -36,7 +76,11 @@ namespace UnityEngine
         public static object Asset;
         public static T Load<T>(string path) where T : class => Asset as T;
     }
-    public static class Time { public static double realtimeSinceStartupAsDouble; }
+    public static class Time
+    {
+        public static double realtimeSinceStartupAsDouble;
+        public static float time => 0f;
+    }
     public static class Debug
     {
         public static void LogWarning(string message, MonoBehaviour context) => Console.Error.WriteLine(message);
@@ -51,6 +95,22 @@ namespace UnityEngine
         public static float Clamp(float value, float min, float max) => Math.Clamp(value, min, max);
         public static float Clamp01(float value) => Clamp(value, 0f, 1f);
         public static float Lerp(float a, float b, float fraction) => a + (b - a) * Clamp01(fraction);
+    }
+}
+namespace UnityEngine.SceneManagement
+{
+    public struct Scene
+    {
+        public string name;
+        public override bool Equals(object obj) => obj is Scene scene && scene.name == name;
+        public override int GetHashCode() => name?.GetHashCode() ?? 0;
+        public static bool operator ==(Scene left, Scene right) => left.Equals(right);
+        public static bool operator !=(Scene left, Scene right) => !left.Equals(right);
+    }
+    public static class SceneManager
+    {
+        public static Scene GetActiveScene() => default;
+        public static void MoveGameObjectToScene(GameObject target, Scene scene) => target.scene = scene;
     }
 }
 namespace UnityEngine.Serialization
@@ -114,6 +174,18 @@ namespace MixMaster.Core
         public bool IsShowing;
     }
     public static class ExperienceProgression { public const int MaxLevel = 5000; }
+    public sealed class AltarManager : MonoBehaviour
+    {
+        public event Action<AltarProgressRecord> AltarProgressChanged { add {} remove {} }
+        public AltarProgressRecord GetOrCreateMonster(string mapId, string monsterId) =>
+            throw new NotSupportedException("Altar persistence is not part of the spawner test.");
+    }
+    public sealed class MapManager : MonoBehaviour { public string CurrentMapId; }
+    public enum SkillPassiveType { RespawnSpeed }
+    public static class SkillProgressionManager
+    {
+        public static double PartyBonus(SkillPassiveType type) => 0d;
+    }
     public sealed class SkillSO : ScriptableObject {}
     public sealed class EquipmentSO : ScriptableObject { public string equipmentId; }
     public sealed class TitleSO : ScriptableObject { public StatPercentageModifiers modifiers; }
@@ -137,9 +209,43 @@ namespace MixMaster.Core
 
 namespace MixMaster.Monsters
 {
+    using MixMaster.Core;
+    using UnityEngine;
+
+    public sealed class MonsterRuntimeSetup : MonoBehaviour
+    {
+        public MonsterSO Definition { get; private set; }
+        public int Level { get; private set; }
+        public void Initialize(MonsterSO definition, int level)
+        {
+            Definition = definition;
+            Level = level;
+        }
+        internal static int RollNonDungeonLevel(int level) => level;
+    }
+    public sealed class EnemyWanderAI : MonoBehaviour { public void SetHome(Vector3 home) {} }
+
     public sealed class PartyFieldSpawner : UnityEngine.MonoBehaviour
     {
         public int RefreshCount { get; private set; }
         public void HandleEquipmentChanged() => RefreshCount++;
+    }
+}
+
+namespace MixMaster.Combat
+{
+    public sealed class EnemyHealth : UnityEngine.MonoBehaviour
+    {
+        public bool IsAlive => true;
+        internal bool IsBoss { get; set; }
+        public event Action<EnemyHealth> Died { add {} remove {} }
+    }
+}
+
+namespace MixMaster.World
+{
+    public sealed class TilemapMapRoot : UnityEngine.MonoBehaviour
+    {
+        public MixMaster.Core.MapSO MapDefinition { get; set; }
     }
 }
