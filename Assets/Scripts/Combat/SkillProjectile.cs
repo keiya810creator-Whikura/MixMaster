@@ -28,6 +28,7 @@ namespace MixMaster.Combat
         private bool exploding,hasSplit,forcedHoming;
         private float nextEffect,burstStartedAt,burstSeconds;
         private bool burstWasActive;
+        private bool needsRightFacingCorrection;
         private Vector3 baseVisualScale;
         private Vector3 lastFollowPosition;
         private int generation,jumps;
@@ -98,11 +99,43 @@ namespace MixMaster.Combat
             p.generation=generation;p.powerScale=scale;p.budget=budget;p.hasSplit=p.exploding=p.forcedHoming=false;p.jumps=0;
             p.nextEffect=Time.time+Mathf.Max(.02f,skill.effectInterval);
             p.lastFollowPosition=p.FollowPosition();p.burstWasActive=false;p.baseVisualScale=renderer.transform.localScale;
+            p.needsRightFacingCorrection = !PreserveSpriteOrientation(skill) &&
+                (skill.targetType == SkillTargetType.SingleEnemy || skill.targetType == SkillTargetType.AreaAroundTarget) &&
+                renderer.sprite.name.StartsWith("UniqueSkillFX_", System.StringComparison.Ordinal);
+            if (p.ApplyRightFacingCorrection()) p.FaceTravelDirection(p.path.Direction);
             p.UpdateSkillVisual();
             SkillEffectVisibility.Track(go);
             if(skill.effectTiming==SkillEffectTiming.Spawn)p.ApplyTimedEffect();
             return p;
         }
+        private bool ApplyRightFacingCorrection()
+        {
+            if (!needsRightFacingCorrection) return false;
+            if (!forcedHoming)
+            {
+                switch (path.CurrentMode)
+                {
+                    case SkillProjectileMoveType.Stay:
+                    case SkillProjectileMoveType.ProximityMine:
+                    case SkillProjectileMoveType.ChargeGrow:
+                    case SkillProjectileMoveType.Burst:
+                        return false;
+                }
+            }
+
+            // Existing directional projectiles use local +Y as forward. These sprites are drawn facing +X.
+            // Keep the prefab's authored image angle and apply the extra +90° only to its visual.
+            var spriteTransform = visual.transform;
+            spriteTransform.localRotation *= Quaternion.Euler(0, 0, 90f);
+            needsRightFacingCorrection = false;
+            return true;
+        }
+
+        private void FaceTravelDirection(Vector3 direction)
+        {
+            transform.rotation = Quaternion.Euler(0, 0, Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg - 90f);
+        }
+
         private bool IsArea => skill.radius>0&&(skill.application==SkillApplication.EnemiesInArea||skill.application==SkillApplication.AlliesInArea);
         private bool BurstVisual => path.CurrentMode==SkillProjectileMoveType.Burst ||
             (IsArea&&skill.effect==SkillBaseEffect.Damage&&skill.effectTiming==SkillEffectTiming.Spawn&&path.CurrentMode==SkillProjectileMoveType.Stay);
@@ -161,6 +194,7 @@ namespace MixMaster.Combat
                 path.Translate(delta);next+=delta;transform.position+=delta;lastFollowPosition=follow;
             }
             Vector3 segment=next-transform.position;
+            if (ApplyRightFacingCorrection()) FaceTravelDirection(segment.sqrMagnitude>.000001f ? segment : path.Direction);
             hits.Clear();
             if(skill.effectTiming==SkillEffectTiming.Hit&&path.AllowHits)foreach(var candidate in SkillActor.Active)
             {
@@ -206,7 +240,7 @@ namespace MixMaster.Combat
             if(PreserveSpriteOrientation(skill))return;
             Transform rotating=rotatingVisual!=null?rotatingVisual:visual!=null?visual.transform:transform;
             if(!motion.spin||rotating!=transform)
-            {var facing=segment.sqrMagnitude>.000001f?segment.normalized:path.Direction;transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(facing.y,facing.x)*Mathf.Rad2Deg-90);}
+                FaceTravelDirection(segment.sqrMagnitude>.000001f ? segment : path.Direction);
             if(motion.spin)rotating.Rotate(0,0,motion.spinSpeed*Time.deltaTime);
         }
         private SkillActor Nearest(Vector3 origin,float radius)
