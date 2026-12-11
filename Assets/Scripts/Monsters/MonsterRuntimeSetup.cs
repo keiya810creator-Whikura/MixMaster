@@ -121,11 +121,11 @@ namespace MixMaster.Monsters
                 goldReward = SkillPassiveRules.Increase(goldReward,
                     SkillProgressionManager.PartyBonus(SkillPassiveType.DefeatGold));
 
-                goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.DefeatGold, 3L);
+                goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.DefeatGold);
                 if (strongFieldEnemy)
-                    goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.StrongEnemyGold, 5L);
+                    goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.StrongEnemyGold);
                 if (role == DungeonEnemyRole.MidBoss)
-                    goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.MidBossGold, 10L);
+                    goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.MidBossGold);
 
                 GameManager game = GameManager.Instance != null
                     ? GameManager.Instance
@@ -161,19 +161,19 @@ namespace MixMaster.Monsters
                 EquipmentDropOptions.PartyBonus(EquipmentOptionKind.Experience));
 
             if (strongFieldEnemy)
-                reward = RegionDeliveryManager.Scale(reward, DeliveryBonus.StrongEnemyExperience, 1m);
+                reward = RegionDeliveryManager.Scale(reward, DeliveryBonus.StrongEnemyExperience);
             if (role == DungeonEnemyRole.FinalBoss)
-                reward = RegionDeliveryManager.Scale(reward, DeliveryBonus.FinalBossExperience, 1m);
+                reward = RegionDeliveryManager.Scale(reward, DeliveryBonus.FinalBossExperience);
 
             RewardPlayer()?.AddExperience(
-                RegionDeliveryManager.Scale(reward, DeliveryBonus.PlayerExperience, 0.5m));
+                RegionDeliveryManager.Scale(reward, DeliveryBonus.PlayerExperience));
 
             MonsterManager monsters = RewardMonsters();
             if (monsters == null)
                 return;
 
             var party = monsters.PartyMonsterUniqueIds;
-            long partyReward = RegionDeliveryManager.Scale(reward, DeliveryBonus.PartyExperience, 0.5m);
+            long partyReward = RegionDeliveryManager.Scale(reward, DeliveryBonus.PartyExperience);
             for (int i = 0; i < party.Count; i++)
                 monsters.AddExperience(party[i], partyReward);
             monsters.AwardFarmExperience(reward);

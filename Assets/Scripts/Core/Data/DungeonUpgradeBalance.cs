@@ -196,7 +196,7 @@ namespace MixMaster.Core
         {
             long cost = BaseCost(type, currentLevel);
             return cost < long.MaxValue
-                ? RegionDeliveryManager.Cost(cost, DeliveryBonus.DungeonUpgradeCost, 0.5m) : cost;
+                ? RegionDeliveryManager.Cost(cost, DeliveryBonus.DungeonUpgradeCost) : cost;
         }
 
         private static long BaseCost(DungeonUpgradeType type, int currentLevel)

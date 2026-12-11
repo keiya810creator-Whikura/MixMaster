@@ -64,8 +64,8 @@ namespace MixMaster.Core
             stats.magicDefense = ScaleLong(stats.magicDefense, multiplier);
             if (isFieldParty)
             {
-                stats.maxHp = RegionDeliveryManager.Scale(stats.maxHp, DeliveryBonus.PartyHp, 1m);
-                stats.maxMp = RegionDeliveryManager.Scale(stats.maxMp, DeliveryBonus.PartyMp, 1m);
+                stats.maxHp = RegionDeliveryManager.Scale(stats.maxHp, DeliveryBonus.PartyHp);
+                stats.maxMp = RegionDeliveryManager.Scale(stats.maxMp, DeliveryBonus.PartyMp);
             }
             return stats;
         }

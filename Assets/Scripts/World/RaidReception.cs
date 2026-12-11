@@ -11,7 +11,7 @@ namespace MixMaster.World
         [SerializeField] private MonsterSO[] bosses = new MonsterSO[MonsterManager.RaidTierCount];
         [Tooltip("難易度ごとのボスレベルです。未設定時は Lv1 になります。")]
         [SerializeField] private int[] bossLevels = new int[MonsterManager.RaidTierCount];
-        [SerializeField, Min(1)] private int materialsPerTier = 5;
+        [SerializeField, Min(1)] private int materialsPerTier = FarmProgression.DefaultRaidMedalsPerTier;
 
         [Tooltip("難易度順のベビー報酬。空欄は MON_30010 ～ MON_30019 を検索します。")]
         [SerializeField] private MonsterSO[] rewardBabies = new MonsterSO[MonsterManager.RaidTierCount];
@@ -37,6 +37,6 @@ namespace MixMaster.World
             bossLevels != null && tier < bossLevels.Length ? Mathf.Max(1, bossLevels[tier]) : 1;
 
         public int GetReward(int tier) =>
-            (int)System.Math.Min(int.MaxValue, (long)Mathf.Max(1, materialsPerTier) * (tier + 1));
+            FarmProgression.RaidReward(tier, materialsPerTier);
     }
 }

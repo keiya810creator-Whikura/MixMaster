@@ -106,69 +106,75 @@ namespace MixMaster.Core
         internal const int RegionCount = 61;
         internal const long Target = 10_000_000L;
 
-        private static readonly string[] Descriptions =
+        internal const int RaidWinsPerBonus = 20;
+        private const int DefaultReturnGoldLossPercent = 50;
+        private const string SignedValue = "{0:＋0.##;−0.##;0}";
+
+        // Index by the permanent region ID minus one. Values are shared by
+        // gameplay and the donation screen in the units shown by each entry.
+        private static readonly (decimal Amount, string Description)[] Bonuses =
         {
-            "敵の討伐ゴールド ＋3G",
-            "フィールドで素材がドロップしたとき ＋1個",
-            "主人公の討伐経験値 ＋0.5％",
-            "編成中の仲間の討伐経験値 ＋0.5％",
-            "フィールドのモンスター獲得率 ＋0.02ポイント",
-            "獲得する仲間の称号付与率 ＋0.10ポイント",
-            "死亡時の通常帰還で失うゴールドを所持金の50％から49％に軽減",
-            "装備の売却額 ＋2G",
-            "モンスターの売却額 ＋2G",
-            "フィールドの強敵の討伐ゴールド ＋5G",
-            "フィールドの通常敵の再出現間隔 −0.5％",
-            "フィールドの強敵の討伐経験値 ＋1％",
-            "主人公の最大HP ＋1％",
-            "主人公の最大MP ＋1％",
-            "主人公の攻撃力 ＋0.5％",
-            "主人公の魔力 ＋0.5％",
-            "主人公の防御力 ＋0.5％",
-            "主人公の魔法防御力 ＋0.5％",
-            "主人公のフィールド移動速度 ＋0.5％",
-            "主人公の通常攻撃速度 ＋0.5％",
-            "主人公の通常近接攻撃の範囲 ＋1％",
-            "主人公の通常魔弾の射程 ＋1％",
-            "主人公の通常攻撃のクリティカル率 ＋0.10ポイント",
-            "主人公の通常攻撃のクリティカル倍率 ＋0.01倍",
-            "主人公が弱点を突いたときのダメージ ＋0.5％",
-            "主人公からダンジョンボスへのダメージ ＋0.5％",
-            "主人公がダンジョンボスから受けるダメージ −0.5％",
-            "編成中の仲間の最大HP ＋1％",
-            "編成中の仲間の最大MP ＋1％",
-            "主人公の攻撃スキルのダメージ ＋0.5％",
-            "主人公のHP回復スキルの回復量 ＋1％",
-            "主人公のスキル消費MP −0.5％",
-            "主人公のスキル再使用時間 −0.5％",
-            "HP回復薬の回復量 ＋1％",
-            "MP回復薬の回復量 ＋1％",
-            "回復薬の共通再使用待ち時間 −0.1秒",
-            "魔寄せの鈴の効果時間 ＋2秒",
-            "HP・MP回復薬の購入価格 −1％",
-            "編成中の仲間が回復スキルから受けるHP回復量 ＋1％",
-            "ダンジョンの雑魚が素材をドロップしたとき ＋1個",
-            "ダンジョン中ボスの討伐ゴールド ＋10G",
-            "ダンジョン最終ボスの討伐経験値 ＋1％",
-            "ダンジョンクリア時の固有素材 ＋1個",
-            "危険ルートの素材報酬が出たとき ＋1個",
-            "主人公が危険ルートの敵から受けるダメージ −0.5％",
-            "ダンジョンの装備報酬の最低Lv ＋1",
-            "通常の装備強化のゴールド費用 −1％",
-            "通常の装備強化の素材費用 −0.5％",
-            "再錬成の素材費用 −0.5％",
-            "再錬成のドロップ率補正の最低値 ＋1ポイント",
-            "活性化祭壇で獲得率を強化する素材費用 −0.5％",
-            "ダンジョン強化の固有素材費用 −0.5％",
-            "配合の最終成功率 ＋0.5ポイント",
-            "配合の成功率を上げる投入素材の必要数 −1％",
-            "配合で生まれる子の未使用SP ＋1",
-            "称号を継承しなかった配合の子の称号付与率 ＋0.2ポイント",
-            "ファームの経験値配分率 ＋0.2ポイント",
-            "解放後のファームレイド20勝ごとにレイド勲晶 ＋1個",
-            "オフライン報酬のゴールド ＋1％",
-            "オフライン報酬の素材 ＋1個（素材の種類ごと）",
-            "オフライン報酬の経験値 ＋1％"
+            (10m, "敵の討伐ゴールド " + SignedValue + "G"),
+            (1m, "フィールドで素材がドロップしたとき " + SignedValue + "個"),
+            (5m, "主人公の討伐経験値 " + SignedValue + "％"),
+            (5m, "編成中の仲間の討伐経験値 " + SignedValue + "％"),
+            (0.5m, "フィールドのモンスター獲得率 " + SignedValue + "ポイント"),
+            (0.25m, "獲得する仲間の称号付与率 " + SignedValue + "ポイント"),
+            (40m, "死亡時の通常帰還で失うゴールドを所持金の" + DefaultReturnGoldLossPercent + "％から{0:0.##}％に軽減"),
+            (10m, "装備の売却額 " + SignedValue + "G"),
+            (10m, "モンスターの売却額 " + SignedValue + "G"),
+            (50m, "フィールドの強敵の討伐ゴールド " + SignedValue + "G"),
+            (-5m, "フィールドの通常敵の再出現間隔 " + SignedValue + "％"),
+            (50m, "フィールドの強敵の討伐経験値 " + SignedValue + "％"),
+            (10m, "主人公の最大HP " + SignedValue + "％"),
+            (10m, "主人公の最大MP " + SignedValue + "％"),
+            (5m, "主人公の攻撃力 " + SignedValue + "％"),
+            (5m, "主人公の魔力 " + SignedValue + "％"),
+            (5m, "主人公の防御力 " + SignedValue + "％"),
+            (5m, "主人公の魔法防御力 " + SignedValue + "％"),
+            (5m, "主人公のフィールド移動速度 " + SignedValue + "％"),
+            (5m, "主人公の通常攻撃速度 " + SignedValue + "％"),
+            (5m, "主人公の通常近接攻撃の範囲 " + SignedValue + "％"),
+            (5m, "主人公の通常魔弾の射程 " + SignedValue + "％"),
+            (5m, "主人公の通常攻撃のクリティカル率 " + SignedValue + "ポイント"),
+            (0.25m, "主人公の通常攻撃のクリティカル倍率 " + SignedValue + "倍"),
+            (25m, "主人公が弱点を突いたときのダメージ " + SignedValue + "％"),
+            (25m, "主人公からダンジョンボスへのダメージ " + SignedValue + "％"),
+            (-5m, "主人公がダンジョンボスから受けるダメージ " + SignedValue + "％"),
+            (10m, "編成中の仲間の最大HP " + SignedValue + "％"),
+            (10m, "編成中の仲間の最大MP " + SignedValue + "％"),
+            (5m, "主人公の攻撃スキルのダメージ " + SignedValue + "％"),
+            (5m, "主人公のHP回復スキルの回復量 " + SignedValue + "％"),
+            (-5m, "主人公のスキル消費MP " + SignedValue + "％"),
+            (-5m, "主人公のスキル再使用時間 " + SignedValue + "％"),
+            (10m, "HP回復薬の回復量 " + SignedValue + "％"),
+            (10m, "MP回復薬の回復量 " + SignedValue + "％"),
+            (-0.5m, "回復薬の共通再使用待ち時間 " + SignedValue + "秒"),
+            (30m, "魔寄せの鈴の効果時間 " + SignedValue + "秒"),
+            (-10m, "HP・MP回復薬の購入価格 " + SignedValue + "％"),
+            (10m, "編成中の仲間が回復スキルから受けるHP回復量 " + SignedValue + "％"),
+            (10m, "ダンジョンの雑魚が素材をドロップしたとき " + SignedValue + "個"),
+            (100m, "ダンジョン中ボスの討伐ゴールド " + SignedValue + "G"),
+            (50m, "ダンジョン最終ボスの討伐経験値 " + SignedValue + "％"),
+            (10m, "ダンジョンクリア時の固有素材 " + SignedValue + "個"),
+            (3m, "危険ルートの素材報酬が出たとき " + SignedValue + "個"),
+            (-5m, "主人公が危険ルートの敵から受けるダメージ " + SignedValue + "％"),
+            (3m, "ダンジョンの装備報酬の最低Lv " + SignedValue),
+            (-30m, "通常の装備強化のゴールド費用 " + SignedValue + "％"),
+            (-10m, "通常の装備強化の素材費用 " + SignedValue + "％"),
+            (-10m, "再錬成の素材費用 " + SignedValue + "％"),
+            (10m, "再錬成のドロップ率補正の最低値 " + SignedValue + "ポイント"),
+            (-10m, "活性化祭壇で獲得率を強化する素材費用 " + SignedValue + "％"),
+            (-10m, "ダンジョン強化の固有素材費用 " + SignedValue + "％"),
+            (1m, "配合の最終成功率 " + SignedValue + "ポイント"),
+            (-10m, "配合の成功率を上げる投入素材の必要数 " + SignedValue + "％"),
+            (10m, "配合で生まれる子の未使用SP " + SignedValue),
+            (10m, "称号を継承しなかった配合の子の称号付与率 " + SignedValue + "ポイント"),
+            (10m, "ファームの経験値配分率 " + SignedValue + "ポイント"),
+            (10m, "解放後のファームレイド" + RaidWinsPerBonus + "勝ごとにレイド勲晶 " + SignedValue + "個"),
+            (10m, "オフライン報酬のゴールド " + SignedValue + "％"),
+            (100m, "オフライン報酬の素材 " + SignedValue + "個（素材の種類ごと）"),
+            (10m, "オフライン報酬の経験値 " + SignedValue + "％"),
         };
 
         internal static bool IsRegion(int region) => region >= 1 && region <= RegionCount;
@@ -176,8 +182,14 @@ namespace MixMaster.Core
         internal static string MapId(int region) =>
             "MAP_" + region.ToString("D3", CultureInfo.InvariantCulture);
 
-        internal static string Describe(int region) =>
-            IsRegion(region) ? Descriptions[region - 1] : string.Empty;
+        internal static decimal Amount(DeliveryBonus bonus) => Bonuses[(int)bonus - 1].Amount;
+
+        internal static string Describe(int region)
+        {
+            if (!IsRegion(region)) return string.Empty;
+            var bonus = Bonuses[region - 1];
+            return string.Format(CultureInfo.InvariantCulture, bonus.Description, bonus.Amount);
+        }
 
         internal static long NormalizeDelivered(long delivered) =>
             Math.Max(0L, Math.Min(Target, delivered));
@@ -218,8 +230,8 @@ namespace MixMaster.Core
         internal static long AddToPositive(long value, long bonus) =>
             value <= 0L ? value : value > long.MaxValue - bonus ? long.MaxValue : value + bonus;
 
-        // The old save stores hundredths of EXP. Keep its value and carry
-        // thousandths separately so a +0.2 point distribution is exact.
+        // The old save stores hundredths of EXP. Keep it and carry
+        // thousandths separately so fractional distribution rates stay exact.
         internal static long FarmShare(long amount, int tenthsOfPercent,
             ref int hundredths, ref int thousandths)
         {
@@ -231,7 +243,10 @@ namespace MixMaster.Core
             return share;
         }
 
+        internal static decimal ReturnGoldLossPercent(bool compensated) =>
+            compensated ? Amount(DeliveryBonus.ReturnGoldProtection) : DefaultReturnGoldLossPercent;
+
         internal static long ReturnGoldLoss(long gold, bool compensated) =>
-            gold <= 0L ? 0L : compensated ? (long)Math.Floor(gold * 0.49m) : gold / 2L;
+            gold <= 0L ? 0L : (long)Math.Floor(gold * ReturnGoldLossPercent(compensated) / 100m);
     }
 }

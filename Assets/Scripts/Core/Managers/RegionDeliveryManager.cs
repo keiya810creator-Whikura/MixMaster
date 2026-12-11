@@ -7,7 +7,6 @@ namespace MixMaster.Core
     [DisallowMultipleComponent]
     public sealed class RegionDeliveryManager : MonoBehaviour
     {
-        private const int WinsPerMedal = 20;
         private readonly long[] delivered = new long[RegionDeliveryRules.RegionCount + 1];
         private int raidWins;
         private bool submitting;
@@ -28,31 +27,37 @@ namespace MixMaster.Core
         internal static bool Has(DeliveryBonus bonus) =>
             Instance != null && Instance.GetDelivered((int)bonus) == RegionDeliveryRules.Target;
 
-        internal static long Add(long amount, DeliveryBonus bonus, long extra) =>
-            Has(bonus) ? RegionDeliveryRules.AddToPositive(amount, extra) : amount;
+        internal static decimal Amount(DeliveryBonus bonus) =>
+            Has(bonus) ? RegionDeliveryRules.Amount(bonus) : 0m;
 
-        internal static long Scale(long amount, DeliveryBonus bonus, decimal percent) =>
-            Has(bonus) ? RegionDeliveryRules.RoundPercent(amount, percent) : amount;
+        internal static float PercentFraction(DeliveryBonus bonus) =>
+            Has(bonus) ? (float)(RegionDeliveryRules.Amount(bonus) / 100m) : 0f;
 
-        internal static long Cost(long amount, DeliveryBonus bonus, decimal percent) =>
-            Has(bonus) ? RegionDeliveryRules.Discount(amount, percent) : amount;
+        internal static long Add(long amount, DeliveryBonus bonus) =>
+            RegionDeliveryRules.AddToPositive(amount, (long)Amount(bonus));
+
+        internal static long Scale(long amount, DeliveryBonus bonus) =>
+            RegionDeliveryRules.RoundPercent(amount, Amount(bonus));
+
+        internal static long Cost(long amount, DeliveryBonus bonus) =>
+            Has(bonus) ? RegionDeliveryRules.Discount(amount, -RegionDeliveryRules.Amount(bonus)) : amount;
 
         internal static long MaterialDropAmount(long amount, DungeonEnemyRole role, bool field)
         {
             if (role == DungeonEnemyRole.Normal)
-                return Add(amount, DeliveryBonus.DungeonEnemyMaterial, 1L);
+                return Add(amount, DeliveryBonus.DungeonEnemyMaterial);
             if (role == DungeonEnemyRole.None && field)
-                return Add(amount, DeliveryBonus.FieldMaterial, 1L);
+                return Add(amount, DeliveryBonus.FieldMaterial);
             return amount;
         }
 
         internal static long PlayerDamage(long damage, DungeonEnemyRole role, bool weakness, bool skill)
         {
             decimal bonus = 0m;
-            if (weakness && Has(DeliveryBonus.WeaknessDamage)) bonus += 0.5m;
-            if ((role == DungeonEnemyRole.MidBoss || role == DungeonEnemyRole.FinalBoss) &&
-                Has(DeliveryBonus.DungeonBossDamage)) bonus += 0.5m;
-            if (skill && Has(DeliveryBonus.PlayerSkillDamage)) bonus += 0.5m;
+            if (weakness) bonus += Amount(DeliveryBonus.WeaknessDamage);
+            if (role == DungeonEnemyRole.MidBoss || role == DungeonEnemyRole.FinalBoss)
+                bonus += Amount(DeliveryBonus.DungeonBossDamage);
+            if (skill) bonus += Amount(DeliveryBonus.PlayerSkillDamage);
             return RegionDeliveryRules.RoundPercent(damage, bonus);
         }
 
@@ -62,9 +67,9 @@ namespace MixMaster.Core
             {
                 case DungeonEnemyRole.MidBoss:
                 case DungeonEnemyRole.FinalBoss:
-                    return Scale(damage, DeliveryBonus.DungeonBossGuard, -0.5m);
+                    return Scale(damage, DeliveryBonus.DungeonBossGuard);
                 case DungeonEnemyRole.Danger:
-                    return Scale(damage, DeliveryBonus.DangerGuard, -0.5m);
+                    return Scale(damage, DeliveryBonus.DangerGuard);
                 default:
                     return damage;
             }
@@ -169,9 +174,9 @@ namespace MixMaster.Core
         {
             if (!Has(DeliveryBonus.RaidMedal)) return medals;
             raidWins++;
-            if (raidWins < WinsPerMedal) return medals;
+            if (raidWins < RegionDeliveryRules.RaidWinsPerBonus) return medals;
             raidWins = 0;
-            return LongMath.SaturatingAdd(medals, 1L);
+            return LongMath.SaturatingAdd(medals, (long)RegionDeliveryRules.Amount(DeliveryBonus.RaidMedal));
         }
 
         internal void Capture(GameSaveData data)
@@ -199,7 +204,7 @@ namespace MixMaster.Core
                 }
 
             raidWins = Has(DeliveryBonus.RaidMedal)
-                ? Math.Max(0, Math.Min(WinsPerMedal - 1, data.deliveryRaidWins)) : 0;
+                ? Math.Max(0, Math.Min(RegionDeliveryRules.RaidWinsPerBonus - 1, data.deliveryRaidWins)) : 0;
         }
     }
 }

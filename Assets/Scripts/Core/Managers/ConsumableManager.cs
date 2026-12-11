@@ -114,15 +114,15 @@ namespace MixMaster.Core
             (effect == ConsumableEffect.RestoreMp ? mpAutoUse : hpAutoUse).Copy();
 
         internal static long PurchasePrice(ConsumableDefinition item) => IsRecovery(item)
-            ? RegionDeliveryManager.Cost(item.purchasePrice, DeliveryBonus.RecoveryPrice, 1m)
+            ? RegionDeliveryManager.Cost(item.purchasePrice, DeliveryBonus.RecoveryPrice)
             : item.purchasePrice;
 
         internal static long RecoveryAmount(ConsumableDefinition item) =>
             RegionDeliveryManager.Scale(item.recoveryAmount,
-                item.effect == ConsumableEffect.RestoreHp ? DeliveryBonus.HpPotion : DeliveryBonus.MpPotion, 1m);
+                item.effect == ConsumableEffect.RestoreHp ? DeliveryBonus.HpPotion : DeliveryBonus.MpPotion);
 
         internal static float LureDuration(ConsumableDefinition item) =>
-            item.durationSeconds + (RegionDeliveryManager.Has(DeliveryBonus.LureDuration) ? 2f : 0f);
+            item.durationSeconds + (float)RegionDeliveryManager.Amount(DeliveryBonus.LureDuration);
 
         private static bool IsRecovery(ConsumableDefinition item) =>
             item.effect == ConsumableEffect.RestoreHp || item.effect == ConsumableEffect.RestoreMp;
@@ -198,8 +198,8 @@ namespace MixMaster.Core
                 }
                 if (village != null) GameAudio.Play(SoundCue.Teleport);
                 if (IsRecovery(item))
-                    recoveryReadyAt = Time.time + RecoveryCooldownSeconds -
-                        (RegionDeliveryManager.Has(DeliveryBonus.RecoveryCooldown) ? 0.1f : 0f);
+                    recoveryReadyAt = Time.time + RecoveryCooldownSeconds +
+                        (float)RegionDeliveryManager.Amount(DeliveryBonus.RecoveryCooldown);
                 if (item.effect == ConsumableEffect.RestoreHp) player.Heal(RecoveryAmount(item));
                 else if (item.effect == ConsumableEffect.RestoreMp) player.RecoverMp(RecoveryAmount(item));
                 else if (item.effect == ConsumableEffect.MonsterLure) lureUntil = Time.realtimeSinceStartupAsDouble + LureDuration(item);

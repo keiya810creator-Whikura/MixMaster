@@ -642,29 +642,28 @@ namespace MixMaster.Combat
             bool ranged = UsesRangedAttack(species);
             float range = Mathf.Max(0.1f, baseRange) * (ranged ? 2f : 1f);
             var bonus = ranged ? DeliveryBonus.MagicRange : DeliveryBonus.MeleeRange;
-            return RegionDeliveryManager.Has(bonus) ? range * 1.01f : range;
+            return range * (1f + RegionDeliveryManager.PercentFraction(bonus));
         }
 
         private float GetAttackSpeed()
         {
             float speed = Mathf.Max(0.1f, usePlayerManagerStats && playerManager != null
                 ? playerManager.Stats.attackSpeed : fallbackAttackSpeed);
-            return RegionDeliveryManager.Has(DeliveryBonus.NormalAttackSpeed) ? speed * 1.005f : speed;
+            return speed * (1f + RegionDeliveryManager.PercentFraction(DeliveryBonus.NormalAttackSpeed));
         }
 
         private float GetCriticalRate()
         {
             float rate = usePlayerManagerStats && playerManager != null
                 ? playerManager.Stats.criticalRate : fallbackCriticalRate;
-            if (RegionDeliveryManager.Has(DeliveryBonus.NormalCriticalRate)) rate += 0.001f;
-            return Mathf.Clamp01(rate);
+            return Mathf.Clamp01(rate + RegionDeliveryManager.PercentFraction(DeliveryBonus.NormalCriticalRate));
         }
 
         private float GetCriticalMultiplier()
         {
             float multiplier = Mathf.Max(1f, usePlayerManagerStats && playerManager != null
                 ? playerManager.Stats.criticalMultiplier : fallbackCriticalMultiplier);
-            return RegionDeliveryManager.Has(DeliveryBonus.NormalCriticalMultiplier) ? multiplier + 0.01f : multiplier;
+            return multiplier + (float)RegionDeliveryManager.Amount(DeliveryBonus.NormalCriticalMultiplier);
         }
 
         private void CreateSwordVisual()

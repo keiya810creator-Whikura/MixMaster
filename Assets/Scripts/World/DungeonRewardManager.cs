@@ -181,7 +181,7 @@ namespace MixMaster.World
                 case 2:
                     dangerEquipmentCount = 3 + tier / 10;
                     int minimum = EquipmentManager.MaxEquipmentLevel - (DangerRewardVariantsPerGroup - 1);
-                    int extra = RegionDeliveryManager.Has(DeliveryBonus.DungeonEquipmentMinimum) ? 1 : 0;
+                    int extra = (int)RegionDeliveryManager.Amount(DeliveryBonus.DungeonEquipmentMinimum);
                     dangerEquipmentLevel = minimum + Math.Max(tier, extra);
                     break;
                 default:
@@ -201,7 +201,7 @@ namespace MixMaster.World
             else
                 dangerMaterials = EquipmentDropOptions.IncreaseQuantity(dangerMaterials,
                     EquipmentDropOptions.PartyBonus(EquipmentOptionKind.DungeonMaterial));
-            dangerMaterials = RegionDeliveryManager.Add(dangerMaterials, DeliveryBonus.DangerClearMaterial, 1L);
+            dangerMaterials = RegionDeliveryManager.Add(dangerMaterials, DeliveryBonus.DangerClearMaterial);
             if (equipment == null || sourceMap.dungeonEquipment == null ||
                 !sourceMap.dungeonEquipment.Exists(item => item != null &&
                     !string.IsNullOrWhiteSpace(item.equipmentId)))
@@ -436,7 +436,7 @@ namespace MixMaster.World
                     SkillProgressionManager.PartyBonus(SkillPassiveType.DungeonMaterials));
                 materialTotal = EquipmentDropOptions.IncreaseQuantity(materialTotal,
                     EquipmentDropOptions.PartyBonus(EquipmentOptionKind.DungeonMaterial));
-                materialTotal = RegionDeliveryManager.Add(materialTotal, DeliveryBonus.DungeonClearMaterial, 1L);
+                materialTotal = RegionDeliveryManager.Add(materialTotal, DeliveryBonus.DungeonClearMaterial);
                 report.actualMaterialAmount = materials.AddMaterial(
                     report.dungeonMaterial, materialTotal);
             }
@@ -461,7 +461,7 @@ namespace MixMaster.World
                     baseMinimumEquipmentLevel +
                     dungeon.GetAppliedDungeonUpgradeLevel(DungeonUpgradeType.MinimumEquipmentLevel) +
                     (EncyclopediaManager.Instance?.MinimumEquipmentLevelBonus ?? 0) +
-                    (RegionDeliveryManager.Has(DeliveryBonus.DungeonEquipmentMinimum) ? 1 : 0),
+                    ((int)RegionDeliveryManager.Amount(DeliveryBonus.DungeonEquipmentMinimum)),
                     EquipmentManager.MinEquipmentLevel, EquipmentManager.MaxEquipmentLevel);
                 int max = Mathf.Clamp(baseMaximumEquipmentLevel, min, EquipmentManager.MaxEquipmentLevel);
                 foreach (EquipmentSO definition in pendingEquipment)

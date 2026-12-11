@@ -202,7 +202,7 @@ namespace MixMaster.UI
                 presetButtons[i].GetComponentInChildren<TMP_Text>().text = $"ファーム{i + 1}（{members}体）" +
                     (monsters != null && monsters.FarmNotificationCount(i) > 0 ? " ●" : "");
             }
-            int cost = monsters != null ? monsters.FarmUpgradeCost : 0;
+            long cost = monsters != null ? monsters.FarmUpgradeCost : 0L;
             upgradeButton.interactable = cost > 0 && monsters.RaidMaterials >= cost;
             upgradeLabel.text = monsters == null ? "" :
                 $"ファーム Lv{monsters.FarmLevel}　経験値 {monsters.EffectiveFarmExperienceRate:0.#}%\n" +

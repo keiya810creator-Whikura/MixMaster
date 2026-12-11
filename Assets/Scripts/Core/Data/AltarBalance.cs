@@ -21,7 +21,7 @@ namespace MixMaster.Core
         {
             float progress = Mathf.Clamp(level, 0, TitleRateMaxLevel) /
                 (float)TitleRateMaxLevel;
-            float deliveryBonus = RegionDeliveryManager.Has(DeliveryBonus.RecruitTitleChance) ? 0.001f : 0f;
+            float deliveryBonus = RegionDeliveryManager.PercentFraction(DeliveryBonus.RecruitTitleChance);
             return Mathf.Clamp01(Mathf.Lerp(BaseTitleRate, MaxTitleRate, progress) + collectionBonus + deliveryBonus);
         }
 
@@ -39,10 +39,10 @@ namespace MixMaster.Core
         }
 
         internal static long GetRecruitmentUpgradeCost(int currentLevel) =>
-            RegionDeliveryManager.Cost(GetUpgradeCost(currentLevel), DeliveryBonus.RecruitAltarCost, 0.5m);
+            RegionDeliveryManager.Cost(GetUpgradeCost(currentLevel), DeliveryBonus.RecruitAltarCost);
 
         internal static long GetMapTitleUpgradeCost(int currentLevel) =>
-            RegionDeliveryManager.Cost(GetUpgradeCost(currentLevel), DeliveryBonus.DungeonUpgradeCost, 0.5m);
+            RegionDeliveryManager.Cost(GetUpgradeCost(currentLevel), DeliveryBonus.DungeonUpgradeCost);
 
         public static float GetMonsterBodyDropRate(
             MonsterSO monster,
@@ -58,8 +58,8 @@ namespace MixMaster.Core
                 Mathf.Lerp(BaseMonsterBodyDropRate, MaxMonsterBodyDropRate, progress) + collectionBonus);
             if (level == MonsterDropRateMaxLevel)
                 rate *= Mathf.Clamp01(record.postMaxMonsterDropRateScale);
-            if (rate > 0f && RegionDeliveryManager.IsField && RegionDeliveryManager.Has(DeliveryBonus.FieldRecruitChance))
-                rate = Mathf.Clamp01(rate + 0.0002f);
+            if (rate > 0f && RegionDeliveryManager.IsField)
+                rate = Mathf.Clamp01(rate + RegionDeliveryManager.PercentFraction(DeliveryBonus.FieldRecruitChance));
             return rate;
         }
     }

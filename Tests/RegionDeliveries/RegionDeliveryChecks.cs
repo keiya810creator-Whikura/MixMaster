@@ -24,7 +24,8 @@ internal static class RegionDeliveryChecks
             InventoryCapAndInstallments, ExactThresholdAndRepeat, DraftEntryAllAndClear, SaveFailureAndRetry,
             OldSaveRoundTrip, DuplicateAndInvalidSaveEntries, ReentrantSave, RefreshEffectiveStats,
             FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing,
-            AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, FarmXpRemainder, RaidCounterResumes,
+            AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, ChildBreedingBonuses,
+            FarmXpRemainder, FarmExperienceBonus, FarmUpgradeRequiresThousandLv10Wins, RaidCounterResumes,
             OfflinePreviewMatchesClaim, LongOverflow
         };
         foreach (Action test in tests)
@@ -38,16 +39,36 @@ internal static class RegionDeliveryChecks
 
     private static void CatalogAndBonusIds()
     {
-        Equal(61, Enum.GetValues<DeliveryBonus>().Length);
+        using var fixture = new Fixture();
+        var amounts = new decimal[]
+        {
+            10m, 1m, 5m, 5m, 0.5m, 0.25m, 40m, 10m, 10m, 50m,
+            -5m, 50m, 10m, 10m, 5m, 5m, 5m, 5m, 5m, 5m,
+            5m, 5m, 5m, 0.25m, 25m, 25m, -5m, 10m, 10m, 5m,
+            5m, -5m, -5m, 10m, 10m, -0.5m, 30m, -10m, 10m, 10m,
+            100m, 50m, 10m, 3m, -5m, 3m, -30m, -10m, -10m, 10m,
+            -10m, -10m, 1m, -10m, 10m, 10m, 10m, 10m, 10m, 100m,
+            10m,
+        };
+        Equal(amounts.Length, Enum.GetValues<DeliveryBonus>().Length);
+        fixture.Restore(Enum.GetValues<DeliveryBonus>().Select(bonus => (bonus, Target)).ToArray());
         for (int id = 1; id <= 61; id++)
         {
             True(Enum.IsDefined(typeof(DeliveryBonus), id));
             Equal("MAP_" + id.ToString("D3"), RegionDeliveryRules.MapId(id));
             True(RegionDeliveryRules.Describe(id).Length > 0);
+            Equal(amounts[id - 1], RegionDeliveryManager.Amount((DeliveryBonus)id));
         }
         Equal(7, (int)DeliveryBonus.ReturnGoldProtection);
         Equal(61, (int)DeliveryBonus.OfflineExperience);
         Equal("", RegionDeliveryRules.Describe(62));
+        True(RegionDeliveryRules.Describe(5).EndsWith("＋0.5ポイント", StringComparison.Ordinal));
+        True(RegionDeliveryRules.Describe(7).Contains("50％から40％", StringComparison.Ordinal));
+        True(RegionDeliveryRules.Describe(24).EndsWith("＋0.25倍", StringComparison.Ordinal));
+        True(RegionDeliveryRules.Describe(36).EndsWith("−0.5秒", StringComparison.Ordinal));
+        True(RegionDeliveryRules.Describe(49).EndsWith("−10％", StringComparison.Ordinal));
+        True(RegionDeliveryRules.Describe(58).EndsWith("＋10個", StringComparison.Ordinal));
+        True(RegionDeliveryRules.Describe(60).EndsWith("＋100個（素材の種類ごと）", StringComparison.Ordinal));
     }
 
     private static void RegionalMaterials()
@@ -135,7 +156,7 @@ internal static class RegionDeliveryChecks
         True(fixture.Manager.TrySubmit(1, Amounts(("fang", 10), ("hide", max)), out _));
         Equal(95L, fixture.Inventory.GetAmount("hide"));
         True(RegionDeliveryManager.Has(DeliveryBonus.DefeatGold));
-        Equal(203L, RegionDeliveryManager.Add(200, DeliveryBonus.DefeatGold, 3L));
+        Equal(210L, RegionDeliveryManager.Add(200, DeliveryBonus.DefeatGold));
         True(!fixture.Manager.TrySubmit(1, Amounts(("fang", 1)), out _));
         Equal(1, fixture.Saves);
     }
@@ -261,8 +282,8 @@ internal static class RegionDeliveryChecks
         var individual = new OwnedMonsterRecord();
         CharacterStats baseline = StatCalculator.CalculateOwnedMonsterStats(species, individual);
         CharacterStats boosted = StatCalculator.CalculateOwnedMonsterStats(species, individual, isFieldParty: true);
-        Equal((long)Math.Round(baseline.maxHp * 1.01m, MidpointRounding.AwayFromZero), boosted.maxHp);
-        Equal((long)Math.Round(baseline.maxMp * 1.01m, MidpointRounding.AwayFromZero), boosted.maxMp);
+        Equal((long)Math.Round(baseline.maxHp * 1.1m, MidpointRounding.AwayFromZero), boosted.maxHp);
+        Equal((long)Math.Round(baseline.maxMp * 1.1m, MidpointRounding.AwayFromZero), boosted.maxMp);
         Equal(baseline.attack, boosted.attack);
     }
 
@@ -276,12 +297,12 @@ internal static class RegionDeliveryChecks
         Equal(0L, RegionDeliveryManager.MaterialDropAmount(0L, DungeonEnemyRole.Normal, false));
         Equal(6L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.None, true));
         Equal(5L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.None, false));
-        Equal(6L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.Normal, false));
+        Equal(15L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.Normal, false));
         Equal(5L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.MidBoss, false));
         Equal(5L, RegionDeliveryManager.MaterialDropAmount(5L, DungeonEnemyRole.Danger, false));
-        Equal(501L, RegionDeliveryManager.Add(500, DeliveryBonus.DungeonClearMaterial, 1L));
-        Equal(501L, RegionDeliveryManager.Add(500, DeliveryBonus.DangerClearMaterial, 1L));
-        Equal(0L, RegionDeliveryManager.Add(0, DeliveryBonus.DangerClearMaterial, 1L));
+        Equal(510L, RegionDeliveryManager.Add(500, DeliveryBonus.DungeonClearMaterial));
+        Equal(503L, RegionDeliveryManager.Add(500, DeliveryBonus.DangerClearMaterial));
+        Equal(0L, RegionDeliveryManager.Add(0, DeliveryBonus.DangerClearMaterial));
     }
 
     private static void DamageRolesAndStacking()
@@ -290,11 +311,11 @@ internal static class RegionDeliveryChecks
         fixture.Restore((DeliveryBonus.DungeonBossGuard, Target), (DeliveryBonus.DangerGuard, Target),
             (DeliveryBonus.DungeonBossDamage, Target), (DeliveryBonus.WeaknessDamage, Target),
             (DeliveryBonus.PlayerSkillDamage, Target));
-        Equal(1_015L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.FinalBoss, true, true));
-        Equal(1_005L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.MidBoss, false, false));
+        Equal(1_550L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.FinalBoss, true, true));
+        Equal(1_250L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.MidBoss, false, false));
         Equal(1_000L, RegionDeliveryManager.PlayerDamage(1_000L, DungeonEnemyRole.Danger, false, false));
-        Equal(995L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.MidBoss));
-        Equal(995L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.Danger));
+        Equal(950L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.MidBoss));
+        Equal(950L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.Danger));
         Equal(1_000L, RegionDeliveryManager.Guard(1_000L, DungeonEnemyRole.Normal));
         Equal(1L, RegionDeliveryManager.Guard(1L, DungeonEnemyRole.FinalBoss));
         var strike = MaterialDropSourceInfo.Unknown();
@@ -313,17 +334,17 @@ internal static class RegionDeliveryChecks
         fixture.Restore((DeliveryBonus.EnhanceGold, Target), (DeliveryBonus.RecruitAltarCost, Target),
             (DeliveryBonus.DungeonUpgradeCost, Target));
         True(EquipmentEnhancement.TryBuildCost(item, map, out var goldOnly, out _));
-        Equal(RegionDeliveryRules.Discount(baseline.gold, 1m), goldOnly.gold);
+        Equal(RegionDeliveryRules.Discount(baseline.gold, 30m), goldOnly.gold);
         Equal(baseline.amountPerMaterial, goldOnly.amountPerMaterial);
         Equal(1_000L, AltarBalance.GetUpgradeCost(99));
-        Equal(995L, AltarBalance.GetRecruitmentUpgradeCost(99));
-        Equal(995L, AltarBalance.GetMapTitleUpgradeCost(99));
-        Equal(49_750L, DungeonUpgradeBalance.Cost(DungeonUpgradeType.ReforgeResearch, 0));
+        Equal(900L, AltarBalance.GetRecruitmentUpgradeCost(99));
+        Equal(900L, AltarBalance.GetMapTitleUpgradeCost(99));
+        Equal(45_000L, DungeonUpgradeBalance.Cost(DungeonUpgradeType.ReforgeResearch, 0));
 
         fixture.Restore((DeliveryBonus.EnhanceMaterial, Target));
         True(EquipmentEnhancement.TryBuildCost(item, map, out var materialOnly, out _));
         Equal(baseline.gold, materialOnly.gold);
-        Equal(RegionDeliveryRules.Discount(baseline.amountPerMaterial, 0.5m), materialOnly.amountPerMaterial);
+        Equal(RegionDeliveryRules.Discount(baseline.amountPerMaterial, 10m), materialOnly.amountPerMaterial);
     }
 
     private static void AltarChances()
@@ -334,7 +355,7 @@ internal static class RegionDeliveryChecks
         GameManager.Instance = new GameManager { CurrentMode = GameMode.Exploration };
         try
         {
-            True(Math.Abs(AltarBalance.GetMonsterBodyDropRate(species, null) - 0.0052f) < 0.000001f);
+            True(Math.Abs(AltarBalance.GetMonsterBodyDropRate(species, null) - 0.01f) < 0.000001f);
             Equal(0f, AltarBalance.GetMonsterBodyDropRate(species, new AltarProgressRecord
             {
                 dropRateLevel = AltarBalance.MonsterDropRateMaxLevel,
@@ -342,7 +363,7 @@ internal static class RegionDeliveryChecks
             }));
             GameManager.Instance.CurrentMode = GameMode.Dungeon;
             True(Math.Abs(AltarBalance.GetMonsterBodyDropRate(species, null) - 0.005f) < 0.000001f);
-            True(Math.Abs(AltarBalance.GetMapTitleRate(0) - 0.011f) < 0.000001f);
+            True(Math.Abs(AltarBalance.GetMapTitleRate(0) - 0.0125f) < 0.000001f);
         }
         finally { GameManager.Instance = null; }
     }
@@ -367,7 +388,7 @@ internal static class RegionDeliveryChecks
         {
             Equal(100f, Schedule(normal));
             fixture.Restore((DeliveryBonus.FieldRespawn, Target));
-            Equal(99.5f, Schedule(normal));
+            Equal(95f, Schedule(normal));
             Equal(20, spawner.MonsterLevel);
             Equal(100f, Schedule(strong));
             Equal(30, spawner.MonsterLevel);
@@ -380,7 +401,7 @@ internal static class RegionDeliveryChecks
             Equal(5f, Schedule(null));
             Equal(30, spawner.MonsterLevel);
             runtime.Initialize(normal, 1);
-            True(Math.Abs(Schedule(null) - 4.975f) < 0.00001f);
+            True(Math.Abs(Schedule(null) - 4.75f) < 0.00001f);
 
             GameManager.Instance.CurrentMode = GameMode.Dungeon;
             Equal(100f, Schedule(normal));
@@ -391,10 +412,42 @@ internal static class RegionDeliveryChecks
     private static void DeathPenalty()
     {
         Equal(50L, RegionDeliveryRules.ReturnGoldLoss(101, false));
-        Equal(49L, RegionDeliveryRules.ReturnGoldLoss(101, true));
-        Equal(490L, RegionDeliveryRules.ReturnGoldLoss(1_000, true));
+        Equal(40L, RegionDeliveryRules.ReturnGoldLoss(101, true));
+        Equal(400L, RegionDeliveryRules.ReturnGoldLoss(1_000, true));
         Equal(0L, RegionDeliveryRules.ReturnGoldLoss(0, true));
         True(RegionDeliveryRules.ReturnGoldLoss(long.MaxValue, true) < long.MaxValue / 2);
+    }
+
+    private static void ChildBreedingBonuses()
+    {
+        using var fixture = new Fixture();
+        fixture.Restore((DeliveryBonus.BreedingTitle, Target), (DeliveryBonus.BreedingSkillPoint, Target));
+        var monsters = new MonsterManager();
+        var a = monsters.ObtainMonster("MON_001");
+        var b = monsters.ObtainMonster("MON_002");
+        a.level = b.level = 20;
+        a.skillPoints = 3;
+        b.skillPoints = 7;
+        var childSpecies = new MonsterSO
+        {
+            monsterId = "MON_003",
+            titlePool = new List<TitleSO> { new TitleSO { titleId = "title" } }
+        };
+        float oldRoll = UnityEngine.Random.value;
+        UnityEngine.Random.value = 0.15f;
+        try
+        {
+            True(monsters.TryCompleteBreedingAttempt(a.uniqueId, b.uniqueId, childSpecies,
+                true, false, out var child, preserveParentsOnSuccess: true));
+            Equal(20, child.skillPoints);
+            Equal("title", child.titleId);
+
+            a.skillPoints = int.MaxValue - 10;
+            True(monsters.TryCompleteBreedingAttempt(a.uniqueId, b.uniqueId, childSpecies,
+                true, false, out child, preserveParentsOnSuccess: true));
+            Equal(int.MaxValue, child.skillPoints);
+        }
+        finally { UnityEngine.Random.value = oldRoll; }
     }
 
     private static void FarmXpRemainder()
@@ -410,6 +463,74 @@ internal static class RegionDeliveryChecks
         Equal(long.MaxValue, RegionDeliveryRules.FarmShare(long.MaxValue, 1000, ref hundredths, ref thousandths));
     }
 
+    private static void FarmExperienceBonus()
+    {
+        using var fixture = new Fixture();
+        var monsters = new MonsterManager();
+        monsters.RestoreFarmProgress(new GameSaveData { farmLevel = 7 });
+        var member = monsters.ObtainMonster("MON_001");
+        True(monsters.SetFarmRegistration(member.uniqueId, true));
+        Equal(50L, monsters.AwardFarmExperience(100L));
+        fixture.Restore((DeliveryBonus.FarmExperience, Target));
+        Equal(60f, monsters.EffectiveFarmExperienceRate);
+        Equal(60L, monsters.AwardFarmExperience(100L));
+    }
+
+    private static void FarmUpgradeRequiresThousandLv10Wins()
+    {
+        using var fixture = new Fixture();
+        var monsters = new MonsterManager();
+        var reception = new RaidReception();
+        int maxTier = MonsterManager.RaidTierCount - 1;
+        int reward = reception.GetReward(maxTier);
+        Equal(50, reward);
+        Equal(7, FarmProgression.MaxLevel);
+        Equal(50_000L, Enumerable.Range(1, 7).Sum(level => FarmProgression.UpgradeCost(level, reward)));
+
+        var unlockedRaid = new GameSaveData { clearedRaidTiers = MonsterManager.RaidTierCount };
+        monsters.RestoreFarmProgress(unlockedRaid);
+        Equal(100L, monsters.FarmUpgradeCost);
+        MonoBehaviour.SceneObject = reception;
+        try
+        {
+            void Win(int count)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    monsters.CompleteRaid(maxTier, reward);
+                    monsters.TryUpgradeFarm();
+                }
+            }
+
+            Win(999);
+            Equal(6, monsters.FarmLevel);
+            Equal(24_950L, monsters.RaidMaterials);
+            True(!monsters.TryUpgradeFarm());
+            Win(1);
+            Equal(7, monsters.FarmLevel);
+            Equal(0L, monsters.RaidMaterials);
+            Equal(0L, monsters.FarmUpgradeCost);
+
+            monsters.RestoreFarmProgress(unlockedRaid);
+            fixture.Restore((DeliveryBonus.RaidMedal, Target));
+            Win(990);
+            Equal(6, monsters.FarmLevel);
+            Win(1);
+            Equal(7, monsters.FarmLevel);
+            Equal(40L, monsters.RaidMaterials);
+
+            typeof(RaidReception).GetField("materialsPerTier", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(reception, 7);
+            monsters.RestoreFarmProgress(new GameSaveData { farmLevel = 4, raidMaterials = 9_100 });
+            Equal(70, reception.GetReward(maxTier));
+            Equal(9_100L, monsters.FarmUpgradeCost);
+            True(monsters.TryUpgradeFarm());
+            Equal(5, monsters.FarmLevel);
+            Equal(0L, monsters.RaidMaterials);
+        }
+        finally { MonoBehaviour.SceneObject = null; }
+    }
+
     private static void RaidCounterResumes()
     {
         using var fixture = new Fixture();
@@ -422,7 +543,7 @@ internal static class RegionDeliveryChecks
         Equal(19, snapshot.deliveryRaidWins);
         fixture.Manager.Restore(new GameSaveData());
         fixture.Manager.Restore(snapshot);
-        Equal(4L, fixture.Manager.ApplyRaidVictoryBonus(3L));
+        Equal(13L, fixture.Manager.ApplyRaidVictoryBonus(3L));
         Equal(3L, fixture.Manager.ApplyRaidVictoryBonus(3L));
     }
 
@@ -447,16 +568,16 @@ internal static class RegionDeliveryChecks
 
         OfflineRewardReport firstPreview = offline.GetClaimPreview();
         OfflineRewardReport secondPreview = offline.GetClaimPreview();
-        Equal("10100,61,26,505", string.Join(",", firstPreview.gains.Select(gain => gain.amount)));
-        Equal("10100,61,26,505", string.Join(",", secondPreview.gains.Select(gain => gain.amount)));
+        Equal("11000,160,125,550", string.Join(",", firstPreview.gains.Select(gain => gain.amount)));
+        Equal("11000,160,125,550", string.Join(",", secondPreview.gains.Select(gain => gain.amount)));
         Equal("10000,60,25,500", string.Join(",", offline.ClaimableReward.gains.Select(gain => gain.amount)));
         True(!offline.TryClaimReward(firstPreview, false, out _));
         True(offline.TryClaimReward(offline.ClaimableReward, true, out OfflineRewardReport receipt));
-        Equal("20200,122,52,1010", string.Join(",", receipt.gains.Select(gain => gain.amount)));
-        Equal(20_200L, game.Gold);
-        Equal(122L, fixture.Inventory.GetAmount("fang"));
-        Equal(52L, fixture.Inventory.GetAmount("hide"));
-        Equal(1_010L, fixture.Player.Experience);
+        Equal("22000,320,250,1100", string.Join(",", receipt.gains.Select(gain => gain.amount)));
+        Equal(22_000L, game.Gold);
+        Equal(320L, fixture.Inventory.GetAmount("fang"));
+        Equal(250L, fixture.Inventory.GetAmount("hide"));
+        Equal(1_100L, fixture.Player.Experience);
         True(offline.GetClaimPreview() == null);
         True(!offline.TryClaimReward(pending, false, out _));
     }
