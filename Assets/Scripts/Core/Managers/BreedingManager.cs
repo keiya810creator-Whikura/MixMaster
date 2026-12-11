@@ -76,11 +76,11 @@ namespace MixMaster.Core
             int percent = (int)Math.Min(100, GetSuccessPercent(stepsA, stepsB) +
                 SkillProgressionManager.PartyBonus(SkillPassiveType.BreedingChance));
             return Math.Min(100f, percent +
-                (RegionDeliveryManager.Has(DeliveryBonus.BreedingChance) ? 0.5f : 0f));
+                (float)RegionDeliveryManager.Amount(DeliveryBonus.BreedingChance));
         }
 
         internal static long EffectiveMaterialCostPerStep =>
-            RegionDeliveryManager.Cost(MaterialCostPerStep, DeliveryBonus.BreedingMaterial, 1m);
+            RegionDeliveryManager.Cost(MaterialCostPerStep, DeliveryBonus.BreedingMaterial);
 
         private void Awake()
         {

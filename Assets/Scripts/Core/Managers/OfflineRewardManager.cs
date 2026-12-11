@@ -305,11 +305,11 @@ namespace MixMaster.Core
             switch (gain.kind)
             {
                 case OfflineGainKind.Gold:
-                    return RegionDeliveryManager.Scale(gain.amount, DeliveryBonus.OfflineGold, 1m);
+                    return RegionDeliveryManager.Scale(gain.amount, DeliveryBonus.OfflineGold);
                 case OfflineGainKind.Experience:
-                    return RegionDeliveryManager.Scale(gain.amount, DeliveryBonus.OfflineExperience, 1m);
+                    return RegionDeliveryManager.Scale(gain.amount, DeliveryBonus.OfflineExperience);
                 case OfflineGainKind.Material:
-                    return RegionDeliveryManager.Add(gain.amount, DeliveryBonus.OfflineMaterial, 1L);
+                    return RegionDeliveryManager.Add(gain.amount, DeliveryBonus.OfflineMaterial);
                 default:
                     return gain.amount;
             }

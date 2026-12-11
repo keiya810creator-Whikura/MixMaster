@@ -7,6 +7,7 @@ namespace UnityEngine
     public class MonoBehaviour
     {
         private readonly Dictionary<Type, MonoBehaviour> components = new Dictionary<Type, MonoBehaviour>();
+        public static MonoBehaviour SceneObject { get; set; }
         public GameObject gameObject { get; } = new GameObject();
         public Transform transform => gameObject.transform;
         public MonoBehaviour Parent { get; set; }
@@ -16,7 +17,9 @@ namespace UnityEngine
 
         public T GetComponentInChildren<T>(bool includeInactive) where T : MonoBehaviour => GetComponent<T>();
         public T GetComponentInParent<T>(bool includeInactive) where T : MonoBehaviour => Parent as T;
-        public static T FindFirstObjectByType<T>() where T : MonoBehaviour => null;
+        public static T FindFirstObjectByType<T>() where T : MonoBehaviour => SceneObject as T;
+        public static T FindFirstObjectByType<T>(FindObjectsInactive inactive) where T : MonoBehaviour =>
+            FindFirstObjectByType<T>();
 
         public void InvokeLifecycle(string method) => GetType()
             .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)?.Invoke(this, null);
@@ -28,6 +31,8 @@ namespace UnityEngine
     }
     public class ScriptableObject {}
     public class Sprite {}
+    public class Collider2D : MonoBehaviour {}
+    public enum FindObjectsInactive { Include }
     public class GameObject
     {
         private readonly Dictionary<Type, MonoBehaviour> components = new Dictionary<Type, MonoBehaviour>();
@@ -60,10 +65,21 @@ namespace UnityEngine
         public static explicit operator Vector3(Vector2 vector) => new Vector3 { x = vector.x, y = vector.y };
     }
     public struct Quaternion { public static Quaternion identity => default; }
-    public static class Random { public static Vector2 insideUnitCircle => default; }
+    public static class Random
+    {
+        public static Vector2 insideUnitCircle => default;
+        public static float value { get; set; }
+        public static int Range(int min, int max) => min;
+    }
     public static class Application { public static bool isPlaying => true; }
     public static class Gizmos { public static void DrawWireSphere(Vector3 center, float radius) {} }
     public sealed class DisallowMultipleComponent : Attribute {}
+    public sealed class RequireComponent : Attribute { public RequireComponent(Type first, Type second) {} }
+    public enum RuntimeInitializeLoadType { SubsystemRegistration }
+    public sealed class RuntimeInitializeOnLoadMethodAttribute : Attribute
+    {
+        public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType loadType) {}
+    }
     public sealed class SerializeField : Attribute {}
     public sealed class HeaderAttribute : Attribute { public HeaderAttribute(string label) {} }
     public sealed class TextAreaAttribute : Attribute { public TextAreaAttribute(int min, int max) {} }
@@ -80,6 +96,7 @@ namespace UnityEngine
     {
         public static double realtimeSinceStartupAsDouble;
         public static float time => 0f;
+        public static float unscaledTime => time;
     }
     public static class Debug
     {
@@ -156,13 +173,6 @@ namespace MixMaster.Core
             ExperienceGained?.Invoke(amount);
         }
     }
-    public sealed class MonsterManager : MonoBehaviour
-    {
-        public IReadOnlyList<string> PartyMonsterUniqueIds { get; } = Array.Empty<string>();
-        public OwnedMonsterRecord FindOwnedMonster(string id) => null;
-        public void AddExperience(string id, long amount) {}
-        public long AwardFarmExperience(long amount) => 0L;
-    }
     public sealed class TestModeManager : MonoBehaviour
     {
         public bool IsTestMode;
@@ -173,7 +183,6 @@ namespace MixMaster.Core
         public static RewardedAdManager Instance { get; set; }
         public bool IsShowing;
     }
-    public static class ExperienceProgression { public const int MaxLevel = 5000; }
     public sealed class AltarManager : MonoBehaviour
     {
         public event Action<AltarProgressRecord> AltarProgressChanged { add {} remove {} }
@@ -181,18 +190,45 @@ namespace MixMaster.Core
             throw new NotSupportedException("Altar persistence is not part of the spawner test.");
     }
     public sealed class MapManager : MonoBehaviour { public string CurrentMapId; }
-    public enum SkillPassiveType { RespawnSpeed }
-    public static class SkillProgressionManager
+    public enum SkillPassiveType { RespawnSpeed, FarmExperience }
+    public sealed class SkillProgressionManager : MonoBehaviour
     {
+        public static SkillProgressionManager Instance { get; set; }
         public static double PartyBonus(SkillPassiveType type) => 0d;
+        public List<string> InheritanceCandidates(string a, string b) => null;
+        public void Inherit(OwnedMonsterRecord child, List<string> skills) {}
+        public void AssignInnateSkillCandidates(OwnedMonsterRecord monster) {}
+        public static List<string> CopyInheritedSkills(IReadOnlyList<string> source) =>
+            source == null ? new List<string>() : new List<string>(source);
+    }
+    public static class BreedingManager
+    {
+        public const int MinimumParentLevel = 20;
+        public const int FirstRaidBossId = 30_000;
+        public const int FirstRaidBabyId = 30_010;
+        public static bool IsRaidBoss(string id) => id.StartsWith("MON_3000", StringComparison.Ordinal);
+        public static bool HasRaidLineage(OwnedMonsterRecord a, OwnedMonsterRecord b, out string bossId)
+        {
+            bossId = null;
+            return false;
+        }
+    }
+    public sealed class EncyclopediaManager
+    {
+        public static EncyclopediaManager Instance { get; set; }
+        public float TitleRateBonus { get; set; }
+    }
+    public static class GameJournalManager
+    {
+        public static JournalMonster Snapshot(OwnedMonsterRecord monster, MonsterCatalogSO catalog) => new JournalMonster();
     }
     public sealed class SkillSO : ScriptableObject {}
     public sealed class EquipmentSO : ScriptableObject { public string equipmentId; }
-    public sealed class TitleSO : ScriptableObject { public StatPercentageModifiers modifiers; }
-    public sealed class EquipmentManager
+    public sealed class EquipmentManager : MonoBehaviour
     {
         public const int MinEquipmentLevel = 1;
         public const int MaxEquipmentLevel = 100;
+        public void UnequipAllFromMonster(OwnedMonsterRecord monster) {}
     }
     public struct EquipmentDropOption {}
     public enum BreedingRecipeKind { Unspecified }
@@ -200,10 +236,28 @@ namespace MixMaster.Core
     public sealed class SkillSaveData {}
     public sealed class ConsumableSaveData {}
     public sealed class PurchaseSaveData {}
-    public sealed class PartyPresetRecord {}
+    public sealed class PartyPresetActor
+    {
+        public string ownerId;
+        public MonsterCombatBehavior combatBehavior;
+    }
+    public sealed class PartyPresetRecord
+    {
+        public List<PartyPresetActor> members = new List<PartyPresetActor>();
+        public PartyCombatOrder combatOrder;
+    }
     public sealed class ReincarnationBookRecord {}
-    public static class ReincarnationRules { public const string HumanBookId = "human"; }
-    internal enum SoundCue { Material }
+    public static class ReincarnationRules
+    {
+        public const string HumanBookId = "human";
+        public static int TotalSkillPoints(params int[] points)
+        {
+            long total = 0L;
+            foreach (int point in points) total += Math.Max(0, point);
+            return (int)Math.Min(int.MaxValue, total);
+        }
+    }
+    internal enum SoundCue { Material, RareReward, LevelUp }
     internal static class GameAudio { internal static void Play(SoundCue cue) {} }
 }
 
@@ -229,7 +283,10 @@ namespace MixMaster.Monsters
     {
         public int RefreshCount { get; private set; }
         public void HandleEquipmentChanged() => RefreshCount++;
+        public PartyMemberCombat GetActiveMember(string id) => null;
     }
+
+    public sealed class PartyMemberCombat { public long CurrentHp { get; set; } }
 }
 
 namespace MixMaster.Combat
@@ -244,6 +301,12 @@ namespace MixMaster.Combat
 
 namespace MixMaster.World
 {
+    public enum MapBuildingType { RaidReception }
+    public sealed class MapBuildingAccess : UnityEngine.MonoBehaviour
+    {
+        public void Configure(MapBuildingType type) {}
+    }
+
     public sealed class TilemapMapRoot : UnityEngine.MonoBehaviour
     {
         public MixMaster.Core.MapSO MapDefinition { get; set; }

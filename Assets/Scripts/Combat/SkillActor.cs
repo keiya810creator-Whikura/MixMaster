@@ -396,7 +396,7 @@ namespace MixMaster.Combat
                 (IsEnemy ? 0d : EquipmentDropOptions.Bonus(ownerId, EquipmentOptionKind.SkillMp)));
             long cost = skill.mpCost <= 0 ? 0 : multiplier == 1d ? skill.mpCost :
                 Math.Max(1L, SkillMath.Amount(skill.mpCost * multiplier));
-            return IsPlayer ? RegionDeliveryManager.Cost(cost, DeliveryBonus.PlayerSkillMp, 0.5m) : cost;
+            return IsPlayer ? RegionDeliveryManager.Cost(cost, DeliveryBonus.PlayerSkillMp) : cost;
         }
 
         public bool TryCast(SkillSO s, out string message)
@@ -430,7 +430,8 @@ namespace MixMaster.Combat
             // Set the gate before resource events fire, preventing reentrant double casts.
             float cooldown = s.cooldown * (float)SkillPassiveRules.SkillCostMultiplier(
                 PassiveAmount(SkillPassiveType.CooldownReduction));
-            if (IsPlayer && RegionDeliveryManager.Has(DeliveryBonus.PlayerSkillCooldown)) cooldown *= 0.995f;
+            if (IsPlayer)
+                cooldown *= 1f + RegionDeliveryManager.PercentFraction(DeliveryBonus.PlayerSkillCooldown);
             Cooldowns[s.skillId] = Time.time + cooldown; globalUntil = Time.time + Mathf.Max(0.02f, s.globalCooldown);
             bool paid = enemy != null ? enemy.TrySpendMp(cost) : party != null ? party.TrySpendMp(cost) : player.TrySpendMp(cost);
             if (!paid) { Cooldowns.Remove(s.skillId); globalUntil = Time.time; return false; }
@@ -516,9 +517,9 @@ namespace MixMaster.Combat
                     amount = SkillPassiveRules.Increase(amount, PassiveAmount(SkillPassiveType.HealingPower) +
                         (IsEnemy ? 0d : EquipmentDropOptions.Bonus(ownerId, EquipmentOptionKind.SkillHealing)));
                     if (IsPlayer)
-                        amount = RegionDeliveryManager.Scale(amount, DeliveryBonus.PlayerSkillHealing, 1m);
+                        amount = RegionDeliveryManager.Scale(amount, DeliveryBonus.PlayerSkillHealing);
                     if (target.party != null && !target.party.RaidDamageFeedback)
-                        amount = RegionDeliveryManager.Scale(amount, DeliveryBonus.PartySkillHealingReceived, 1m);
+                        amount = RegionDeliveryManager.Scale(amount, DeliveryBonus.PartySkillHealingReceived);
                     target.Heal(amount);
                     long recovered = Math.Max(0L, target.Hp - before);
                     if (recovered > 0) HealingPerformed?.Invoke(recovered);

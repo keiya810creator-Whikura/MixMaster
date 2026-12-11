@@ -261,12 +261,14 @@ namespace MixMaster.World
         {
             float interval = GetAltarSpawnInterval() /
                 (float)(1d + SkillProgressionManager.PartyBonus(SkillPassiveType.RespawnSpeed) / 100d);
-            if (!RegionDeliveryManager.IsField || !RegionDeliveryManager.Has(DeliveryBonus.FieldRespawn))
-                return interval;
+            if (!RegionDeliveryManager.IsField) return interval;
+
+            float adjustment = RegionDeliveryManager.PercentFraction(DeliveryBonus.FieldRespawn);
+            if (adjustment == 0f) return interval;
 
             MonsterSO definition = monsterDefinition != null
                 ? monsterDefinition : enemyPrefab?.GetComponent<MonsterRuntimeSetup>()?.Definition;
-            return IsStrongEnemy(GetMapDefinition(), definition) ? interval : interval * 0.995f;
+            return IsStrongEnemy(GetMapDefinition(), definition) ? interval : interval * (1f + adjustment);
         }
 
         private float GetAltarSpawnInterval()

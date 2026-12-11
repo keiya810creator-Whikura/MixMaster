@@ -251,8 +251,8 @@ namespace MixMaster.Player
             float effectiveSpeed = playerManager != null
                 ? Mathf.Max(0f, playerManager.Stats.moveSpeed)
                 : moveSpeed * StatCalculator.MovementSpeedMultiplier;
-            if (RegionDeliveryManager.IsField && RegionDeliveryManager.Has(DeliveryBonus.FieldMovement))
-                effectiveSpeed *= 1.005f;
+            if (RegionDeliveryManager.IsField)
+                effectiveSpeed *= 1f + RegionDeliveryManager.PercentFraction(DeliveryBonus.FieldMovement);
             body.linearVelocity = combatMovementLocked || GetComponent<MixMaster.Combat.SkillActor>()?.MovementBlocked == true
                 ? Vector2.zero
                 : moveInput * effectiveSpeed;

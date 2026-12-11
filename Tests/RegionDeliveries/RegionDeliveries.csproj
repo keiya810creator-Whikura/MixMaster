@@ -8,9 +8,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="$(Scripts)/Core/Data/AltarBalance.cs" />
+    <Compile Include="$(Scripts)/Core/Data/BreedingIndividualValueBonus.cs" />
     <Compile Include="$(Scripts)/Core/Data/CharacterStats.cs" />
     <Compile Include="$(Scripts)/Core/Data/DungeonUpgradeBalance.cs" />
     <Compile Include="$(Scripts)/Core/Data/EquipmentEnhancement.cs" />
+    <Compile Include="$(Scripts)/Core/Data/ExperienceProgression.cs" />
+    <Compile Include="$(Scripts)/Core/Data/ExperienceTableSO.cs" />
+    <Compile Include="$(Scripts)/Core/Data/FarmProgression.cs" />
     <Compile Include="$(Scripts)/Core/Data/GameCoreTypes.cs" />
     <Compile Include="$(Scripts)/Core/Data/GameJournalData.cs" />
     <Compile Include="$(Scripts)/Core/Data/GameSaveData.cs" />
@@ -18,16 +22,21 @@
     <Compile Include="$(Scripts)/Core/Data/MapCatalogSO.cs" />
     <Compile Include="$(Scripts)/Core/Data/MaterialDropTypes.cs" />
     <Compile Include="$(Scripts)/Core/Data/MaterialSO.cs" />
+    <Compile Include="$(Scripts)/Core/Data/MonsterCatalogSO.cs" />
+    <Compile Include="$(Scripts)/Core/Data/MonsterDropTypes.cs" />
     <Compile Include="$(Scripts)/Core/Data/MonsterIntimacyBalance.cs" />
     <Compile Include="$(Scripts)/Core/Data/MonsterSO.cs" />
     <Compile Include="$(Scripts)/Core/Data/OfflineRewardRules.cs" />
     <Compile Include="$(Scripts)/Core/Data/RegionDeliveryRules.cs" />
     <Compile Include="$(Scripts)/Core/Data/StatCalculator.cs" />
     <Compile Include="$(Scripts)/Core/Data/StatModifierTypes.cs" />
+    <Compile Include="$(Scripts)/Core/Data/TitleSO.cs" />
     <Compile Include="$(Scripts)/Core/Managers/MaterialInventoryManager.cs" />
+    <Compile Include="$(Scripts)/Core/Managers/MonsterManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/OfflineRewardManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/RegionDeliveryManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/SpawnManager.cs" />
     <Compile Include="$(Scripts)/World/EnemySpawnPoint.cs" />
+    <Compile Include="$(Scripts)/World/RaidReception.cs" />
   </ItemGroup>
 </Project>

@@ -256,7 +256,7 @@ namespace MixMaster.Core
             {
                 map = map,
                 amountPerMaterial = RegionDeliveryManager.Cost(
-                    EquipmentReforging.MaterialCost, DeliveryBonus.ReforgeMaterial, 0.5m)
+                    EquipmentReforging.MaterialCost, DeliveryBonus.ReforgeMaterial)
             };
             cost.materials.AddRange(required);
             MaterialInventoryManager materials = GetComponent<MaterialInventoryManager>() ??
@@ -276,7 +276,7 @@ namespace MixMaster.Core
             int research = map != null && altar != null
                 ? altar.GetDungeonAppliedLevel(map.mapId, DungeonUpgradeType.ReforgeResearch) : 0;
             return Math.Min(100, 1 + research +
-                (RegionDeliveryManager.Has(DeliveryBonus.ReforgeMinimum) ? 1 : 0));
+                (int)RegionDeliveryManager.Amount(DeliveryBonus.ReforgeMinimum));
         }
 
         public bool TryReforgeEquipment(string uniqueId, out string error)
@@ -345,7 +345,7 @@ namespace MixMaster.Core
         public long GetEquipmentSaleGold(EquipmentRecord record)
         {
             return record == null ? 0L : LongMath.SaturatingAdd(Math.Max(0L, GetScaledValue(record)),
-                RegionDeliveryManager.Has(DeliveryBonus.EquipmentSale) ? 2L : 0L);
+                (long)RegionDeliveryManager.Amount(DeliveryBonus.EquipmentSale));
         }
 
         public bool TrySellEquipment(string uniqueId, out long earnedGold)

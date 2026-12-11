@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MixMaster.World;
 using UnityEngine;
 
 namespace MixMaster.Core
@@ -80,8 +81,7 @@ namespace MixMaster.Core
 
         public const int MaxFarmSize = 20;
         public const int FarmPresetCount = 3;
-        private static readonly int[] FarmRates = { 10, 15, 20, 25, 30, 40, 50 };
-        private static readonly int[] FarmCosts = { 5, 10, 20, 35, 55, 80 };
+        private RaidReception farmRaidReception;
 
         private readonly List<OwnedMonsterRecord>[] farms =
         {
@@ -143,12 +143,25 @@ namespace MixMaster.Core
         public long RaidMaterials { get; private set; }
         public int ClearedRaidTiers { get; private set; }
         public const int RaidTierCount = 10;
-        public int FarmExperienceRate => Math.Min(100, FarmRates[FarmLevel - 1] +
+        public int FarmExperienceRate => Math.Min(100, FarmProgression.ExperiencePercent(FarmLevel) +
             (int)Math.Min(100d, SkillProgressionManager.PartyBonus(SkillPassiveType.FarmExperience)));
         private int FarmExperienceTenths => Math.Min(1000, FarmExperienceRate * 10 +
-            (RegionDeliveryManager.Has(DeliveryBonus.FarmExperience) ? 2 : 0));
+            (int)(RegionDeliveryManager.Amount(DeliveryBonus.FarmExperience) * 10m));
         internal float EffectiveFarmExperienceRate => FarmExperienceTenths / 10f;
-        public int FarmUpgradeCost => FarmLevel <= FarmCosts.Length ? FarmCosts[FarmLevel - 1] : 0;
+        public long FarmUpgradeCost
+        {
+            get
+            {
+                if (FarmLevel >= FarmProgression.MaxLevel) return 0L;
+                if (farmRaidReception == null)
+                    farmRaidReception = FindFirstObjectByType<RaidReception>(FindObjectsInactive.Include);
+
+                int maxTier = RaidTierCount - 1;
+                int reward = farmRaidReception != null ? farmRaidReception.GetReward(maxTier) :
+                    FarmProgression.RaidReward(maxTier, FarmProgression.DefaultRaidMedalsPerTier);
+                return FarmProgression.UpgradeCost(FarmLevel, reward);
+            }
+        }
         public IReadOnlyList<OwnedMonsterRecord> FarmMonsters => farms[ActiveFarmIndex];
         public IReadOnlyList<OwnedMonsterRecord> GetFarm(int index) => farms[index];
         public event Action FarmChanged;
@@ -160,7 +173,7 @@ namespace MixMaster.Core
             for (int i = 0; i < FarmPresetCount; i++)
                 farmTargetLevels[i] = data.farmTargetLevels != null && i < data.farmTargetLevels.Count
                     ? Mathf.Clamp(data.farmTargetLevels[i], 1, ExperienceProgression.MaxLevel) : BreedingManager.MinimumParentLevel;
-            FarmLevel = Mathf.Clamp(data.farmLevel, 1, FarmRates.Length);
+            FarmLevel = Mathf.Clamp(data.farmLevel, 1, FarmProgression.MaxLevel);
             RaidMaterials = Math.Max(0L, data.raidMaterials);
             ClearedRaidTiers = Mathf.Clamp(data.clearedRaidTiers, 0, RaidTierCount);
         }
@@ -175,7 +188,7 @@ namespace MixMaster.Core
 
         public bool TryUpgradeFarm()
         {
-            int cost = FarmUpgradeCost;
+            long cost = FarmUpgradeCost;
             if (cost == 0 || RaidMaterials < cost) return false;
             RaidMaterials -= cost;
             FarmLevel++;
@@ -399,7 +412,7 @@ namespace MixMaster.Core
                 number, Math.Max(1, record.level));
             if (!string.IsNullOrWhiteSpace(record.titleId))
                 gold = LongMath.SaturatingMultiply(gold, 2L);
-            return RegionDeliveryManager.Add(gold, DeliveryBonus.MonsterSale, 2L);
+            return RegionDeliveryManager.Add(gold, DeliveryBonus.MonsterSale);
         }
 
         /// <summary>
@@ -616,12 +629,12 @@ namespace MixMaster.Core
                 if (string.IsNullOrWhiteSpace(inheritedTitleId))
                 {
                     float titleChance = 0.10f + (EncyclopediaManager.Instance?.TitleRateBonus ?? 0f);
-                    if (RegionDeliveryManager.Has(DeliveryBonus.BreedingTitle)) titleChance += 0.002f;
+                    titleChance += RegionDeliveryManager.PercentFraction(DeliveryBonus.BreedingTitle);
                     inheritedTitleId = MonsterDropRoller.RollTitle(childSpecies.titlePool, titleChance)?.titleId ?? string.Empty;
                 }
                 BreedingIndividualValueBonus.Apply(inheritedIvs, parentA, parentB);
-                if (RegionDeliveryManager.Has(DeliveryBonus.BreedingSkillPoint) && inheritedSkillPoints < int.MaxValue)
-                    inheritedSkillPoints++;
+                inheritedSkillPoints = (int)Math.Min(int.MaxValue, (long)inheritedSkillPoints +
+                    (int)RegionDeliveryManager.Amount(DeliveryBonus.BreedingSkillPoint));
             }
 
             JournalMonster[] ancestors = null;
