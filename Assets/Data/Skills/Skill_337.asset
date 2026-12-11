@@ -42,7 +42,7 @@ MonoBehaviour:
   projectileSpeed: 9.54
   projectileLifetime: 1.62
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 5181001864190603855, guid: a3dea009668148a4ebdceebd045df013, type: 3}
+  projectilePrefab: {fileID: 6530799395415382445, guid: a3dea009668148a4ebdceebd045df013, type: 3}
   useProjectileMotionOverrides: 1
   projectileMotionOverrides:
   - option: 0
