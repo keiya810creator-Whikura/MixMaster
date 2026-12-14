@@ -198,7 +198,7 @@ namespace MixMaster.Combat
                 double bonus = normalAttack.HasValue ? EquipmentDropOptions.Bonus(owner, normalAttack.Value) : 0d;
                 if (feedback.IsWeakness) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.Weakness);
                 if (IsBoss) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.BossDamage);
-                if (directHit && attacker != null) bonus += attacker.TraitDamageBonus(CurrentHp / (double)Math.Max(1L, MaxHp), IsBoss);
+                if (directHit && attacker != null) bonus += attacker.TraitDamageBonus(CurrentHp / (double)Math.Max(1L, MaxHp), IsBoss) * 100d;
                 damage = SkillPassiveRules.Increase(damage, bonus);
                 if (sourceInfo?.sourceType == MaterialDropSourceType.Player)
                     damage = RegionDeliveryManager.PlayerDamage(damage, DungeonRole, feedback.IsWeakness, sourceInfo.isSkill);
