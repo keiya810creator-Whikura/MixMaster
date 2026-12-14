@@ -180,7 +180,7 @@ namespace MixMaster.Combat
             ResolveReferences();
         }
         private void OnEnable() { if (!Active.Contains(this)) Active.Add(this); if(IsPlayer)PlayerActor=this; }
-        public void ResetTransient() { statuses.Clear(); casting=null; pendingSlot=-1; cachedFrame=-1; ruleRevision=-1; }
+        public void ResetTransient() { nextTraitFollowUp = 0f; statuses.Clear(); casting=null; pendingSlot=-1; cachedFrame=-1; ruleRevision=-1; }
         // A loadout replacement cancels its old pending cast/trigger counters,
         // while existing buffs, debuffs and cooldowns remain in force.
         internal void CancelPresetCast()
@@ -208,6 +208,56 @@ namespace MixMaster.Combat
             return false;
         }
         internal double RaidDamageBonus => PassiveAmount(SkillPassiveType.RaidDamage);
+        private float nextTraitFollowUp;
+        private double CombatTrait(SkillPassiveType type) => IsEnemy ? 0d : PassiveAmount(type);
+        private double CombatHpRatio => Hp / (double)Math.Max(1L, Stats.maxHp);
+
+        internal float TraitResistance(float resistance, ElementType element) =>
+            element == ElementType.None || resistance <= 0 ? resistance :
+            resistance * (1f - (float)Math.Min(.35, Math.Max(0d, CombatTrait(SkillPassiveType.ElementPierce))));
+
+        internal double TraitDamageBonus(double defenderHpRatio, bool boss)
+        {
+            if (IsEnemy) return 0;
+            double bonus = boss ? CombatTrait(SkillPassiveType.BossSlayer) : 0d;
+            if (defenderHpRatio <= .30) bonus += CombatTrait(SkillPassiveType.ExecuteDamage);
+            if (defenderHpRatio >= .90) bonus += CombatTrait(SkillPassiveType.OpeningDamage);
+            double hp = CombatHpRatio;
+            if (hp <= .35) bonus += CombatTrait(SkillPassiveType.WoundedDamage);
+            if (hp >= .80) bonus += CombatTrait(SkillPassiveType.HealthyDamage);
+            return Math.Min(.40, Math.Max(0d, bonus));
+        }
+
+        internal long TraitGuard(long damage)
+        {
+            if (IsEnemy || damage <= 0) return damage;
+            double hp = CombatHpRatio;
+            double reduction = hp >= .90 ? CombatTrait(SkillPassiveType.GuardAtFull) :
+                hp <= .35 ? CombatTrait(SkillPassiveType.LastStandGuard) : 0d;
+            var rate = Math.Min(.30, Math.Max(0d, reduction));
+            return rate <= 0 ? damage : Math.Max(1L, (long)decimal.Floor(damage * (1m - (decimal)rate)));
+        }
+
+        internal void TraitDrain(long damage)
+        {
+            double rate = Math.Min(.12, Math.Max(0d, CombatTrait(SkillPassiveType.LifeDrain)));
+            if (damage <= 0 || rate <= 0 || !Alive) return;
+            long recovered = Math.Min((long)decimal.Floor(damage * (decimal)rate), Stats.maxHp / 50);
+            if (recovered <= 0) return;
+            long before = Hp;
+            Heal(recovered);
+            if (Hp > before) DamagePopupText.ShowHealing(transform.position, Hp - before);
+        }
+
+        internal bool TryTraitFollowUp()
+        {
+            if (Time.time < nextTraitFollowUp || !Alive) return false;
+            double chance = Math.Min(.35, Math.Max(0d, CombatTrait(SkillPassiveType.FollowUp)));
+            if (chance <= 0d || UnityEngine.Random.value >= chance) return false;
+            nextTraitFollowUp = Time.time + .5f;
+            return true;
+        }
+
         private double PassiveAmount(SkillPassiveType type) => SkillProgressionManager.Instance?.PassiveValue(ownerId, type) ?? 0;
 
         public CharacterStats Effective(CharacterStats original)
@@ -505,11 +555,11 @@ namespace MixMaster.Combat
                 if (s.effect == SkillBaseEffect.Damage)
                 {
                     amount = DamageCalculator.Calculate(amount, s.powerSource == SkillPowerSource.Attack ? target.Stats.defense : target.Stats.magicDefense);
-                    float resistance = DamageCalculator.Resistance(target.Stats.resistances, element);
+                    float resistance = TraitResistance(DamageCalculator.Resistance(target.Stats.resistances, element), element);
                     amount = DamageCalculator.ApplyResistance(amount, resistance);
                     bool critical = s.canCritical && DamageCalculator.RollCritical(powerStats.criticalRate);
                     if (critical) amount = DamageCalculator.ApplyCritical(amount, powerStats.criticalMultiplier);
-                    target.DealRaw(amount, skillSource, new DamageFeedback(critical, resistance < 0f));
+                    target.DealRaw(amount, skillSource, new DamageFeedback(critical, resistance < 0f), true);
                 }
                 else if (s.effect == SkillBaseEffect.Heal)
                 {
@@ -569,19 +619,19 @@ namespace MixMaster.Combat
             DealRaw(amount, source, default);
         }
 
-        public void DealRaw(long amount, MaterialDropSourceInfo source, DamageFeedback feedback)
+        public void DealRaw(long amount, MaterialDropSourceInfo source, DamageFeedback feedback, bool directSkillHit = false)
         {
             if (!Alive || amount <= 0) return;
             bool previous = ApplyingSkill; ApplyingSkill = true;
             try
             {
                 if (!IsEnemy) amount = EquipmentDropOptions.Guard(amount, ownerId, source?.isBoss == true);
-                if (enemy != null) enemy.TakeDamage(amount, source, feedback);
+                if (enemy != null) enemy.TakeDamage(amount, source, feedback, directSkillHit);
                 else if (party != null) party.TakeDamage(amount, feedback);
                 else
                 {
                     amount = RegionDeliveryManager.Guard(amount, source?.dungeonRole ?? DungeonEnemyRole.None);
-                    player.TakeDamage(amount, out long finalDamage);
+                    player.TakeDamage(TraitGuard(amount), out long finalDamage);
                     DamagePopupText.Show(transform.position, finalDamage, true, feedback);
                 }
             }
