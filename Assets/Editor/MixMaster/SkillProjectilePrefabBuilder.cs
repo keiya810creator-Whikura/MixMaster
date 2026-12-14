@@ -152,11 +152,22 @@ namespace MixMaster.EditorTools
             return value;
         }
 
+        internal static void EnsureAssetFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            int separator = path.LastIndexOf('/');
+            if (separator <= 0) throw new IOException("アセットフォルダーが見つかりません: " + path);
+            string parent = path.Substring(0, separator);
+            EnsureAssetFolder(parent);
+            if (string.IsNullOrEmpty(AssetDatabase.CreateFolder(parent, path.Substring(separator + 1))) ||
+                !AssetDatabase.IsValidFolder(path))
+                throw new IOException("アセットフォルダーを作成できません: " + path);
+        }
+
         public static void SaveAll(List<Plan> plans)
         {
             if (plans.Count == 0) return;
-            Directory.CreateDirectory(OutputFolder);
-            AssetDatabase.Refresh();
+            EnsureAssetFolder(OutputFolder);
             foreach (var p in plans)
             {
                 GameObject root = null;

@@ -30,6 +30,7 @@ namespace MixMaster.EditorTools
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode)throw new InvalidOperationException("再生を停止してから取り込んでください。");
             var temporary=new List<SkillSO>();
+            string phase = "CSV検証";
             try
             {
                 var rows=SkillTableReader.Read(path);var ids=new HashSet<string>();
@@ -39,13 +40,25 @@ namespace MixMaster.EditorTools
                     catch(Exception e){throw new InvalidDataException("データ行 "+(i+2)+": "+e.Message,e);}
                 }
                 if(temporary.Count==0)throw new InvalidDataException("データがないため更新しません。");
+                phase = "既存スキルの確認";
                 var existing=new Dictionary<string,SkillSO>();
+                var existingPaths=new Dictionary<string,string>();
                 foreach(string guid in AssetDatabase.FindAssets("t:SkillSO"))
                 {
-                    var skill=AssetDatabase.LoadAssetAtPath<SkillSO>(AssetDatabase.GUIDToAssetPath(guid));
-                    if(skill==null||string.IsNullOrEmpty(skill.skillId))continue;
-                    if(existing.ContainsKey(skill.skillId))throw new InvalidDataException("既存アセットのIDが重複: "+skill.skillId);
-                    existing[skill.skillId]=skill;
+                    string assetPath = AssetDatabase.GUIDToAssetPath(guid);
+                    var skill = AssetDatabase.LoadAssetAtPath<SkillSO>(assetPath);
+                    if (skill == null || string.IsNullOrEmpty(skill.skillId)) continue;
+                    string logicalId = skill.skillId;
+                    if (skill.distribution == SkillDistribution.MonsterGeneric && SkillIdRules.IsLegacyGenericId(logicalId))
+                    {
+                        // A failed prior import may have moved the file while leaving its serialized ID unchanged.
+                        string expanded = SkillIdRules.ExpandLegacyGenericId(logicalId);
+                        if (assetPath == SkillAssetPath(expanded)) logicalId = expanded;
+                    }
+                    if (existing.ContainsKey(logicalId))
+                        throw new InvalidDataException("既存アセットのIDが重複: " + logicalId);
+                    existing.Add(logicalId, skill);
+                    existingPaths.Add(logicalId, assetPath);
                 }
                 bool installDistribution = rows.Any(row => On(row, "既存一覧を置換"));
                 if (installDistribution &&
@@ -55,15 +68,21 @@ namespace MixMaster.EditorTools
 
                 // Validate the full ID transition and all projectiles before changing assets.
                 var genericIdMoves = PrepareGenericIdMoves(temporary, existing);
+                phase = "発射物の検証";
                 var projectiles=SkillProjectilePrefabBuilder.Prepare(temporary,rows);
+                SkillProjectilePrefabBuilder.EnsureAssetFolder("Assets/Data/Skills");
+                SkillProjectilePrefabBuilder.EnsureAssetFolder("Assets/Resources/Skills");
+                phase = "汎用スキルIDの移行";
                 MoveGenericAssets(genericIdMoves);
-                SkillProjectilePrefabBuilder.SaveAll(projectiles);
                 foreach (var move in genericIdMoves)
                 {
-                    existing.Remove(move.oldId);
-                    existing.Add(move.newId, move.asset);
+                    if (existing.TryGetValue(move.oldId, out var old) && ReferenceEquals(old, move.asset))
+                        existingPaths.Remove(move.oldId);
+                    existingPaths[move.newId] = SkillAssetPath(move.newId);
                 }
-                Directory.CreateDirectory("Assets/Data/Skills");Directory.CreateDirectory("Assets/Resources/Skills");AssetDatabase.Refresh();
+                phase = "発射物Prefabの保存";
+                SkillProjectilePrefabBuilder.SaveAll(projectiles);
+                phase = "スキル一覧の読み込み";
                 var catalog=AssetDatabase.LoadAssetAtPath<SkillCatalogSO>(CatalogPath);
                 if(catalog==null){catalog=ScriptableObject.CreateInstance<SkillCatalogSO>();AssetDatabase.CreateAsset(catalog,CatalogPath);}
                 Undo.RecordObject(catalog,"スキル表取り込み");
@@ -71,17 +90,38 @@ namespace MixMaster.EditorTools
                 for (int i = 0; i < temporary.Count; i++)
                 {
                     var incoming = temporary[i];
+                    if (incoming == null)
+                        throw new InvalidOperationException("一時スキルが保存前に失われました。データ行: " + (i + 2));
                     var sourceRow = rows[i];
-                    if(existing.TryGetValue(incoming.skillId,out var target))
+                    phase = "スキルID " + incoming.skillId + " の保存";
+                    SkillSO target;
+                    if (existingPaths.TryGetValue(incoming.skillId, out string targetPath))
                     {
+                        target = AssetDatabase.LoadAssetAtPath<SkillSO>(targetPath);
+                        if (target == null) throw new IOException("既存スキルを読み込めません: " + targetPath);
                         Undo.RecordObject(target,"スキル更新");
                         if(!installDistribution && string.IsNullOrWhiteSpace(Cell(sourceRow,"画像パス")))incoming.icon=target.icon;
                         if(!installDistribution && string.IsNullOrWhiteSpace(Cell(sourceRow,"演出パス")))incoming.effectPrefab=target.effectPrefab;
-                        EditorUtility.CopySerialized(incoming,target);EditorUtility.SetDirty(target);
+                        CopyImportedSkill(incoming, target);EditorUtility.SetDirty(target);
                     }
-                    else{target=ScriptableObject.CreateInstance<SkillSO>();EditorUtility.CopySerialized(incoming,target);AssetDatabase.CreateAsset(target,"Assets/Data/Skills/Skill_"+incoming.skillId+".asset");}
+                    else
+                    {
+                        target = ScriptableObject.CreateInstance<SkillSO>();
+                        try
+                        {
+                            CopyImportedSkill(incoming, target);
+                            AssetDatabase.CreateAsset(target, SkillAssetPath(incoming.skillId));
+                        }
+                        catch
+                        {
+                            if (target != null && !AssetDatabase.Contains(target))
+                                UnityEngine.Object.DestroyImmediate(target);
+                            throw;
+                        }
+                    }
                     if(catalogEntries.Add(target))catalog.skills.Add(target);
                 }
+                phase = "スキル一覧の保存";
                 if (installDistribution)
                 {
                     catalog.skills.RemoveAll(s => s == null || !ids.Contains(s.skillId));
@@ -94,13 +134,33 @@ namespace MixMaster.EditorTools
                 else if(catalog.humanSkills.Count==0)
                     catalog.humanSkills.AddRange(catalog.skills.Where(s=>s!=null&&s.executable));
                 catalog.InvalidateIndex();
-                EditorUtility.SetDirty(catalog);AssetDatabase.SaveAssets();AssetDatabase.Refresh();
+                EditorUtility.SetDirty(catalog);AssetDatabase.SaveAssets();
                 Debug.Log("[SkillExcelImporter] スキル "+temporary.Count+"件、発射物Prefab "+projectiles.Count+"件の素材・色・動作を更新しました。");
                 if(dialog)EditorUtility.DisplayDialog("スキル取り込み",temporary.Count+"件を取り込みました。\n発射物Prefab "+projectiles.Count+"件を生成・更新し、自動で紐付けました。","OK");
             }
-            catch(Exception e){Debug.LogError("[SkillExcelImporter] "+e.Message);if(dialog)EditorUtility.DisplayDialog("スキル取り込み失敗",e.Message,"OK");else throw;}
-            finally{foreach(var s in temporary)UnityEngine.Object.DestroyImmediate(s);}
+            catch (Exception e)
+            {
+                Debug.LogError("[SkillExcelImporter] " + phase + "\n" + e);
+                if (dialog) EditorUtility.DisplayDialog("スキル取り込み失敗", phase + "\n" + e.Message, "OK");
+                else throw;
+            }
+            finally
+            {
+                foreach (var s in temporary)
+                    if (s != null) UnityEngine.Object.DestroyImmediate(s);
+            }
         }
+
+        private static string SkillAssetPath(string id) => "Assets/Data/Skills/Skill_" + id + ".asset";
+
+        private static void CopyImportedSkill(SkillSO source, SkillSO target)
+        {
+            // The temporary source has a lifetime flag that must never persist into generated assets.
+            var targetFlags = target.hideFlags;
+            try { EditorUtility.CopySerialized(source, target); }
+            finally { target.hideFlags = targetFlags; }
+        }
+
         private sealed class GenericIdMove
         {
             public string oldId, newId;
@@ -114,8 +174,8 @@ namespace MixMaster.EditorTools
                 SkillIdRules.IsLegacyGenericId(s.skillId)).ToList();
             var incomingExpanded = incoming.Where(s => s.distribution == SkillDistribution.MonsterGeneric &&
                 SkillIdRules.IsExpandedGenericId(s.skillId)).ToDictionary(s => s.skillId);
-            bool hasExpanded = existing.Values.Any(s => s.distribution == SkillDistribution.MonsterGeneric &&
-                SkillIdRules.IsExpandedGenericId(s.skillId));
+            bool hasExpanded = existing.Any(entry => entry.Value.distribution == SkillDistribution.MonsterGeneric &&
+                SkillIdRules.IsExpandedGenericId(entry.Key));
             bool hasLegacyRows = incoming.Any(s => s.distribution == SkillDistribution.MonsterGeneric &&
                 SkillIdRules.IsLegacyGenericId(s.skillId));
             bool hasNewOverlap = incoming.Any(s => s.distribution != SkillDistribution.MonsterGeneric &&
@@ -131,10 +191,10 @@ namespace MixMaster.EditorTools
             foreach (var asset in oldAssets)
             {
                 string newId = SkillIdRules.ExpandLegacyGenericId(asset.skillId);
-                if (existing.ContainsKey(newId))
+                if (existing.TryGetValue(newId, out var other) && !ReferenceEquals(other, asset))
                     throw new InvalidDataException("新旧の汎用スキルアセットが両方あります。既存の参照を守るため取り込みを停止しました: " + asset.skillId + " → " + newId);
                 var move = new GenericIdMove { oldId = asset.skillId, newId = newId, asset = asset };
-                AddValidatedMove(move, AssetDatabase.GetAssetPath(asset), "Assets/Data/Skills/Skill_" + newId + ".asset");
+                AddValidatedMove(move, AssetDatabase.GetAssetPath(asset), SkillAssetPath(newId));
                 string oldPrefabPath = SkillProjectilePrefabBuilder.OutputFolder + "/" + move.oldId + ".prefab";
                 if (AssetDatabase.LoadAssetAtPath<GameObject>(oldPrefabPath) != null)
                     AddValidatedMove(move, oldPrefabPath, SkillProjectilePrefabBuilder.OutputFolder + "/" + newId + ".prefab");
@@ -205,6 +265,8 @@ namespace MixMaster.EditorTools
         public static SkillSO Parse(Dictionary<string,string> r)
         {
             var s=ScriptableObject.CreateInstance<SkillSO>();
+            // Unity's asset GC does not root objects only referenced by the managed stack.
+            s.hideFlags |= HideFlags.DontUnloadUnusedAsset;
             try
             {
                 string id=Cell(r,"ID",true);
