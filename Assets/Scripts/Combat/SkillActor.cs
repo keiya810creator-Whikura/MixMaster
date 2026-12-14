@@ -209,7 +209,7 @@ namespace MixMaster.Combat
         }
         internal double RaidDamageBonus => PassiveAmount(SkillPassiveType.RaidDamage);
         private float nextTraitFollowUp;
-        private double CombatTrait(SkillPassiveType type) => IsEnemy ? 0d : PassiveAmount(type);
+        private double CombatTrait(SkillPassiveType type) => IsEnemy ? 0d : PassiveAmount(type) / 100d;
         private double CombatHpRatio => Hp / (double)Math.Max(1L, Stats.maxHp);
 
         internal float TraitResistance(float resistance, ElementType element) =>
