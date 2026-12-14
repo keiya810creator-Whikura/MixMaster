@@ -52,6 +52,7 @@ namespace MixMaster.Core
     public sealed class SkillSaveData
     {
         public bool usesMonsterSkillDistribution;
+        public bool usesExpandedGenericIds;
         public List<string> playerLearned = new List<string>();
         public List<SkillLoadout> loadouts = new List<SkillLoadout>();
         public List<SkillEnhancement> enhancements = new List<SkillEnhancement>();
