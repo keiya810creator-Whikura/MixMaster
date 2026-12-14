@@ -377,6 +377,19 @@ namespace MixMaster.UI
                     SkillPassiveType.HealingPower => ("%", "装備した本人が使うHP回復スキルの回復量を増加", false),
                     SkillPassiveType.MpCostReduction => ("%", "装備した本人の消費MPを軽減（上限60%、消費ありのスキルは最低1MP）", false),
                     SkillPassiveType.CooldownReduction => ("%", "装備した本人のスキルごとの再使用時間を短縮（上限60%）", false),
+                    SkillPassiveType.ElementPierce => ("%", "相手の正の属性耐性を割合で無視（弱点は作らない）", false),
+                    SkillPassiveType.FollowUp => ("%", "通常攻撃で追加打撃（元の実ダメージの25%、0.5秒に1回まで）", false),
+                    SkillPassiveType.ExecuteDamage => ("%", "相手の残りHP30%以下で有効", false),
+                    SkillPassiveType.OpeningDamage => ("%", "相手の残りHP90%以上で有効", false),
+                    SkillPassiveType.WoundedDamage => ("%", "自分の残りHP35%以下で有効", false),
+                    SkillPassiveType.GuardAtFull => ("%", "自分の残りHP90%以上で有効", false),
+                    SkillPassiveType.LifeDrain => ("%", "直接攻撃の実ダメージから吸収（1ヒットで最大HPの2%まで）", false),
+                    SkillPassiveType.BossSlayer => ("%", "ボスへの直接ダメージに適用", false),
+                    SkillPassiveType.HealthyDamage => ("%", "自分の残りHP80%以上で有効", false),
+                    SkillPassiveType.LastStandGuard => ("%", "自分の残りHP35%以下で有効", false),
+                    SkillPassiveType.KillMaterialFlat => ("個", "本人が倒した敵の固有素材がドロップした時に加算（合計＋5個まで）", false),
+                    SkillPassiveType.KillExperiencePercent => ("%", "本人がとどめを刺した敵の討伐経験値を増量（最大40%）", false),
+                    SkillPassiveType.KillGoldPercent => ("%", "本人がとどめを刺した敵の討伐ゴールドを増量（最大50%）", false),
                     _ => ("%", null, false)
                 };
                 text.Append(' ').Append(Signed(amount, unit));
@@ -396,6 +409,7 @@ namespace MixMaster.UI
             "風属性耐性", "雷属性耐性", "光属性耐性", "闇属性耐性", "全属性耐性", "近接攻撃タイプになる",
             "遠距離攻撃タイプになる", "配合成功率", "武器取得数", "称号抽選回数", "敵リスポーン速度",
             "ダンジョン素材獲得量", "レイドボス与ダメージ", "ファーム経験値率", "討伐ゴールド",
-            "討伐経験値", "スキル回復量", "スキル消費MP軽減", "スキル再使用短縮");
+            "討伐経験値", "スキル回復量", "スキル消費MP軽減", "スキル再使用短縮",
+            "属性耐性貫通", "連撃確率", "瀕死の敵への与ダメージ", "無傷に近い敵への与ダメージ", "背水時の与ダメージ", "初動の被ダメージ軽減", "攻撃時のHP吸収", "ボスへの与ダメージ", "余力時の与ダメージ", "瀕死時の被ダメージ軽減", "とどめ時の素材獲得量", "とどめ時の討伐経験値", "とどめ時の討伐ゴールド");
     }
 }

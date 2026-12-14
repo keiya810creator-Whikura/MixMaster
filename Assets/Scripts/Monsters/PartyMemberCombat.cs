@@ -831,7 +831,7 @@ namespace MixMaster.Monsters
             if (!isAlive || damage <= 0)
                 return 0;
 
-            damage = DamageCalculator.Randomize(damage);
+            damage = DamageCalculator.Randomize(skills?.TraitGuard(damage) ?? damage);
             long actual = Math.Min(currentHp, damage);
             skills?.NotifyDamage(SkillActor.ApplyingSkill);
             currentHp -= actual;

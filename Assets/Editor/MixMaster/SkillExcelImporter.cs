@@ -53,9 +53,16 @@ namespace MixMaster.EditorTools
                      temporary.Count(s => s.distribution == SkillDistribution.MonsterGeneric) < 2))
                     throw new InvalidDataException("置換する表には固有スキルと汎用スキル2種以上が必要です。");
 
-                // Validate every sprite, template and output before changing assets.
+                // Validate the full ID transition and all projectiles before changing assets.
+                var genericIdMoves = PrepareGenericIdMoves(temporary, existing);
                 var projectiles=SkillProjectilePrefabBuilder.Prepare(temporary,rows);
+                MoveGenericAssets(genericIdMoves);
                 SkillProjectilePrefabBuilder.SaveAll(projectiles);
+                foreach (var move in genericIdMoves)
+                {
+                    existing.Remove(move.oldId);
+                    existing.Add(move.newId, move.asset);
+                }
                 Directory.CreateDirectory("Assets/Data/Skills");Directory.CreateDirectory("Assets/Resources/Skills");AssetDatabase.Refresh();
                 var catalog=AssetDatabase.LoadAssetAtPath<SkillCatalogSO>(CatalogPath);
                 if(catalog==null){catalog=ScriptableObject.CreateInstance<SkillCatalogSO>();AssetDatabase.CreateAsset(catalog,CatalogPath);}
@@ -94,6 +101,85 @@ namespace MixMaster.EditorTools
             catch(Exception e){Debug.LogError("[SkillExcelImporter] "+e.Message);if(dialog)EditorUtility.DisplayDialog("スキル取り込み失敗",e.Message,"OK");else throw;}
             finally{foreach(var s in temporary)UnityEngine.Object.DestroyImmediate(s);}
         }
+        private sealed class GenericIdMove
+        {
+            public string oldId, newId;
+            public SkillSO asset;
+            public readonly List<(string from, string to)> paths = new List<(string from, string to)>();
+        }
+
+        private static List<GenericIdMove> PrepareGenericIdMoves(List<SkillSO> incoming, Dictionary<string,SkillSO> existing)
+        {
+            var oldAssets = existing.Values.Where(s => s.distribution == SkillDistribution.MonsterGeneric &&
+                SkillIdRules.IsLegacyGenericId(s.skillId)).ToList();
+            var incomingExpanded = incoming.Where(s => s.distribution == SkillDistribution.MonsterGeneric &&
+                SkillIdRules.IsExpandedGenericId(s.skillId)).ToDictionary(s => s.skillId);
+            bool hasExpanded = existing.Values.Any(s => s.distribution == SkillDistribution.MonsterGeneric &&
+                SkillIdRules.IsExpandedGenericId(s.skillId));
+            bool hasLegacyRows = incoming.Any(s => s.distribution == SkillDistribution.MonsterGeneric &&
+                SkillIdRules.IsLegacyGenericId(s.skillId));
+            bool hasNewOverlap = incoming.Any(s => s.distribution != SkillDistribution.MonsterGeneric &&
+                SkillIdRules.IsLegacyGenericId(s.skillId));
+            if (hasLegacyRows && (hasExpanded || incomingExpanded.Count != 0 || hasNewOverlap))
+                throw new InvalidDataException("旧汎用IDと新しいIDの表を混在できません。汎用ID 100000～101999の最新版を使用してください。");
+            if ((oldAssets.Count != 0 && (incomingExpanded.Count != 0 || hasNewOverlap) ||
+                hasNewOverlap && !hasExpanded) && incomingExpanded.Count != SkillIdRules.GenericCount)
+                throw new InvalidDataException("汎用IDの移行には100000～101999の全スキルを含む最新版の表が必要です。");
+
+            var moves = new List<GenericIdMove>();
+            if (incomingExpanded.Count == 0) return moves;
+            foreach (var asset in oldAssets)
+            {
+                string newId = SkillIdRules.ExpandLegacyGenericId(asset.skillId);
+                if (existing.ContainsKey(newId))
+                    throw new InvalidDataException("新旧の汎用スキルアセットが両方あります。既存の参照を守るため取り込みを停止しました: " + asset.skillId + " → " + newId);
+                var move = new GenericIdMove { oldId = asset.skillId, newId = newId, asset = asset };
+                AddValidatedMove(move, AssetDatabase.GetAssetPath(asset), "Assets/Data/Skills/Skill_" + newId + ".asset");
+                string oldPrefabPath = SkillProjectilePrefabBuilder.OutputFolder + "/" + move.oldId + ".prefab";
+                if (AssetDatabase.LoadAssetAtPath<GameObject>(oldPrefabPath) != null)
+                    AddValidatedMove(move, oldPrefabPath, SkillProjectilePrefabBuilder.OutputFolder + "/" + newId + ".prefab");
+                moves.Add(move);
+            }
+            return moves;
+        }
+
+        private static void AddValidatedMove(GenericIdMove move, string from, string to)
+        {
+            if (from == to) return; // Can happen when retrying after a prefab write error.
+            string error = AssetDatabase.ValidateMoveAsset(from, to);
+            if (!string.IsNullOrEmpty(error)) throw new InvalidDataException("スキルの移動先が使えません: " + to + " / " + error);
+            move.paths.Add((from, to));
+        }
+
+        private static void MoveGenericAssets(List<GenericIdMove> moves)
+        {
+            if (moves.Count == 0) return;
+            var completed = new List<(string from, string to)>();
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                foreach (var move in moves)
+                    foreach (var path in move.paths)
+                    {
+                        string error = AssetDatabase.MoveAsset(path.from, path.to);
+                        if (!string.IsNullOrEmpty(error))
+                            throw new IOException("汎用スキルのID移行に失敗: " + path.from + " → " + path.to + " / " + error);
+                        completed.Add(path);
+                    }
+            }
+            catch
+            {
+                for (int i = completed.Count - 1; i >= 0; i--)
+                {
+                    var path = completed[i];
+                    string error = AssetDatabase.MoveAsset(path.to, path.from);
+                    if (!string.IsNullOrEmpty(error)) Debug.LogError("[SkillExcelImporter] 移動の復元に失敗: " + path.to + " / " + error);
+                }
+                throw;
+            }
+            finally { AssetDatabase.StopAssetEditing(); }
+        }
+
         private static string Cell(Dictionary<string,string> r,string key,bool required=false)
         {
             if(r.TryGetValue(key,out string v)&&!string.IsNullOrWhiteSpace(v))return v.Trim();
@@ -139,6 +225,11 @@ namespace MixMaster.EditorTools
                         if(type==SkillPassiveType.None)continue;
                         double amount=Number(r,key+"効果量");
                         if((type==SkillPassiveType.WeaponCount||type==SkillPassiveType.TitleRolls)&&(amount!=Math.Floor(amount)||amount>1000))throw new InvalidDataException(key+"回数は0～1000の整数です。");
+                        if (type == SkillPassiveType.KillMaterialFlat && (amount != Math.Floor(amount) || amount > 5))
+                            throw new InvalidDataException(key + "とどめ時の素材追加は1～5の整数で指定してください。");
+                        if (type >= SkillPassiveType.ElementPierce && type != SkillPassiveType.KillMaterialFlat &&
+                            (double.IsNaN(amount) || double.IsInfinity(amount) || amount > 100d))
+                            throw new InvalidDataException(key + "固有パッシブの割合は0より大きく100以下で指定してください。");
                         if (type == SkillPassiveType.FarmExperience && amount != Math.Floor(amount))
                             throw new InvalidDataException(key + "ファーム経験値率は整数のポイントで指定してください。");
                         if(type!=SkillPassiveType.Melee&&type!=SkillPassiveType.Ranged&&amount<=0)throw new InvalidDataException(key+"効果量は0より大きい値です。");
@@ -238,7 +329,8 @@ namespace MixMaster.EditorTools
             }
             catch{UnityEngine.Object.DestroyImmediate(s);throw;}
         }
-        public static readonly string[] PassiveNames={"なし","最大HP","最大MP","攻撃力","魔法攻撃力","防御力","魔法防御力","移動速度","攻撃速度","攻撃範囲","会心率","会心倍率","素材ドロップ率","装備ドロップ率","火属性耐性","水属性耐性","風属性耐性","雷属性耐性","光属性耐性","闇属性耐性","全属性耐性","近接攻撃タイプ","遠距離攻撃タイプ","配合確率","武器取得数","称号抽選回数","敵リスポーン速度","ダンジョン素材獲得量","レイドボス与ダメージ","ファーム経験値率","討伐ゴールド","討伐経験値","スキル回復量","スキル消費MP軽減","スキル再使用短縮"};
+        public static readonly string[] PassiveNames={"なし","最大HP","最大MP","攻撃力","魔法攻撃力","防御力","魔法防御力","移動速度","攻撃速度","攻撃範囲","会心率","会心倍率","素材ドロップ率","装備ドロップ率","火属性耐性","水属性耐性","風属性耐性","雷属性耐性","光属性耐性","闇属性耐性","全属性耐性","近接攻撃タイプ","遠距離攻撃タイプ","配合確率","武器取得数","称号抽選回数","敵リスポーン速度","ダンジョン素材獲得量","レイドボス与ダメージ","ファーム経験値率","討伐ゴールド","討伐経験値","スキル回復量","スキル消費MP軽減","スキル再使用短縮",
+            "ElementPierce", "FollowUp", "ExecuteDamage", "OpeningDamage", "WoundedDamage", "GuardAtFull", "LifeDrain", "BossSlayer", "HealthyDamage", "LastStandGuard", "KillMaterialFlat", "KillExperiencePercent", "KillGoldPercent"};
         public static readonly string[] MotionTypes={"直進","追尾","拡大直進","その場","ブーメラン","周回後に射出","蛇行","加速","減速停止","遅延追尾","螺旋","往復","感応地雷","収束成長","爆発"};
         public static readonly (ProjectileMotionOption option,string column)[] AdvancedMotionColumns={
             (ProjectileMotionOption.MoveType,"移動タイプ"),(ProjectileMotionOption.TurnSpeed,"追尾旋回速度"),

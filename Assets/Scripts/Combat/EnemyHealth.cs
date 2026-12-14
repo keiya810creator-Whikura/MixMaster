@@ -157,7 +157,9 @@ namespace MixMaster.Combat
         {
             ElementResistanceSet values = GetComponent<SkillActor>()?.Stats.resistances
                 ?? GetComponent<MonsterRuntimeSetup>()?.CurrentStats?.resistances;
-            return DamageCalculator.Resistance(values, source != null ? source.attackElement : ElementType.None);
+            var element = source?.attackElement ?? ElementType.None;
+            var resistance = DamageCalculator.Resistance(values, element);
+            return SkillActor.FromSource(source, gameObject.scene)?.TraitResistance(resistance, element) ?? resistance;
         }
 
         public long TakeDamage(long damage)
@@ -177,26 +179,34 @@ namespace MixMaster.Combat
         public long TakeDamage(long damage, MaterialDropSourceInfo sourceInfo, DamageFeedback feedback) =>
             TakeDamage(damage, sourceInfo, feedback, null);
 
+        internal long TakeDamage(long damage, MaterialDropSourceInfo sourceInfo, DamageFeedback feedback, bool directSkillHit) =>
+            TakeDamage(damage, sourceInfo, feedback, null, directSkillHit);
+
         private long TakeDamage(long damage, MaterialDropSourceInfo sourceInfo, DamageFeedback feedback,
-            EquipmentOptionKind? normalAttack)
+            EquipmentOptionKind? normalAttack, bool directSkillHit = false, bool followUp = false)
         {
             if (!IsAlive || damage <= 0)
                 return 0;
 
             var attacker = SkillActor.FromSource(sourceInfo, gameObject.scene);
-            if (!SkillActor.AllowNormalHit(sourceInfo, attacker)) return 0;
+            if (!followUp && !SkillActor.AllowNormalHit(sourceInfo, attacker)) return 0;
+            bool directHit = normalAttack.HasValue || directSkillHit;
+            if (!followUp)
+            {
 
-            string owner = EquipmentDropOptions.Owner(sourceInfo);
-            double bonus = normalAttack.HasValue ? EquipmentDropOptions.Bonus(owner, normalAttack.Value) : 0d;
-            if (feedback.IsWeakness) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.Weakness);
-            if (IsBoss) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.BossDamage);
-            damage = SkillPassiveRules.Increase(damage, bonus);
-            if (sourceInfo?.sourceType == MaterialDropSourceType.Player)
-                damage = RegionDeliveryManager.PlayerDamage(damage, DungeonRole, feedback.IsWeakness, sourceInfo.isSkill);
+                string owner = EquipmentDropOptions.Owner(sourceInfo);
+                double bonus = normalAttack.HasValue ? EquipmentDropOptions.Bonus(owner, normalAttack.Value) : 0d;
+                if (feedback.IsWeakness) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.Weakness);
+                if (IsBoss) bonus += EquipmentDropOptions.Bonus(owner, EquipmentOptionKind.BossDamage);
+                if (directHit && attacker != null) bonus += attacker.TraitDamageBonus(CurrentHp / (double)Math.Max(1L, MaxHp), IsBoss) * 100d;
+                damage = SkillPassiveRules.Increase(damage, bonus);
+                if (sourceInfo?.sourceType == MaterialDropSourceType.Player)
+                    damage = RegionDeliveryManager.PlayerDamage(damage, DungeonRole, feedback.IsWeakness, sourceInfo.isSkill);
 
-            if (RaidDamageFeedback && attacker != null && !attacker.IsEnemy)
-                damage = SkillPassiveRules.Increase(damage, attacker.RaidDamageBonus);
-            damage = DamageCalculator.Randomize(damage);
+                if (RaidDamageFeedback && attacker != null && !attacker.IsEnemy)
+                    damage = SkillPassiveRules.Increase(damage, attacker.RaidDamageBonus);
+                damage = DamageCalculator.Randomize(damage);
+            }
             if (!IsTrainingTarget) GameJournalManager.Instance?.RecordDamage(damage, sourceInfo);
 
             // The killing blow must identify its own attacker.
@@ -215,7 +225,7 @@ namespace MixMaster.Combat
 
             // Show the full hit, including overkill; HP loss stays capped.
             DamagePopupText.Show(
-                transform.position,
+                followUp ? transform.position + new Vector3(.32f, .18f, 0f) : transform.position,
                 damage,
                 sourceInfo != null
                     ? sourceInfo.sourceType
@@ -233,6 +243,14 @@ namespace MixMaster.Combat
 
             if (CurrentHp <= 0)
                 Die();
+
+            if (!IsTrainingTarget && !followUp && directHit && attacker != null)
+            {
+                attacker.TraitDrain(actualDamage);
+                if (IsAlive && normalAttack.HasValue && sourceInfo?.isSkill == false &&
+                    actualDamage >= 4L && attacker.TryTraitFollowUp())
+                    actualDamage += TakeDamage(actualDamage / 4, sourceInfo, default, null, false, true);
+            }
 
             return actualDamage;
         }
