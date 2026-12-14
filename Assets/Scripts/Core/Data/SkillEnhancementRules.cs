@@ -51,7 +51,7 @@ namespace MixMaster.Core
 
         public static double PassiveAmount(SkillPassive passive, double multiplier) =>
             IsNumericPassive(passive.type)
-                ? Scale(passive.amount, multiplier, passive.type is SkillPassiveType.WeaponCount or SkillPassiveType.TitleRolls)
+                ? Scale(passive.amount, multiplier, passive.type is SkillPassiveType.WeaponCount or SkillPassiveType.TitleRolls or SkillPassiveType.KillMaterialFlat)
                 : passive.amount;
 
         public static long Power(SkillSO skill, long stat, float projectileScale, int rank)

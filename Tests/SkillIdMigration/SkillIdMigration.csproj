@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Core/Data/SkillIdRules.cs" />
+    <Compile Include="../../Assets/Scripts/Core/Data/SkillCatalogSO.cs" />
+    <Compile Include="../../Assets/Scripts/Core/Data/SkillModels.cs" />
+    <Compile Include="../../Assets/Scripts/Core/Data/PartyPresetData.cs" />
+  </ItemGroup>
+</Project>

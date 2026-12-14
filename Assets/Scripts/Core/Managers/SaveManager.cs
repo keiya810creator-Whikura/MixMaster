@@ -346,7 +346,9 @@ namespace MixMaster.Core
         private void Apply(GameSaveData data)
         {
             GetComponent<RegionDeliveryManager>()?.Restore(data);
-            GetComponent<SkillProgressionManager>()?.UpgradeMonsterSkillDistribution(data);
+            var skillProgression = GetComponent<SkillProgressionManager>();
+            skillProgression?.UpgradeMonsterSkillDistribution(data);
+            skillProgression?.UpgradeSavedGenericSkillIds(data);
             GetComponent<GameJournalManager>()?.Restore(data.journal);
             // Apply display preferences before restoring combat/party actors.
             GetComponent<DisplaySettingsManager>()?.Restore(data.displaySettings);
@@ -469,7 +471,7 @@ namespace MixMaster.Core
             ConsumableManager consumables = GetComponent<ConsumableManager>();
             GetComponent<PurchaseManager>()?.Restore(data.purchases);
             if (consumables != null) consumables.Restore(data.consumables);
-            GetComponent<SkillProgressionManager>()?.Restore(data.skills);
+            skillProgression?.Restore(data.skills);
             GetComponent<PartyPresetManager>()?.Restore(data.partyPresets);
             GetComponent<EncyclopediaManager>()?.Restore(data.defeatedMonsterIds);
             GetComponent<EncyclopediaManager>()?.RestoreRewardClaims(data.claimedCollectionRewards);

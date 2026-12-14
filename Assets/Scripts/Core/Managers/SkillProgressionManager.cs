@@ -9,7 +9,8 @@ namespace MixMaster.Core
     {
         public static SkillProgressionManager Instance { get; private set; }
         public const int SlotCount = 5;
-        private static readonly string[] StartingPlayerSkills = { "10208", "10200", "10225" };
+        private static readonly string[] StartingPlayerSkills = { "100008", "100000", "100025" };
+        private static readonly string[] LegacyStartingPlayerSkills = { "10208", "10200", "10225" };
         private SkillSaveData data = new SkillSaveData();
         private readonly Dictionary<(string owner, string skill), SkillEnhancement> enhancements =
             new Dictionary<(string owner, string skill), SkillEnhancement>();
@@ -25,11 +26,12 @@ namespace MixMaster.Core
         private bool saveMigratedDistribution;
         private float saveAt;
         public int Revision { get; private set; }
+        private static readonly int PassiveTypeCount = ((SkillPassiveType[])Enum.GetValues(typeof(SkillPassiveType))).Length;
         private sealed class PassiveSummary
         {
             public int frame = -1, revision = -1, attackStyle = -1;
             public bool affectsStats;
-            public readonly double[] values = new double[(int)SkillPassiveType.CooldownReduction + 1];
+            public readonly double[] values = new double[PassiveTypeCount];
             public readonly HashSet<string> seen = new HashSet<string>();
         }
         private readonly Dictionary<string, PassiveSummary> passiveSummaries = new Dictionary<string, PassiveSummary>();
@@ -81,18 +83,24 @@ namespace MixMaster.Core
             if (species != null && catalog.UsesMonsterSkillDistribution)
             {
                 var signature = catalog.GetMonsterSignature(species.monsterId);
+                var signaturePassive = catalog.GetMonsterSignaturePassive(species.monsterId);
+                if (signature != null && signaturePassive != null) return new[] { signature, signaturePassive };
                 if (signature != null) return new[] { signature };
+                if (signaturePassive != null) return new[] { signaturePassive };
             }
             return (IReadOnlyList<SkillSO>)(species != null ? species.availableSkills : catalog.humanSkills)
                 ?? Array.Empty<SkillSO>();
         }
         internal void InitializeStartingPlayerSkills()
         {
-            for (int slotIndex = 0; slotIndex < StartingPlayerSkills.Length; slotIndex++)
+            // This code can ship ahead of the optional table import.
+            var startingSkills = Catalog?.UsesExpandedGenericIds == true ? StartingPlayerSkills : LegacyStartingPlayerSkills;
+            for (int slotIndex = 0; slotIndex < startingSkills.Length; slotIndex++)
             {
-                string id = StartingPlayerSkills[slotIndex];
+                string id = startingSkills[slotIndex];
                 var skill = Catalog?.Get(id);
-                if (skill == null || !skill.executable || data.playerLearned.Contains(id)) continue;
+                if (skill == null || !skill.executable || skill.distribution != SkillDistribution.MonsterGeneric ||
+                    data.playerLearned.Contains(id)) continue;
                 data.playerLearned.Add(id);
                 SetSlot("player", slotIndex, new SkillSlot { skillId = id, trigger = SkillTrigger.Manual });
             }
@@ -140,6 +148,12 @@ namespace MixMaster.Core
                         actor.skills = new List<SkillSlot>(SlotCount);
                         for (int i = 0; i < SlotCount; i++) actor.skills.Add(new SkillSlot());
                     }
+        }
+
+        internal void UpgradeSavedGenericSkillIds(GameSaveData save)
+        {
+            if (Catalog?.UsesExpandedGenericIds == true && SkillIdRules.UpgradeSavedGenericIds(save))
+                saveMigratedDistribution = true;
         }
 
         public bool Learned(string owner, string id) => owner == "player" ? data.playerLearned.Contains(id) : Record(owner)?.learnedSkillIds?.Contains(id) == true;
@@ -392,7 +406,8 @@ namespace MixMaster.Core
                 var skill = string.IsNullOrWhiteSpace(id) ? null : Catalog.Get(id);
                 if (skill != null && skill.executable && !pool.Contains(id) && !child.inheritedSkillIds.Contains(id) &&
                     child.learnedSkillIds?.Contains(id) != true && child.innateGenericSkillIds?.Contains(id) != true &&
-                    Catalog.GetMonsterSignature(child.monsterId) != skill)
+                    Catalog.GetMonsterSignature(child.monsterId) != skill &&
+                    Catalog.GetMonsterSignaturePassive(child.monsterId) != skill)
                     pool.Add(id);
             }
             while (child.inheritedSkillIds.Count < 3 && pool.Count > 0)
@@ -422,6 +437,8 @@ namespace MixMaster.Core
         {
             if (Catalog != null && Catalog.UsesMonsterSkillDistribution)
                 data.usesMonsterSkillDistribution = true;
+            if (Catalog?.UsesExpandedGenericIds == true)
+                data.usesExpandedGenericIds = true;
             data.enhancements.RemoveAll(entry =>
             {
                 if (entry.ownerId == "player" || Record(entry.ownerId) != null) return false;

@@ -74,6 +74,10 @@ namespace MixMaster.Monsters
                 quantity = RegionDeliveryManager.MaterialDropAmount(
                     quantity, enemy.DungeonRole, RegionDeliveryManager.IsField);
 
+            if (enemy != null && !enemy.RaidDamageFeedback)
+                quantity = SkillPassiveRules.KillerMaterial(quantity,
+                    SkillPassiveRules.KillerValue(source, SkillPassiveType.KillMaterialFlat));
+
             if (quantity <= 0L)
                 return;
 

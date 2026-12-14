@@ -361,7 +361,8 @@ namespace MixMaster.Combat
 
             long before = playerManager.CurrentHp;
             damage = EquipmentDropOptions.Guard(damage, "player", bossAttack);
-            playerManager.TakeDamage(RegionDeliveryManager.Guard(damage, role));
+            damage = RegionDeliveryManager.Guard(damage, role);
+            playerManager.TakeDamage(GetComponent<SkillActor>()?.TraitGuard(damage) ?? damage);
             long actualDamage = Math.Max(0L, before - playerManager.CurrentHp);
             DamagePopupText.Show(transform.position, actualDamage, true, new DamageFeedback(isCritical, resistance < 0f));
 
@@ -403,7 +404,8 @@ namespace MixMaster.Combat
 
             long before = playerManager.CurrentHp;
             damage = EquipmentDropOptions.Guard(damage, "player", bossAttack);
-            playerManager.TakeDamage(RegionDeliveryManager.Guard(damage, role));
+            damage = RegionDeliveryManager.Guard(damage, role);
+            playerManager.TakeDamage(GetComponent<SkillActor>()?.TraitGuard(damage) ?? damage);
 
             long actualDamage =
                 Math.Max(0L, before - playerManager.CurrentHp);

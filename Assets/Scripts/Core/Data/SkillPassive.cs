@@ -12,7 +12,11 @@ namespace MixMaster.Core
         FireResistance, WaterResistance, WindResistance, LightningResistance, LightResistance,
         DarkResistance, AllResistance, Melee, Ranged, BreedingChance, WeaponCount, TitleRolls,
         RespawnSpeed, DungeonMaterials, RaidDamage, FarmExperience, DefeatGold, DefeatExperience,
-        HealingPower, MpCostReduction, CooldownReduction
+        HealingPower, MpCostReduction, CooldownReduction,
+        // Append only: enum values are serialized in existing SkillSO assets.
+        ElementPierce, FollowUp, ExecuteDamage, OpeningDamage, WoundedDamage,
+        GuardAtFull, LifeDrain, BossSlayer, HealthyDamage, LastStandGuard,
+        KillMaterialFlat, KillExperiencePercent, KillGoldPercent
     }
     [Serializable] public sealed class SkillPassive { public SkillPassiveType type; public double amount; }
     public static class SkillPassiveRules
@@ -24,6 +28,24 @@ namespace MixMaster.Core
             decimal value = amount * (1m + (decimal)bonus / 100m);
             return value >= long.MaxValue ? long.MaxValue : (long)value;
         }
+
+        // Attribute a bonus to the actual lethal hit, never to the current party slot.
+        internal static double KillerValue(MaterialDropSourceInfo source, SkillPassiveType type)
+        {
+            string owner = source?.sourceType switch
+            {
+                MaterialDropSourceType.Player => "player",
+                MaterialDropSourceType.Party1 or MaterialDropSourceType.Party2 or MaterialDropSourceType.Party3 =>
+                    source.ownedMonsterUniqueId,
+                _ => null
+            };
+            return string.IsNullOrEmpty(owner) ? 0d : SkillProgressionManager.Instance?.PassiveValue(owner, type) ?? 0d;
+        }
+
+        internal static long KillerMaterial(long quantity, double bonus) =>
+            quantity > 0 && bonus > 0d
+                ? LongMath.SaturatingAdd(quantity, (long)Math.Min(5d, bonus))
+                : quantity;
 
         public static double SkillCostMultiplier(double reduction) =>
             1d - Math.Min(60d, Math.Max(0d, reduction)) / 100d;

@@ -93,6 +93,7 @@ namespace MixMaster.Monsters
         private void HandleDefeated(EnemyHealth defeatedEnemy)
         {
             if (monsterDefinition == null) return;
+            var killer = defeatedEnemy?.LastHitSource;
             bool firstDefeat = EncyclopediaManager.Instance?.RecordDefeat(monsterDefinition.monsterId) == true;
             if (RaidRewardsOnly) return;
             if (monsterDropController != null && monsterDropController.isActiveAndEnabled)
@@ -120,6 +121,8 @@ namespace MixMaster.Monsters
 
                 goldReward = SkillPassiveRules.Increase(goldReward,
                     SkillProgressionManager.PartyBonus(SkillPassiveType.DefeatGold));
+                goldReward = SkillPassiveRules.Increase(goldReward,
+                    System.Math.Min(50d, SkillPassiveRules.KillerValue(killer, SkillPassiveType.KillGoldPercent)));
 
                 goldReward = RegionDeliveryManager.Add(goldReward, DeliveryBonus.DefeatGold);
                 if (strongFieldEnemy)
@@ -137,9 +140,6 @@ namespace MixMaster.Monsters
             // Intimacy is credited to the individual that dealt the
             // lethal hit, not every party member. This also runs for
             // enemies that do not grant normal EXP.
-            MaterialDropSourceInfo killer = defeatedEnemy != null
-                ? defeatedEnemy.LastHitSource
-                : MaterialDropSourceInfo.Unknown();
             MonsterManager killerMonsters = RewardMonsters();
             if (killerMonsters != null &&
                 killer != null &&
@@ -159,6 +159,8 @@ namespace MixMaster.Monsters
             reward = SkillPassiveRules.Increase(reward,
                 SkillProgressionManager.PartyBonus(SkillPassiveType.DefeatExperience) +
                 EquipmentDropOptions.PartyBonus(EquipmentOptionKind.Experience));
+            reward = SkillPassiveRules.Increase(reward,
+                System.Math.Min(40d, SkillPassiveRules.KillerValue(killer, SkillPassiveType.KillExperiencePercent)));
 
             if (strongFieldEnemy)
                 reward = RegionDeliveryManager.Scale(reward, DeliveryBonus.StrongEnemyExperience);

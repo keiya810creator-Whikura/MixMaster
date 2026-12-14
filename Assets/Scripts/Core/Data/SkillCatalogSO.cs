@@ -17,6 +17,7 @@ namespace MixMaster.Core
         private List<SkillSO> indexedSkills;
         private int indexedCount = -1;
         private bool hasSignatures;
+        private int expandedGenericCount, legacyGenericCount;
 
         public void InvalidateIndex() => indexedCount = -1;
 
@@ -26,6 +27,15 @@ namespace MixMaster.Core
             {
                 EnsureIndex();
                 return hasSignatures && genericMonsterSkills.Count >= 2;
+            }
+        }
+
+        internal bool UsesExpandedGenericIds
+        {
+            get
+            {
+                EnsureIndex();
+                return expandedGenericCount == SkillIdRules.GenericCount && legacyGenericCount == 0;
             }
         }
 
@@ -45,15 +55,26 @@ namespace MixMaster.Core
             return byId.TryGetValue(id, out var result) ? result : null;
         }
 
-        internal SkillSO GetMonsterSignature(string monsterId)
-        {
-            if (string.IsNullOrEmpty(monsterId) || !monsterId.StartsWith("MON_", StringComparison.OrdinalIgnoreCase) ||
-                !int.TryParse(monsterId.Substring(4), NumberStyles.None, CultureInfo.InvariantCulture, out int number))
-                return null;
+        internal SkillSO GetMonsterSignature(string monsterId) =>
+            TrySpeciesNumber(monsterId, out int number)
+                ? GetSignature(number.ToString(CultureInfo.InvariantCulture), SkillCategory.Active) : null;
 
-            var skill = Get(number.ToString(CultureInfo.InvariantCulture));
-            return skill != null && skill.executable && skill.distribution == SkillDistribution.MonsterSignature
-                ? skill : null;
+        internal SkillSO GetMonsterSignaturePassive(string monsterId) =>
+            TrySpeciesNumber(monsterId, out int number)
+                ? GetSignature(SkillIdRules.SignaturePassiveId(number), SkillCategory.Passive) : null;
+
+        private SkillSO GetSignature(string skillId, SkillCategory category)
+        {
+            var skill = Get(skillId);
+            return skill != null && skill.executable && skill.distribution == SkillDistribution.MonsterSignature &&
+                skill.category == category ? skill : null;
+        }
+
+        private static bool TrySpeciesNumber(string monsterId, out int number)
+        {
+            number = 0;
+            return !string.IsNullOrEmpty(monsterId) && monsterId.StartsWith("MON_", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(monsterId.Substring(4), NumberStyles.None, CultureInfo.InvariantCulture, out number);
         }
 
         private void EnsureIndex()
@@ -65,12 +86,17 @@ namespace MixMaster.Core
             byId.Clear();
             genericMonsterSkills.Clear();
             hasSignatures = false;
+            expandedGenericCount = legacyGenericCount = 0;
             if (skills == null) return;
             foreach (var skill in skills)
             {
                 if (skill == null || string.IsNullOrEmpty(skill.skillId) || !byId.TryAdd(skill.skillId, skill)) continue;
                 if (skill.executable && skill.distribution == SkillDistribution.MonsterGeneric)
+                {
                     genericMonsterSkills.Add(skill);
+                    if (SkillIdRules.IsExpandedGenericId(skill.skillId)) expandedGenericCount++;
+                    if (SkillIdRules.IsLegacyGenericId(skill.skillId)) legacyGenericCount++;
+                }
                 hasSignatures |= skill.executable && skill.distribution == SkillDistribution.MonsterSignature;
             }
         }
