@@ -19,7 +19,6 @@ namespace MixMaster.Combat
             public float until, next;
             public int stacks = 1;
             public long tickDamage;
-            public int enhancementRank;
             public MaterialDropSourceInfo source;
         }
         public static readonly List<SkillActor> Active = new List<SkillActor>();
@@ -516,7 +515,7 @@ namespace MixMaster.Combat
             if(Has(SkillAilment.Confusion))return candidate!=this;
             return (candidate.IsEnemy==IsEnemy)==(skill.targetType==SkillTargetType.SingleAlly);
         }
-        public void Execute(SkillSO s, SkillActor selected, Vector3 center, CharacterStats powerStats, MaterialDropSourceInfo source, HashSet<SkillActor> affected = null, float powerScale = 1, float areaRadiusOverride = -1)
+        public void Execute(SkillSO s, SkillActor selected, Vector3 center, CharacterStats powerStats, MaterialDropSourceInfo source, HashSet<SkillActor> affected = null, float powerScale = 1, float areaRadiusOverride = -1, int usedHitSlots = 0)
         {
             var targets = new List<SkillActor>();
             if (s.application == SkillApplication.Self && areaRadiusOverride<0) targets.Add(this);
@@ -525,9 +524,14 @@ namespace MixMaster.Combat
             {
                 bool allies=s.application==SkillApplication.AlliesInArea||(areaRadiusOverride>=0&&(s.targetType==SkillTargetType.SingleAlly||s.application==SkillApplication.Self));
                 foreach (var a in Active)
-                    if (a != null && a.Alive && a.gameObject.scene == gameObject.scene && (Has(SkillAilment.Confusion) || ((a.IsEnemy == IsEnemy) == allies)) && Vector2.Distance(center,a.transform.position) <= (areaRadiusOverride>=0?areaRadiusOverride:s.radius)) targets.Add(a);
+                    if (a != null && a.Alive && (affected == null || !affected.Contains(a)) &&
+                        a.gameObject.scene == gameObject.scene && (Has(SkillAilment.Confusion) || ((a.IsEnemy == IsEnemy) == allies)) && Vector2.Distance(center,a.transform.position) <= (areaRadiusOverride>=0?areaRadiusOverride:s.radius)) targets.Add(a);
                 targets.Sort((a,b) => { int d=(a.transform.position-center).sqrMagnitude.CompareTo((b.transform.position-center).sqrMagnitude); return d!=0?d:a.GetInstanceID().CompareTo(b.GetInstanceID()); });
-                if (areaRadiusOverride<0&&s.hitLimit > 0 && targets.Count > s.hitLimit) targets.RemoveRange(s.hitLimit,targets.Count-s.hitLimit);
+                if (s.hitLimit > 0)
+                {
+                    int remaining = SkillMath.RemainingAreaTargets(s.hitLimit, usedHitSlots);
+                    if (targets.Count > remaining) targets.RemoveRange(remaining, targets.Count - remaining);
+                }
             }
             if (targets.Count == 0) return;
 
@@ -589,7 +593,8 @@ namespace MixMaster.Combat
         }
         public void AddStatus(string key, SkillAffix e, MaterialDropSourceInfo source, int enhancementRank = 0)
         {
-            if (e == null || e.type == SkillAffixType.None || !Alive || UnityEngine.Random.value * 100 >= e.chance) return;
+            if (e == null || e.type == SkillAffixType.None || !Alive || !(e.chance > 0f)) return;
+            if (e.chance < 100f && !SkillMath.RollPercent(e.chance, UnityEngine.Random.value)) return;
             long TickDamage() => SkillEnhancementRules.WholeAmount(
                 e.change == SkillChange.MaxHpPercent ? Stats.maxHp * e.amount / 100d : e.amount,
                 enhancementRank);
@@ -598,19 +603,16 @@ namespace MixMaster.Combat
             {
                 if (e.stacking == SkillStacking.Ignore) return;
                 if (e.stacking == SkillStacking.Stack) active.stacks = Math.Min(e.stackLimit,active.stacks+1);
-                if (active.enhancementRank != enhancementRank)
-                {
-                    active.effect = e;
-                    active.enhancementRank = enhancementRank;
-                    active.tickDamage = TickDamage();
-                    active.source = source?.Clone();
-                }
+                // A successful refresh belongs to the new caster even at the same enhancement rank.
+                active.effect = e;
+                active.tickDamage = TickDamage();
+                active.source = source?.Clone();
                 active.until = Time.time + e.duration; cachedFrame=-1;
                 DamagePopupText.ShowStatus(transform.position,e,active.stacks); return;
             }
             statuses.RemoveAll(x=>x.key==key);
             statuses.Add(new Status { key=key,effect=e,until=Time.time+e.duration,next=Time.time+e.interval,
-                tickDamage=TickDamage(),enhancementRank=enhancementRank,source=source?.Clone() }); cachedFrame=-1;
+                tickDamage=TickDamage(),source=source?.Clone() }); cachedFrame=-1;
             DamagePopupText.ShowStatus(transform.position,e);
         }
         private void Heal(long amount) { if (enemy != null) enemy.Heal(amount); else if (party != null) party.Heal(amount); else player?.Heal(amount); }
