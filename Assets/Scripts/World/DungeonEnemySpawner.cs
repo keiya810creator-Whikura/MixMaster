@@ -8,9 +8,9 @@ using UnityEngine;
 namespace MixMaster.World
 {
     /// <summary>
-    /// One-time room monster placement. Existing field EnemySpawnPoints
-    /// remain untouched. Boss and miniboss kills are observed for
-    /// the later treasure/result phase without awarding treasure early.
+    /// Seeded placement is planned at generation; each room spawns once
+    /// when the player first steps into it. Field EnemySpawnPoints and
+    /// dungeon boss/treasure rules are unchanged.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DungeonEnemySpawner : MonoBehaviour
@@ -40,9 +40,29 @@ namespace MixMaster.World
         private DungeonManager dungeon;
         private bool finalBossReported;
         private int remainingDangerEnemies;
-        private int dangerEnemyLevel;
-        private readonly List<(MonsterSO monster, Vector2Int offset)> dangerSpawns =
-            new List<(MonsterSO monster, Vector2Int offset)>();
+        private readonly struct PlannedEnemy
+        {
+            public readonly MonsterSO Definition;
+            public readonly Vector2Int Offset;
+            public readonly int Level;
+            public readonly DungeonEnemyRole Role;
+            public readonly float SizeMultiplier;
+            public readonly int HpMultiplier;
+
+            public PlannedEnemy(MonsterSO definition, Vector2Int offset, int level,
+                DungeonEnemyRole role, float sizeMultiplier, int hpMultiplier)
+            {
+                Definition = definition;
+                Offset = offset;
+                Level = level;
+                Role = role;
+                SizeMultiplier = sizeMultiplier;
+                HpMultiplier = hpMultiplier;
+            }
+        }
+
+        private readonly Dictionary<DungeonRoom, List<PlannedEnemy>> pendingRooms =
+            new Dictionary<DungeonRoom, List<PlannedEnemy>>();
 
         // Receives only generated normal-enemy defeats, never field enemies.
         public event Action<MonsterSO, Vector3> NormalEnemyDefeated;
@@ -63,7 +83,7 @@ namespace MixMaster.World
             if (generator != null)
             {
                 generator.DungeonMapReady += HandleMapReady;
-                generator.DangerRoomEntered += SpawnDangerRoom;
+                generator.RoomEntered += SpawnRoom;
             }
             if (dungeon != null)
                 dungeon.DungeonEnded += ClearTrackedEnemies;
@@ -74,7 +94,7 @@ namespace MixMaster.World
             if (generator != null)
             {
                 generator.DungeonMapReady -= HandleMapReady;
-                generator.DangerRoomEntered -= SpawnDangerRoom;
+                generator.RoomEntered -= SpawnRoom;
             }
             if (dungeon != null)
                 dungeon.DungeonEnded -= ClearTrackedEnemies;
@@ -146,6 +166,7 @@ namespace MixMaster.World
             int normalTotal = 0;
             int midTotal = 0;
             int finalTotal = 0;
+            int dangerTotal = 0;
             int baseLevel = Mathf.Max(1, map.normalMonsterLevel);
             int normalLevel = ScaleLevel(baseLevel, NormalLevelMultiplier, NormalMinimumLevelGain);
             int midBossLevel = ScaleLevel(baseLevel, 1.05m, 5);
@@ -159,21 +180,17 @@ namespace MixMaster.World
                 {
                     MonsterSO boss = map.bossMonster ??
                         (pool.Count > 0 ? pool[pool.Count - 1] : null);
-                    if (Spawn(boss, room, Vector2Int.zero,
-                        finalBossLevel,
-                        DungeonEnemyRole.FinalBoss, finalBossSizeMultiplier,
-                        finalBossHpMultiplier))
-                        finalTotal++;
+                    Plan(room, boss, Vector2Int.zero, finalBossLevel,
+                        DungeonEnemyRole.FinalBoss, finalBossSizeMultiplier, finalBossHpMultiplier);
+                    finalTotal++;
                 }
                 else if (midBossRoomIds.Contains(room.Index))
                 {
                     MonsterSO mid = pool.Count > 0
                         ? pool[random.Next(pool.Count)] : map.bossMonster;
-                    if (Spawn(mid, room, Vector2Int.zero,
-                        midBossLevel,
-                        DungeonEnemyRole.MidBoss, midBossSizeMultiplier,
-                        midBossHpMultiplier))
-                        midTotal++;
+                    Plan(room, mid, Vector2Int.zero, midBossLevel,
+                        DungeonEnemyRole.MidBoss, midBossSizeMultiplier, midBossHpMultiplier);
+                    midTotal++;
                 }
                 else if (pool.Count > 0)
                 {
@@ -195,8 +212,10 @@ namespace MixMaster.World
                         count++;
 
                     if (danger) count *= 2;
-                    if (danger)
-                        dangerEnemyLevel = ScaleLevel(3L * baseLevel, NormalLevelMultiplier, NormalMinimumLevelGain);
+                    int level = danger
+                        ? ScaleLevel(3L * baseLevel, NormalLevelMultiplier, NormalMinimumLevelGain)
+                        : normalLevel;
+                    DungeonEnemyRole role = danger ? DungeonEnemyRole.Danger : DungeonEnemyRole.Normal;
 
                     // Sample without replacement so a crowded room still
                     // reaches its requested count whenever it fits.
@@ -212,20 +231,18 @@ namespace MixMaster.World
                         int index = random.Next(i, offsets.Count);
                         (offsets[i], offsets[index]) = (offsets[index], offsets[i]);
                         MonsterSO chosen = roomPool[random.Next(roomPool.Count)];
-                        if (danger)
-                            dangerSpawns.Add((chosen, offsets[i]));
-                        else if (Spawn(chosen, room, offsets[i], normalLevel, DungeonEnemyRole.Normal, 1f, 1))
-                            normalTotal++;
+                        Plan(room, chosen, offsets[i], level, role, 1f, 1);
+                        if (danger) dangerTotal++;
+                        else normalTotal++;
                     }
                 }
             }
 
             if (logSpawnSummary)
                 Debug.Log("[DungeonEnemySpawner] " + map.mapId +
-                    " : 雑魚 " + normalTotal + " / 中ボス " + midTotal +
+                    " 出現予定: 雑魚 " + normalTotal + " / 中ボス " + midTotal +
                     " / 最終ボス " + finalTotal +
-                    " / 危険ルート予定数 " + dangerSpawns.Count +
-                    " (予定中ボス " + midCount + ")", this);
+                    " / 危険ルート " + dangerTotal, this);
         }
 
         private static int ScaleLevel(long baseLevel, decimal multiplier, int minimumGain)
@@ -235,18 +252,38 @@ namespace MixMaster.World
             return (int)Math.Min(int.MaxValue, level);
         }
 
-        private void SpawnDangerRoom()
+        private void Plan(DungeonRoom room, MonsterSO definition,
+            Vector2Int offset, int level, DungeonEnemyRole role,
+            float sizeMultiplier, int hpMultiplier)
         {
-            DungeonRoom room = generator.CurrentLayout?.DangerRoom;
+            if (!pendingRooms.TryGetValue(room, out var plans))
+                pendingRooms[room] = plans = new List<PlannedEnemy>();
+            plans.Add(new PlannedEnemy(definition, offset, level, role, sizeMultiplier, hpMultiplier));
+        }
+
+        private void SpawnRoom(DungeonRoom room)
+        {
             if (room == null || dungeon == null || !dungeon.IsDungeonActive ||
-                dangerSpawns.Count == 0) return;
+                !pendingRooms.TryGetValue(room, out var plans)) return;
 
-            foreach (var (monster, offset) in dangerSpawns)
-                if (Spawn(monster, room, offset, dangerEnemyLevel, DungeonEnemyRole.Danger, 1f, 1))
-                    remainingDangerEnemies++;
+            // Consume before invoking any prefab callbacks. Leaving and
+            // reentering cannot recreate either live or defeated enemies.
+            pendingRooms.Remove(room);
+            int dangerCount = 0;
+            foreach (PlannedEnemy plan in plans)
+            {
+                if (!dungeon.IsDungeonActive) return;
+                if (Spawn(plan.Definition, room, plan.Offset, plan.Level,
+                    plan.Role, plan.SizeMultiplier, plan.HpMultiplier) &&
+                    plan.Role == DungeonEnemyRole.Danger)
+                    dangerCount++;
+            }
 
-            dangerSpawns.Clear();
-            if (remainingDangerEnemies > 0) DangerRoomSpawned?.Invoke();
+            if (dangerCount > 0)
+            {
+                remainingDangerEnemies = dangerCount;
+                DangerRoomSpawned?.Invoke();
+            }
         }
 
         private bool Spawn(MonsterSO definition, DungeonRoom room,
@@ -352,7 +389,7 @@ namespace MixMaster.World
                     enemy.Died -= HandleEnemyDied;
             liveEnemies.Clear();
             remainingDangerEnemies = 0;
-            dangerSpawns.Clear();
+            pendingRooms.Clear();
             finalBossReported = false;
         }
 
