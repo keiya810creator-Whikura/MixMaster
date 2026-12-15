@@ -221,7 +221,7 @@ namespace MixMaster.Combat
                 owner.Execute(skill,hit,hit.transform.position,power,source,affected,powerScale*path.Power);
                 foreach(var a in affected)if(!lastHits.TryGetValue(a,out float previous)||Time.time-previous>=Mathf.Max(.02f,motion.repeatInterval))lastHits[a]=Time.time;
                 Split(hit);
-                if(motion.explodeOnHit||path.CurrentMode==SkillProjectileMoveType.ProximityMine){transform.position=hit.transform.position;Explode();return;}
+                if(motion.explodeOnHit||path.CurrentMode==SkillProjectileMoveType.ProximityMine){transform.position=hit.transform.position;Explode(usedHitSlots: 1);return;}
                 if(motion.chain&&jumps<Mathf.Max(0,motion.chainCount))
                 {
                     var following=Nearest(hit.transform.position,motion.chainRadius);
@@ -265,11 +265,11 @@ namespace MixMaster.Combat
                 Spawn(owner,target,skill,power,source,AimPosition(hit)+dir*.35f,dir,generation+1,powerScale*Mathf.Max(0,motion.splitPower),budget,hit);
             }
         }
-        private void Explode()
+        private void Explode(int usedHitSlots = 0)
         {
             if(exploding)return;exploding=true;explosionStart=Time.time;
             if(visual!=null){FitVisual(motion.explosionRadius);ApplyVisualBurst(0,skill.burstVisualStartScale);}
-            owner.Execute(skill,null,transform.position,power,source,affected,powerScale*path.Power,Mathf.Max(.01f,motion.explosionRadius));
+            owner.Execute(skill,null,transform.position,power,source,affected,powerScale*path.Power,Mathf.Max(.01f,motion.explosionRadius),usedHitSlots);
         }
     }
 }
