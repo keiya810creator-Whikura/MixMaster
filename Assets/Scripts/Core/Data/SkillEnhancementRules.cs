@@ -1,10 +1,13 @@
 using System;
+using System.Globalization;
 
 namespace MixMaster.Core
 {
     public static class SkillEnhancementRules
     {
         public static double Multiplier(int rank) => Math.Pow(1.01d, Math.Max(0, rank));
+
+        public static string DisplayMultiplier(int rank) => Multiplier(rank).ToString("0.00", CultureInfo.InvariantCulture);
 
         public static long NextCost(SkillSO skill, int rank) =>
             Math.Max(1, skill.skillPointCost) + (long)Math.Max(0, rank);
