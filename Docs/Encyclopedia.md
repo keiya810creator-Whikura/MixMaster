@@ -41,12 +41,12 @@ UIは両図鑑PrefabのList直下にあるSortDropdown（選択肢テンプレ�
 | 素材名・アイコン | MonsterSO.uniqueMaterial |
 | 生息地 | MapCatalogSOのnormalMonsters、bossMonster、旧monstersから該当種族を検索。複数マップ対応 |
 | 称号 | MonsterSO.titlePool。タップで説明とステータス補正 |
-| スキル | availableSkillsとenemySkillsの重複を除いた一覧。タップで説明、習得条件、MP・再使用・威力、パッシブ、追加効果 |
+| スキル | スキルカタログの種族固有アクティブ・パッシブと、availableSkills・enemySkillsをIDで重複除去した一覧。タップで説明、習得条件、MP・再使用・威力、パッシブ、追加効果 |
 | 装備一覧 | EquipmentCatalogSO.Equipment。未獲得の装備は「？」で覆い、詳細を開けない |
 | 装備補正 | EquipmentSO.modifiers。装備Lv.1の基礎補正 |
 | 入手ダンジョン | 各MapSO.dungeonEquipmentを検索。複数マップ対応 |
 
-新しい定義もCatalogに登録すれば反映される。
+固有パッシブはスキルCSVの取り込み後、対応する種族に自動表示される。モンスターCSVの再インポートやPrefabの差し替えは不要。
 
 ## 図鑑達成報酬
 
