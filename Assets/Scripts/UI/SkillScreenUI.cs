@@ -43,10 +43,14 @@ namespace MixMaster.UI
         [SerializeField] private Button autoSetupButton;
         private ProgressionPanelUI autoSetupPanel;
         private TMP_Text learnButtonLabel;
+        private RectTransform settingsWindow;
+        private SkillListPanel skillList;
+        private (string Owner, int Revision, int Points, int Level, ElementType? Element) renderedList;
+        private readonly List<SkillListPanel.Entry> listEntries = new List<SkillListPanel.Entry>();
         private int slotIndex;
         private float refreshAt;
         private (SkillSO Skill, string OwnerId, string IndividualName, ElementType? Element, bool Learned,
-            int Points, int Revision, int LoadoutRevision) renderedDetails;
+            int Points, int Revision, int LoadoutRevision, long? PowerPreview) renderedDetails;
         private static readonly string[] Triggers={"手動のみ／追加条件なし","使用可能になったら","自分の体力％以下","自分のMP％以上","対象の体力％以下","攻撃範囲内の敵の数以上","通常攻撃が指定回数命中","指定回数ダメージを受けたら","指定秒数ごと","指定数の敵を倒したら"};
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
@@ -78,6 +82,7 @@ namespace MixMaster.UI
         {
             if (panel.activeSelf)
             {
+                skillList?.Close();
                 panel.SetActive(false);
                 return;
             }
@@ -92,6 +97,7 @@ namespace MixMaster.UI
             transform.SetAsLastSibling();
             panel.SetActive(true);
             panel.transform.SetAsLastSibling();
+            skillList?.Close();
             Refresh();
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.SkillSetup, panel.transform);
         }
@@ -109,10 +115,12 @@ namespace MixMaster.UI
                 autoSetupButton = InventoryUiFactory.Button(window, "AutoSetupSkills", "スキル一括設定",
                     new Vector2(24, -1425), new Vector2(880, 42));
             FitSettingsWindow(window);
+            settingsWindow = window;
+            AddSkillListButton();
             autoSetupButton.GetComponentInChildren<TMP_Text>(true).font = message.font;
             autoSetupButton.onClick.AddListener(OpenAutoSetup);
             openButton.onClick.AddListener(ToggleSettingsWindow);
-            closeButton.onClick.AddListener(()=>{GameAudio.Play(SoundCue.Back);panel.SetActive(false);if(autoSetupPanel!=null)autoSetupPanel.Close();});
+            closeButton.onClick.AddListener(()=>{GameAudio.Play(SoundCue.Back);skillList?.Close();panel.SetActive(false);if(autoSetupPanel!=null)autoSetupPanel.Close();});
             actorDropdown.onValueChanged.AddListener(_=>{individualSelection=false;individualOwner=null;selectedOwnerId=Owner?.OwnerId??"player";slotIndex=0;RefreshSkills();});
             skillDropdown.onValueChanged.AddListener(_=>{GameAudio.Play(SoundCue.Confirm);RefreshDetails();});
             learnButtonLabel = learnButton.GetComponentInChildren<TMP_Text>(true);
@@ -134,6 +142,8 @@ namespace MixMaster.UI
                 if(manager!=null)manager.Changed-=Refresh;
                 manager=current;if(manager!=null)manager.Changed+=Refresh;
                 renderedDetails = default;
+                renderedList = default;
+                if (manager == null) skillList?.Close();
             }
             if(manager==null)return false;
             monsters=manager.GetComponent<MonsterManager>();return true;
@@ -148,7 +158,11 @@ namespace MixMaster.UI
             string signature=monsters!=null?string.Join("|",monsters.PartyMonsterUniqueIds):"";
             if(signature!=partySnapshot)Refresh();
             if(individualOwner!=null&&monsters?.FindOwnedMonster(individualOwner.OwnerId)==null){individualSelection=false;Refresh();}
-            if(panel.activeSelf)RefreshDetails();
+            if(panel.activeSelf)
+            {
+                RefreshDetails();
+                RefreshSkillList();
+            }
             var player=SkillActor.PlayerActor;
             for(int i=0;i<castButtons.Length;i++)
             {
@@ -213,7 +227,7 @@ namespace MixMaster.UI
             string id=Selected!=null?Selected.skillId:null;options.Clear();var names=new List<string>();
             if(Owner!=null)foreach(var s in manager.Available(Owner.OwnerId))if(s!=null&&s.executable){options.Add(s);names.Add(SkillLabel(s));}
             skillDropdown.ClearOptions();skillDropdown.AddOptions(names);int index=options.FindIndex(s=>s.skillId==id);skillDropdown.SetValueWithoutNotify(Mathf.Max(0,index));
-            SelectSlot(slotIndex);RefreshDetails();
+            SelectSlot(slotIndex);RefreshDetails();RefreshSkillList(force: true);
         }
         private void SelectSlot(int i)
         {
@@ -272,8 +286,10 @@ namespace MixMaster.UI
             ElementType? element = null;
             if (active && skill.useOwnerElement)
                 element = owner.IsPlayer ? manager.GetComponent<PlayerManager>()?.UnmodifiedStats?.element : owner.Element;
+            var stats = active ? EncyclopediaContent.SkillOwnerStats(manager, monsters, owner.OwnerId) : null;
             var loadout = manager.Loadout(owner.OwnerId);
-            var state = (skill, owner.OwnerId, individualOwner?.Name, element, learned, points, manager.Revision, loadout.revision);
+            var state = (skill, owner.OwnerId, individualOwner?.Name, element, learned, points, manager.Revision, loadout.revision,
+                EncyclopediaContent.SkillPowerPreview(skill, stats, rank));
             if (state == renderedDetails) return;
             if (learnButtonLabel != null)
                 learnButtonLabel.text = !learned ? "習得" : canEnhance ? "強化" : "強化不可";
@@ -288,11 +304,12 @@ namespace MixMaster.UI
             {
                 if (canEnhance)
                     text.Append($"\n強化 +{rank:N0}　次の強化に {cost:N0} SP" +
-                        (points < cost ? "（SP不足）" : string.Empty));
+                        (points < cost ? "（SP不足）" : string.Empty) +
+                        (rank == 0 ? "　強化倍率 ×" + SkillEnhancementRules.DisplayMultiplier(rank) : string.Empty));
                 else
                     text.Append("\n強化不可（強化できる効果値なし）");
             }
-            text.Append('\n').Append(EncyclopediaContent.SkillDetails(skill, element, rank));
+            text.Append('\n').Append(EncyclopediaContent.SkillDetails(skill, element, rank, stats));
             if (active && registered >= 0)
             {
                 var slot = loadout.slots[registered];
@@ -304,6 +321,96 @@ namespace MixMaster.UI
             bool selectionChanged = renderedDetails.Skill != skill || renderedDetails.OwnerId != owner.OwnerId;
             SetDetailsText(text.ToString(), selectionChanged);
             renderedDetails = state;
+        }
+
+        private void AddSkillListButton()
+        {
+            var old = (RectTransform)autoSetupButton.transform;
+            var button = InventoryUiFactory.Button(old.parent, "OpenSkillList", "一覧表示", Vector2.zero, Vector2.zero);
+            button.gameObject.layer = old.gameObject.layer;
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            label.gameObject.layer = old.gameObject.layer;
+            if (message.font != null) label.font = message.font;
+            var rect = (RectTransform)button.transform;
+            var minAnchor = old.anchorMin;
+            var maxAnchor = old.anchorMax;
+            var minOffset = old.offsetMin;
+            var maxOffset = old.offsetMax;
+            float middleAnchor = (minAnchor.x + maxAnchor.x) * .5f;
+            float middleOffset = (minOffset.x + maxOffset.x) * .5f;
+            old.anchorMax = new Vector2(middleAnchor, maxAnchor.y);
+            old.offsetMin = minOffset;
+            old.offsetMax = new Vector2(middleOffset - 6, maxOffset.y);
+            rect.anchorMin = new Vector2(middleAnchor, minAnchor.y);
+            rect.anchorMax = maxAnchor;
+            rect.offsetMin = new Vector2(middleOffset + 6, minOffset.y);
+            rect.offsetMax = maxOffset;
+            button.onClick.AddListener(OpenSkillList);
+        }
+
+        private void OpenSkillList()
+        {
+            if (!BindManager() || Owner == null) return;
+            skillList ??= new SkillListPanel(settingsWindow, details.font,
+                () => RefreshSkillList(force: true, resetScroll: true), LearnFromList);
+            renderedList = default;
+            GameAudio.Play(SoundCue.Confirm);
+            skillList.Open();
+            RefreshSkillList(force: true, resetScroll: true);
+        }
+
+        private void RefreshSkillList(bool force = false, bool resetScroll = false)
+        {
+            if (skillList?.IsOpen != true) return;
+            var owner = Owner;
+            if (owner == null || manager == null)
+            {
+                skillList.Close();
+                return;
+            }
+            string id = owner.OwnerId;
+            var player = owner.IsPlayer ? manager.GetComponent<PlayerManager>() : null;
+            var record = owner.IsPlayer ? null : monsters?.FindOwnedMonster(id);
+            int level = player?.Level ?? record?.level ?? 0;
+            int points = manager.Points(id);
+            ElementType? element = owner.IsPlayer ? player?.UnmodifiedStats?.element : owner.Element;
+            var state = (id, manager.Revision, points, level, element);
+            if (!force && renderedList == state) return;
+            if (renderedList.Owner != id)
+            {
+                resetScroll = true;
+                skillList.SetNotice("");
+            }
+            renderedList = state;
+
+            var stats = EncyclopediaContent.SkillOwnerStats(manager, monsters, id);
+            listEntries.Clear();
+            foreach (var skill in options)
+            {
+                bool learned = manager.Learned(id, skill.skillId);
+                if (skillList.LearnedOnly && !learned) continue;
+                bool canLearn = !learned && level >= skill.requiredLevel && points >= skill.skillPointCost;
+                string button = learned ? "習得済み" : "習得";
+                int rank = learned ? manager.EnhancementRank(id, skill.skillId) : 0;
+                string requirement = learned ? (rank > 0 ? $"習得済み　強化 +{rank:N0}" : "習得済み") :
+                    "未習得" + (level < skill.requiredLevel ? "（Lv不足）" : points < skill.skillPointCost ? "（SP不足）" : "");
+                string detailsText = requirement + "\n" + EncyclopediaContent.SkillDetails(skill, element, rank, stats);
+                listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, learned, canLearn));
+            }
+            string name = owner.IsPlayer ? "主人公" : record == null ? owner.Name :
+                DescribeOwner(record, MonsterCatalogSO.Load()).Name;
+            skillList.Render(name + "　所持SP " + points.ToString("N0", CultureInfo.InvariantCulture), listEntries, resetScroll);
+        }
+
+        private void LearnFromList(string skillId)
+        {
+            var owner = Owner;
+            if (skillList?.IsOpen != true || owner == null || manager == null) return;
+            bool success = manager.Learn(owner.OwnerId, skillId, out string result);
+            GameAudio.Play(success ? SoundCue.SkillGrowth : SoundCue.Error);
+            skillList.SetNotice(result);
+            message.text = result;
+            if (!success) RefreshSkillList(force: true);
         }
 
         private static string DescribeTrigger(SkillTrigger trigger, float threshold)
