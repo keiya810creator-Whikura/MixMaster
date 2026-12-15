@@ -13,64 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10359
   m_EditorClassIdentifier: 
   skillId: 10359
-  displayName: "\u75BE\u8DB3\u306E\u5305\u5E2F"
-  description: "\u81EA\u5206\u306EHP\u3092\u56DE\u5FA9\u3057\u3001\u79FB\u52D5\u901F\u5EA6\u3092\u4E0A\u3052\u308B\u3002"
+  displayName: "\u8584\u95C7\u306E\u8FCE\u3048\u76FE"
+  description: "\u81EA\u5206\u306EHP\u304C90\uFF05\u4EE5\u4E0A\u306E\u9593\u3001\u53D7\u3051\u308B\u30C0\u30E1\u30FC\u30B8\u304C11\uFF05\u6E1B\u308B\u3002\u81EA\u5206\u306E\u706B\u5C5E\u6027\u8010\u6027\u304C5\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 3
-  targetType: 0
-  mpCost: 4
-  powerMultiplier: 0.15
+  category: 1
+  powerSource: 1
+  targetType: 1
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
-  effect: 1
-  application: 1
+  effect: 0
+  application: 0
   flatPower: 0
-  cooldown: 9
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 0
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
-  canCritical: 0
-  projectile: 1
+  canCritical: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.6
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 6174280839811557722, guid: b70b6735a89ad66468137828b492180f, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 3
-  - option: 26
-    value: 0
-  spawnPosition: 1
-  followTarget: 2
-  effectTiming: 1
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
+  spawnPosition: 0
+  followTarget: 0
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 40
+    amount: 11
+  - type: 14
+    amount: 5
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
-  affixes:
-  - type: 1
-    stat: 5
-    change: 1
-    amount: 15
-    duration: 5.4
-    chance: 100
-    interval: 0
-    ailment: 0
-    stacking: 0
-    stackLimit: 1
+  affixes: []

@@ -13,62 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10229
   m_EditorClassIdentifier: 
   skillId: 10229
-  displayName: "\u5171\u9CF4\u306E\u9023\u74B0\u5F3E"
-  description: "\u547D\u4E2D\u3057\u305F\u6575\u304B\u3089\u8FD1\u304F\u306E\u6575\u3078\u9B54\u5F3E\u304C\u8DF3\u3076\u3002"
+  displayName: "\u7D05\u82AF\u6025\u6240\u8AAD\u307F"
+  description: "\u81EA\u5206\u306E\u4F1A\u5FC3\u7387\u304C3\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002\u81EA\u5206\u306E\u4F1A\u5FC3\u500D\u7387\u304C7\uFF05\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 2
+  category: 1
+  powerSource: 1
   targetType: 1
-  mpCost: 5
-  powerMultiplier: 1.26
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 9
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 5.1
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
-  homing: 1
-  projectileSpeed: 10
-  projectileLifetime: 2
+  projectile: 0
+  homing: 0
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 2735659460164621833, guid: 9f7070cf0129dde488f2c825f6e68ea8, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 1
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 1
-  - option: 36
-    value: 1
-  - option: 37
-    value: 2
-  - option: 38
-    value: 2.9
-  - option: 39
-    value: 0.7
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
   effectTiming: 0
   effectInterval: 1
-  passives: []
-  fitSpriteToArea: 0
+  passives:
+  - type: 10
+    amount: 3
+  - type: 11
+    amount: 7
+  fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
   affixes: []

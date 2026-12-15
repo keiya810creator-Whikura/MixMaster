@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: Skill_10399
   m_EditorClassIdentifier: 
   skillId: 10399
-  displayName: "\u8010\u98A8\u306E\u523B\u5370"
-  description: "\u30B9\u30AD\u30EB\u67A0\u306B\u30BB\u30C3\u30C8\u4E2D\u3001\u98A8\u8010\u6027+11%\u3002"
+  displayName: "\u65CB\u98A8\u306E\u72E9\u308A\u6B8B\u3055\u305A"
+  description: "\u81EA\u5206\u306E\u3068\u3069\u3081\u3067\u6575\u56FA\u6709\u306E\u7D20\u6750\u304C\u30C9\u30ED\u30C3\u30D7\u3057\u305F\u5834\u5408\u3001\u7372\u5F97\u91CF\u304C1\u500B\u5897\u3048\u308B\uFF08\u30EC\u30A4\u30C9\u3092\u9664\u304F\uFF09\u3002\u81EA\u5206\u306E\u6C34\u5C5E\u6027\u8010\u6027\u304C3\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
   category: 1
   powerSource: 1
@@ -50,8 +50,10 @@ MonoBehaviour:
   effectTiming: 0
   effectInterval: 1
   passives:
-  - type: 16
-    amount: 11
+  - type: 45
+    amount: 1
+  - type: 15
+    amount: 3
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1

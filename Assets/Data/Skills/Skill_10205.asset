@@ -13,58 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10205
   m_EditorClassIdentifier: 
   skillId: 10205
-  displayName: "\u5929\u5149\u306E\u99C6\u5149\u5F3E"
-  description: "\u98DB\u3076\u307B\u3069\u901F\u304F\u306A\u308B\u5727\u7E2E\u5F3E\u3092\u653E\u3064\u3002"
+  displayName: "\u9ED2\u6EF4\u8FFD\u3044\u8A70\u3081"
+  description: "HP30\uFF05\u4EE5\u4E0B\u306E\u6575\u3078\u306E\u76F4\u63A5\u30C0\u30E1\u30FC\u30B8\u304C19\uFF05\u5897\u3048\u308B\u3002\u81EA\u5206\u306E\u79FB\u52D5\u901F\u5EA6\u304C4\uFF05\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 2
+  category: 1
+  powerSource: 1
   targetType: 1
-  mpCost: 3
-  powerMultiplier: 1.74
-  useOwnerElement: 0
-  overrideElement: 5
+  mpCost: 0
+  powerMultiplier: 1
+  useOwnerElement: 1
+  overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 8
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 5
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 5.2
-  projectileLifetime: 1.7
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 5649692870611817395, guid: c14e433821b0eee4cba71a1ef422371f, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 8
-    value: 10
-  - option: 9
-    value: 16
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 7
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
   effectTiming: 0
   effectInterval: 1
-  passives: []
-  fitSpriteToArea: 0
+  passives:
+  - type: 37
+    amount: 19
+  - type: 7
+    amount: 4
+  fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
   affixes: []

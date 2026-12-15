@@ -13,64 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10387
   m_EditorClassIdentifier: 
   skillId: 10387
-  displayName: "\u60D1\u3044\u97F3"
-  description: "\u6575\u4E00\u4F53\u3092\u6DF7\u4E71\u3055\u305B\u308B\u3002"
+  displayName: "\u9ED2\u6EF4\u306E\u521D\u592A\u5200"
+  description: "HP90\uFF05\u4EE5\u4E0A\u306E\u6575\u3078\u306E\u76F4\u63A5\u30C0\u30E1\u30FC\u30B8\u304C14\uFF05\u5897\u3048\u308B\u3002\u81EA\u5206\u306E\u5149\u5C5E\u6027\u8010\u6027\u304C6\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 0
+  category: 1
+  powerSource: 1
   targetType: 1
-  mpCost: 3
-  powerMultiplier: 0
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
-  effect: 2
+  effect: 0
   application: 0
   flatPower: 0
-  cooldown: 8
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 4.7
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
-  canCritical: 0
-  projectile: 1
+  canCritical: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.5
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 7098495723974197187, guid: 4c7f6160d2a1d794daa7812dedda9a3c, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 3
-  - option: 26
-    value: 0
-  spawnPosition: 1
-  followTarget: 2
-  effectTiming: 1
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
+  spawnPosition: 0
+  followTarget: 0
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 38
+    amount: 14
+  - type: 18
+    amount: 6
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
-  affixes:
-  - type: 3
-    stat: 0
-    change: 0
-    amount: 0
-    duration: 1.8
-    chance: 52
-    interval: 0
-    ailment: 8
-    stacking: 0
-    stackLimit: 1
+  affixes: []

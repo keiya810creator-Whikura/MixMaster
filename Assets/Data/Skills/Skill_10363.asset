@@ -13,64 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10363
   m_EditorClassIdentifier: 
   skillId: 10363
-  displayName: "\u805A\u9B54"
-  description: "\u81EA\u5206\u306E\u9B54\u6CD5\u653B\u6483\u529B\u3092\u4E0A\u3052\u308B\u3002"
+  displayName: "\u5149\u5F69\u306E\u9023\u7259"
+  description: "\u901A\u5E38\u653B\u6483\u30674\u4EE5\u4E0A\u306E\u30C0\u30E1\u30FC\u30B8\u3092\u4E0E\u3048\u3066\u6575\u304C\u751F\u304D\u6B8B\u3063\u305F\u3068\u304D\u300121\uFF05\u3067\u540C\u3058\u6575\u306B\u5143\u306E25\uFF05\u306E\u5A01\u529B\u30671\u56DE\u8FFD\u6483\u3059\u308B\uFF080.5\u79D2\u306B1\u56DE\u307E\u3067\uFF09\u3002\u81EA\u5206\u306E\u901A\u5E38\u653B\u6483\u306E\u7BC4\u56F2\u304C6\uFF05\u5E83\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 0
-  targetType: 0
-  mpCost: 3
-  powerMultiplier: 0
+  category: 1
+  powerSource: 1
+  targetType: 1
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
-  effect: 2
-  application: 1
+  effect: 0
+  application: 0
   flatPower: 0
-  cooldown: 9.2
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 0
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
-  canCritical: 0
-  projectile: 1
+  canCritical: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.7
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 3846960473741430210, guid: 636644643feb7614b80a034b3654cfdd, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 3
-  - option: 26
-    value: 0
-  spawnPosition: 1
-  followTarget: 2
-  effectTiming: 1
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
+  spawnPosition: 0
+  followTarget: 0
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 36
+    amount: 21
+  - type: 9
+    amount: 6
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
-  affixes:
-  - type: 1
-    stat: 2
-    change: 1
-    amount: 15
-    duration: 5.4
-    chance: 100
-    interval: 0
-    ailment: 0
-    stacking: 0
-    stackLimit: 1
+  affixes: []

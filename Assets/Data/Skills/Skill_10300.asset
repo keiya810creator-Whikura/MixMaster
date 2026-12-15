@@ -13,54 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10300
   m_EditorClassIdentifier: 
   skillId: 10300
-  displayName: "\u8F5F\u96F7\u306E\u6676\u5F3E"
-  description: "\u72D9\u3063\u305F\u6575\u3078\u9B54\u5F3E\u3092\u6483\u3064\u3002"
+  displayName: "\u71D0\u706B\u306E\u6226\u679C\u52D8\u5B9A"
+  description: "\u81EA\u5206\u304C\u3068\u3069\u3081\u3092\u523A\u3057\u305F\u6575\u306E\u8A0E\u4F10\u30B4\u30FC\u30EB\u30C9\u304C9\uFF05\u5897\u3048\u308B\uFF08\u30EC\u30A4\u30C9\u5831\u916C\u3092\u9664\u304F\uFF09\u3002\u30C0\u30F3\u30B8\u30E7\u30F3\u30AF\u30EA\u30A2\u6642\u306E\u7D20\u6750\u5831\u916C\u304C3\uFF05\u5897\u3048\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 2
+  category: 1
+  powerSource: 1
   targetType: 1
-  mpCost: 2
-  powerMultiplier: 1.6
-  useOwnerElement: 0
-  overrideElement: 4
+  mpCost: 0
+  powerMultiplier: 1
+  useOwnerElement: 1
+  overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 7
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 5
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
   projectileSpeed: 8
-  projectileLifetime: 1.25
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 7795895013227382454, guid: 8e73ef97f0ba7ec4482d91e2d84b1512, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 0
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
   effectTiming: 0
   effectInterval: 1
-  passives: []
-  fitSpriteToArea: 0
+  passives:
+  - type: 47
+    amount: 9
+  - type: 27
+    amount: 3
+  fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
   affixes: []

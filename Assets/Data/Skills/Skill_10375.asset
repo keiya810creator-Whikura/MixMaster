@@ -13,64 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10375
   m_EditorClassIdentifier: 
   skillId: 10375
-  displayName: "\u9045\u6280\u306E\u7B26"
-  description: "\u6575\u4E00\u4F53\u306E\u653B\u6483\u901F\u5EA6\u3092\u4E0B\u3052\u308B\u3002"
+  displayName: "\u98A8\u7D0B\u306E\u5DE1\u74B0\u306E\u5F0F"
+  description: "\u81EA\u5206\u306E\u30B9\u30AD\u30EB\u518D\u4F7F\u7528\u6642\u9593\u304C6\uFF05\u77ED\u304F\u306A\u308B\u3002\u81EA\u5206\u306E\u6D88\u8CBBMP\u304C3\uFF05\u6E1B\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 0
+  category: 1
+  powerSource: 1
   targetType: 1
-  mpCost: 3
-  powerMultiplier: 0
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
-  effect: 2
+  effect: 0
   application: 0
   flatPower: 0
-  cooldown: 8
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 4.7
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
-  canCritical: 0
-  projectile: 1
+  canCritical: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.5
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 481421692656194166, guid: 61e3769d0573ac04882aceaca315d918, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 3
-  - option: 26
-    value: 0
-  spawnPosition: 1
-  followTarget: 2
-  effectTiming: 1
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
+  spawnPosition: 0
+  followTarget: 0
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 34
+    amount: 6
+  - type: 33
+    amount: 3
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
-  affixes:
-  - type: 2
-    stat: 6
-    change: 1
-    amount: 18
-    duration: 4.1
-    chance: 90
-    interval: 0
-    ailment: 0
-    stacking: 0
-    stackLimit: 1
+  affixes: []

@@ -13,62 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10306
   m_EditorClassIdentifier: 
   skillId: 10306
-  displayName: "\u8F5F\u96F7\u306E\u9023\u74B0\u5F3E"
-  description: "\u547D\u4E2D\u3057\u305F\u6575\u304B\u3089\u8FD1\u304F\u306E\u6575\u3078\u9B54\u5F3E\u304C\u8DF3\u3076\u3002"
+  displayName: "\u706F\u5F71\u306E\u52DD\u3061\u7B4B\u4F1D\u6388"
+  description: "\u81EA\u5206\u304C\u3068\u3069\u3081\u3092\u523A\u3057\u305F\u6575\u306E\u8A0E\u4F10\u7D4C\u9A13\u5024\u304C14\uFF05\u5897\u3048\u308B\uFF08\u30EC\u30A4\u30C9\u5831\u916C\u3092\u9664\u304F\uFF09\u3002\u81EA\u5206\u306E\u6D88\u8CBBMP\u304C4\uFF05\u6E1B\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 2
+  category: 1
+  powerSource: 1
   targetType: 1
-  mpCost: 5
-  powerMultiplier: 1.26
-  useOwnerElement: 0
-  overrideElement: 4
+  mpCost: 0
+  powerMultiplier: 1
+  useOwnerElement: 1
+  overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 9
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 5.1
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
-  homing: 1
-  projectileSpeed: 10
-  projectileLifetime: 2
+  projectile: 0
+  homing: 0
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 4215184443490729185, guid: 7e74dd303bc6ac34da91af76825c3718, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 1
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 1
-  - option: 36
-    value: 1
-  - option: 37
-    value: 2
-  - option: 38
-    value: 2.9
-  - option: 39
-    value: 0.7
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
   effectTiming: 0
   effectInterval: 1
-  passives: []
-  fitSpriteToArea: 0
+  passives:
+  - type: 46
+    amount: 14
+  - type: 33
+    amount: 4
+  fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
   affixes: []

@@ -13,53 +13,47 @@ MonoBehaviour:
   m_Name: Skill_10329
   m_EditorClassIdentifier: 
   skillId: 10329
-  displayName: "\u5929\u5149\u306E\u9707\u69CC"
-  description: "\u91CD\u3044\u4E00\u6483\u3092\u4E00\u70B9\u306B\u632F\u308A\u4E0B\u308D\u3059\u3002"
+  displayName: "\u5F37\u88C5\u306E\u5C45\u6B8B\u308A\u7A3D\u53E4"
+  description: "\u30D5\u30A1\u30FC\u30E0\u306E\u7D4C\u9A13\u5024\u53D7\u53D6\u7387\u304C3\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002\u81EA\u5206\u304C\u3068\u3069\u3081\u3092\u523A\u3057\u305F\u6575\u306E\u8A0E\u4F10\u7D4C\u9A13\u5024\u304C8\uFF05\u5897\u3048\u308B\uFF08\u30EC\u30A4\u30C9\u5831\u916C\u3092\u9664\u304F\uFF09\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
+  category: 1
   powerSource: 1
   targetType: 1
-  mpCost: 3
-  powerMultiplier: 2.02
-  useOwnerElement: 0
-  overrideElement: 5
+  mpCost: 0
+  powerMultiplier: 1
+  useOwnerElement: 1
+  overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 9.2
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 1.62
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.5
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 8247451529120636302, guid: 1851c9c1e7bf49e408dd084f24bccfc1, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.27
-  - option: 11
-    value: 3
-  - option: 26
-    value: 0
-  spawnPosition: 1
-  followTarget: 2
-  effectTiming: 1
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
+  spawnPosition: 0
+  followTarget: 0
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 29
+    amount: 3
+  - type: 46
+    amount: 8
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1

@@ -13,74 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10367
   m_EditorClassIdentifier: 
   skillId: 10367
-  displayName: "\u5148\u9663\u306E\u53F7\u4EE4"
-  description: "\u5468\u56F2\u306E\u5473\u65B9\u306E\u653B\u6483\u529B\u3068\u653B\u6483\u901F\u5EA6\u3092\u4E0A\u3052\u308B\u3002"
+  displayName: "\u5149\u5F69\u8010\u306E\u8863"
+  description: "\u81EA\u5206\u306E\u5149\u5C5E\u6027\u8010\u6027\u304C6\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002\u81EA\u5206\u306E\u9632\u5FA1\u529B\u304C7\uFF05\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 0
-  targetType: 2
-  mpCost: 4
-  powerMultiplier: 0
+  category: 1
+  powerSource: 1
+  targetType: 1
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
-  effect: 2
-  application: 3
+  effect: 0
+  application: 0
   flatPower: 0
-  cooldown: 11.6
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 0
-  radius: 2.55
-  hitLimit: 5
-  canCritical: 0
-  projectile: 1
+  globalCooldown: 0.2
+  range: 6
+  radius: 0
+  hitLimit: 1
+  canCritical: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.7
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 2399998858328369808, guid: b242d7d81cc08134a8e15fbac1dbe42e, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 3
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
-  effectTiming: 1
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 18
+    amount: 6
+  - type: 5
+    amount: 7
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
-  affixes:
-  - type: 1
-    stat: 1
-    change: 1
-    amount: 15
-    duration: 5.4
-    chance: 100
-    interval: 0
-    ailment: 0
-    stacking: 0
-    stackLimit: 1
-  - type: 1
-    stat: 6
-    change: 1
-    amount: 15
-    duration: 5.4
-    chance: 100
-    interval: 0
-    ailment: 0
-    stacking: 0
-    stackLimit: 1
+  affixes: []

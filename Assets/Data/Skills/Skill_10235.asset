@@ -13,54 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10235
   m_EditorClassIdentifier: 
   skillId: 10235
-  displayName: "\u5171\u9CF4\u306E\u7A81\u9583\u7259"
-  description: "\u307E\u3063\u3059\u3050\u7A81\u304F\u8FD1\u8DDD\u96E2\u306E\u885D\u6483\u304C\u6575\u5217\u3092\u8CAB\u304F\u3002"
+  displayName: "\u8584\u95C7\u8A70\u3081\u306E\u4E00\u6483"
+  description: "HP30\uFF05\u4EE5\u4E0B\u306E\u6575\u3078\u306E\u76F4\u63A5\u30C0\u30E1\u30FC\u30B8\u304C10\uFF05\u5897\u3048\u308B\u3002\u81EA\u5206\u306E\u653B\u6483\u901F\u5EA6\u304C4\uFF05\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
+  category: 1
   powerSource: 1
   targetType: 1
-  mpCost: 3
-  powerMultiplier: 1.57
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 7.4
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 2.65
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 10
-  projectileLifetime: 0.62
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 5410220483655072267, guid: f3e690d5a20c61b428a4b0e4c3b1300c, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 1
-  - option: 10
-    value: 0.27
-  - option: 11
-    value: 0
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
   effectTiming: 0
   effectInterval: 1
-  passives: []
-  fitSpriteToArea: 0
+  passives:
+  - type: 37
+    amount: 10
+  - type: 8
+    amount: 4
+  fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
   affixes: []

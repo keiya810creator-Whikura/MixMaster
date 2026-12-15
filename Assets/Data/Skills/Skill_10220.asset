@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: Skill_10220
   m_EditorClassIdentifier: 
   skillId: 10220
-  displayName: "\u8FF7\u5BAE\u63A1\u96C6\u306E\u624B\u5F15\u304D"
-  description: "\u30B9\u30AD\u30EB\u67A0\u306B\u30BB\u30C3\u30C8\u4E2D\u3001\u30C0\u30F3\u30B8\u30E7\u30F3\u30AF\u30EA\u30A2\u6642\u306E\u7D20\u6750\u7372\u5F97\u91CF+16%\u3002"
+  displayName: "\u9AA8\u7247\u9006\u6F6E"
+  description: "\u81EA\u5206\u306EHP\u304C35\uFF05\u4EE5\u4E0B\u306E\u9593\u3001\u76F4\u63A5\u30C0\u30E1\u30FC\u30B8\u304C23\uFF05\u5897\u3048\u308B\u3002\u8FFD\u6483\u3092\u9664\u304F\u76F4\u63A5\u653B\u6483\u306E\u547D\u4E2D\u6642\u3001\u4E0E\u3048\u305F\u30C0\u30E1\u30FC\u30B8\u306E1\uFF05\u5206\u3060\u3051HP\u304C\u56DE\u5FA9\u3059\u308B\uFF081\u30D2\u30C3\u30C8\u306B\u3064\u304D\u81EA\u5206\u306E\u6700\u5927HP\u306E2\uFF05\u307E\u3067\uFF09\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
   category: 1
   powerSource: 1
@@ -50,8 +50,10 @@ MonoBehaviour:
   effectTiming: 0
   effectInterval: 1
   passives:
-  - type: 27
-    amount: 16
+  - type: 39
+    amount: 23
+  - type: 41
+    amount: 1
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1

@@ -29,7 +29,7 @@ MonoBehaviour:
     moveSpeed: 0.000375
     attackSpeed: 0.000305
     attackRange: 0
-    dropRateBonus: 0.000539
+    dropRateBonus: 0.02695
     resistanceBonus:
       fire: 0
       water: 0

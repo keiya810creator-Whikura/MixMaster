@@ -13,54 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10262
   m_EditorClassIdentifier: 
   skillId: 10262
-  displayName: "\u84BC\u6F6E\u306E\u6676\u5F3E"
-  description: "\u72D9\u3063\u305F\u6575\u3078\u9B54\u5F3E\u3092\u6483\u3064\u3002"
+  displayName: "\u6E26\u98A8\u606F\u914D\u308A"
+  description: "\u81EA\u5206\u306E\u6D88\u8CBBMP\u304C7\uFF05\u6E1B\u308B\u3002\u81EA\u5206\u306E\u6700\u5927MP\u304C8\uFF05\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
-  powerSource: 2
+  category: 1
+  powerSource: 1
   targetType: 1
-  mpCost: 2
-  powerMultiplier: 1.6
-  useOwnerElement: 0
-  overrideElement: 2
+  mpCost: 0
+  powerMultiplier: 1
+  useOwnerElement: 1
+  overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 7
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 5
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
   projectileSpeed: 8
-  projectileLifetime: 1.25
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 6237878895052603207, guid: 0f9fab221a8e3014bb284e6588355772, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.3
-  - option: 11
-    value: 0
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
   effectTiming: 0
   effectInterval: 1
-  passives: []
-  fitSpriteToArea: 0
+  passives:
+  - type: 33
+    amount: 7
+  - type: 2
+    amount: 8
+  fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
   affixes: []

@@ -13,53 +13,47 @@ MonoBehaviour:
   m_Name: Skill_10294
   m_EditorClassIdentifier: 
   skillId: 10294
-  displayName: "\u7FE0\u98A8\u306E\u5186\u9707"
-  description: "\u81EA\u5206\u306E\u5468\u56F2\u306B\u885D\u6483\u6CE2\u3092\u5E83\u3052\u308B\u3002"
+  displayName: "\u7D30\u6CE2\u306E\u80B2\u3061\u306E\u624B"
+  description: "\u30D5\u30A1\u30FC\u30E0\u306E\u7D4C\u9A13\u5024\u53D7\u53D6\u7387\u304C2\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002\u81EA\u5206\u306E\u6C34\u5C5E\u6027\u8010\u6027\u304C5\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
+  category: 1
   powerSource: 1
-  targetType: 2
-  mpCost: 4
-  powerMultiplier: 1.27
-  useOwnerElement: 0
-  overrideElement: 3
+  targetType: 1
+  mpCost: 0
+  powerMultiplier: 1
+  useOwnerElement: 1
+  overrideElement: 0
   executable: 1
   effect: 0
-  application: 2
+  application: 0
   flatPower: 0
-  cooldown: 8.6
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 0
-  radius: 2.1
-  hitLimit: 6
+  globalCooldown: 0.2
+  range: 6
+  radius: 0
+  hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.5
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 7514145877314962484, guid: 47baf4b6fd5db9949a7ae9b4fdde0e7e, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 1
-  - option: 10
-    value: 0.27
-  - option: 11
-    value: 14
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
-  effectTiming: 1
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 29
+    amount: 2
+  - type: 15
+    amount: 5
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1

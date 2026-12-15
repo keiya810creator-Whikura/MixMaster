@@ -13,58 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10250
   m_EditorClassIdentifier: 
   skillId: 10250
-  displayName: "\u7D05\u7114\u306E\u9084\u8F2A\u5203"
-  description: "\u6575\u3092\u8CAB\u304D\u306A\u304C\u3089\u624B\u5143\u306B\u623B\u308B\u56DE\u8EE2\u5203\u3092\u6295\u3052\u308B\u3002"
+  displayName: "\u6CE5\u6676\u8A0E\u4F10\u306E\u53D6\u308A\u5206"
+  description: "\u81EA\u5206\u304C\u3068\u3069\u3081\u3092\u523A\u3057\u305F\u6575\u306E\u8A0E\u4F10\u30B4\u30FC\u30EB\u30C9\u304C19\uFF05\u5897\u3048\u308B\uFF08\u30EC\u30A4\u30C9\u5831\u916C\u3092\u9664\u304F\uFF09\u3002\u81EA\u5206\u304C\u5012\u3057\u305F\u6575\u306E\u7D20\u6750\u30C9\u30ED\u30C3\u30D7\u7387\u304C5\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
+  category: 1
   powerSource: 1
   targetType: 1
-  mpCost: 3
-  powerMultiplier: 1.25
-  useOwnerElement: 0
-  overrideElement: 1
+  mpCost: 0
+  powerMultiplier: 1
+  useOwnerElement: 1
+  overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 8.4
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 4.1
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 10
-  projectileLifetime: 1.8
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 8271125973252026587, guid: 91e69da47fcc568449e5b2e09f56701c, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 1
-  - option: 10
-    value: 0.27
-  - option: 11
-    value: 4
-  - option: 15
-    value: 0.52
-  - option: 16
-    value: 12
-  - option: 26
-    value: 0
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
   spawnPosition: 0
   followTarget: 0
   effectTiming: 0
   effectInterval: 1
-  passives: []
-  fitSpriteToArea: 0
+  passives:
+  - type: 47
+    amount: 19
+  - type: 12
+    amount: 5
+  fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
   affixes: []

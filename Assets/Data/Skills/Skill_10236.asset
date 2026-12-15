@@ -13,64 +13,48 @@ MonoBehaviour:
   m_Name: Skill_10236
   m_EditorClassIdentifier: 
   skillId: 10236
-  displayName: "\u5171\u9CF4\u306E\u7532\u7815\u304D"
-  description: "\u63A5\u8FD1\u3057\u3066\u88C5\u7532\u3092\u6253\u3061\u3001\u9632\u5FA1\u529B\u3092\u4E0B\u3052\u308B\u3002"
+  displayName: "\u50B7\u75D5\u306E\u5DE1\u72E9"
+  description: "\u6575\u306E\u518D\u51FA\u73FE\u901F\u5EA6\u304C7\uFF05\u4E0A\u304C\u308B\u3002\u81EA\u5206\u304C\u3068\u3069\u3081\u3092\u523A\u3057\u305F\u6575\u306E\u8A0E\u4F10\u30B4\u30FC\u30EB\u30C9\u304C4\uFF05\u5897\u3048\u308B\uFF08\u30EC\u30A4\u30C9\u5831\u916C\u3092\u9664\u304F\uFF09\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
-  category: 0
+  category: 1
   powerSource: 1
   targetType: 1
-  mpCost: 3
-  powerMultiplier: 1.38
+  mpCost: 0
+  powerMultiplier: 1
   useOwnerElement: 1
   overrideElement: 0
   executable: 1
   effect: 0
   application: 0
   flatPower: 0
-  cooldown: 8.7
+  cooldown: 5
   castTime: 0
-  globalCooldown: 0.35
-  range: 1.85
+  globalCooldown: 0.2
+  range: 6
   radius: 0
   hitLimit: 1
   canCritical: 1
-  projectile: 1
+  projectile: 0
   homing: 0
-  projectileSpeed: 1
-  projectileLifetime: 0.5
+  projectileSpeed: 8
+  projectileLifetime: 3
   effectPrefab: {fileID: 0}
-  projectilePrefab: {fileID: 8775961826219578427, guid: 438dc54efc2fee545a785c6c41e7a606, type: 3}
-  useProjectileMotionOverrides: 1
-  projectileMotionOverrides:
-  - option: 0
-    value: 0
-  - option: 1
-    value: 0
-  - option: 10
-    value: 0.27
-  - option: 11
-    value: 3
-  - option: 26
-    value: 0
-  spawnPosition: 1
-  followTarget: 2
-  effectTiming: 1
+  projectilePrefab: {fileID: 0}
+  useProjectileMotionOverrides: 0
+  projectileMotionOverrides: []
+  spawnPosition: 0
+  followTarget: 0
+  effectTiming: 0
   effectInterval: 1
-  passives: []
+  passives:
+  - type: 26
+    amount: 7
+  - type: 47
+    amount: 4
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
-  affixes:
-  - type: 2
-    stat: 3
-    change: 1
-    amount: 18
-    duration: 4.1
-    chance: 90
-    interval: 0
-    ailment: 0
-    stacking: 0
-    stackLimit: 1
+  affixes: []

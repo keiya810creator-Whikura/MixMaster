@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: Skill_10218
   m_EditorClassIdentifier: 
   skillId: 10218
-  displayName: "\u7DF4\u9B54\u306E\u5FC3\u5F97"
-  description: "\u30B9\u30AD\u30EB\u67A0\u306B\u30BB\u30C3\u30C8\u4E2D\u3001\u9B54\u6CD5\u653B\u6483\u529B+12%\u3002"
+  displayName: "\u7C98\u6EF4\u306E\u72D9\u3044\u76EE"
+  description: "\u81EA\u5206\u306E\u4F1A\u5FC3\u7387\u304C3\u30DD\u30A4\u30F3\u30C8\u4E0A\u304C\u308B\u3002\u81EA\u5206\u306E\u901A\u5E38\u653B\u6483\u306E\u7BC4\u56F2\u304C3\uFF05\u5E83\u304C\u308B\u3002"
   icon: {fileID: 0}
-  distribution: 2
-  skillPointCost: 1
+  distribution: 1
+  skillPointCost: 2
   requiredLevel: 1
   category: 1
   powerSource: 1
@@ -50,8 +50,10 @@ MonoBehaviour:
   effectTiming: 0
   effectInterval: 1
   passives:
-  - type: 4
-    amount: 12
+  - type: 10
+    amount: 3
+  - type: 9
+    amount: 3
   fitSpriteToArea: 1
   burstVisualDuration: 0.35
   burstVisualStartScale: 0.1
