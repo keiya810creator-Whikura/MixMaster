@@ -12,20 +12,21 @@ namespace MixMaster.UI
     {
         internal readonly struct Entry
         {
-            public readonly string Id, Name, Details, ButtonLabel;
-            public readonly bool Learned, CanLearn;
-            public Entry(string id, string name, string details, string buttonLabel, bool learned, bool canLearn)
+            public readonly string Id, Name, Details, LearnLabel, EnhanceLabel;
+            public readonly bool Learned, CanLearn, CanEnhance;
+            public Entry(string id, string name, string details, string learnLabel, string enhanceLabel,
+                bool learned, bool canLearn, bool canEnhance)
             {
-                Id = id; Name = name; Details = details; ButtonLabel = buttonLabel;
-                Learned = learned; CanLearn = canLearn;
+                Id = id; Name = name; Details = details; LearnLabel = learnLabel; EnhanceLabel = enhanceLabel;
+                Learned = learned; CanLearn = canLearn; CanEnhance = canEnhance;
             }
         }
 
         private sealed class Row
         {
             public GameObject Root;
-            public TMP_Text Name, Details, ButtonLabel;
-            public Button Learn;
+            public TMP_Text Name, Details, LearnLabel, EnhanceLabel;
+            public Button Learn, Enhance;
             public string Id;
         }
 
@@ -36,14 +37,16 @@ namespace MixMaster.UI
         private readonly TMP_Text owner, notice, empty;
         private readonly TMP_FontAsset font;
         private readonly List<Row> rows = new List<Row>();
-        private readonly Action<string> learn;
+        private readonly Action<string> learn, enhance;
         public bool IsOpen => root.activeSelf;
         public bool LearnedOnly => learnedOnly.isOn;
 
-        public SkillListPanel(RectTransform parent, TMP_FontAsset font, Action refilter, Action<string> learn)
+        public SkillListPanel(RectTransform parent, TMP_FontAsset font, Action refilter, Action<string> learn,
+            Action<string> enhance)
         {
             this.font = font;
             this.learn = learn;
+            this.enhance = enhance;
             var shell = CreateImage(parent, "SkillList", new Color(.04f, .065f, .10f, 1f));
             root = shell.gameObject;
             InventoryUiFactory.Stretch(shell);
@@ -123,8 +126,10 @@ namespace MixMaster.UI
                 row.Id = entry.Id;
                 row.Name.text = entry.Name;
                 row.Details.text = entry.Details;
-                row.ButtonLabel.text = entry.ButtonLabel;
+                row.LearnLabel.text = entry.LearnLabel;
+                row.EnhanceLabel.text = entry.EnhanceLabel;
                 row.Learn.interactable = entry.CanLearn;
+                row.Enhance.interactable = entry.CanEnhance;
                 row.Root.SetActive(true);
                 i++;
             }
@@ -146,18 +151,22 @@ namespace MixMaster.UI
             Column(card, new RectOffset(14, 14, 10, 12), 6);
             var row = new Row { Root = card.gameObject };
             var header = Rect(card, "Header");
-            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 54;
+            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 106;
             row.Name = Label(header, "SkillName", "", 28);
             row.Name.textWrappingMode = TextWrappingModes.Normal;
             row.Name.enableAutoSizing = true;
             row.Name.fontSizeMin = 18;
             row.Name.fontSizeMax = 28;
             row.Name.overflowMode = TextOverflowModes.Ellipsis;
-            Place(row.Name.rectTransform, Vector2.zero, new Vector2(.73f, 1), 0, 0, -8, 0);
+            Place(row.Name.rectTransform, new Vector2(0, .5f), new Vector2(.73f, 1), 0, 0, -8, 0);
             row.Learn = MakeButton(header, "Learn", "習得");
-            Place((RectTransform)row.Learn.transform, new Vector2(.73f, 0), Vector2.one, 0, 0, 0, 0);
-            row.ButtonLabel = row.Learn.GetComponentInChildren<TMP_Text>(true);
+            Place((RectTransform)row.Learn.transform, new Vector2(.73f, .5f), Vector2.one, 0, 3, 0, 0);
+            row.LearnLabel = row.Learn.GetComponentInChildren<TMP_Text>(true);
             row.Learn.onClick.AddListener(() => { if (IsOpen && row.Learn.interactable) learn(row.Id); });
+            row.Enhance = MakeButton(header, "Enhance", "強化");
+            Place((RectTransform)row.Enhance.transform, new Vector2(.73f, 0), new Vector2(1, .5f), 0, 0, 0, -3);
+            row.EnhanceLabel = row.Enhance.GetComponentInChildren<TMP_Text>(true);
+            row.Enhance.onClick.AddListener(() => { if (IsOpen && row.Enhance.interactable) enhance(row.Id); });
             row.Details = Label(card, "SkillDetails", "", 23);
             row.Details.richText = true;
             row.Details.alignment = TextAlignmentOptions.TopLeft;
