@@ -486,6 +486,7 @@ namespace MixMaster.World
         private void WarpParty(Vector3 worldPosition)
         {
             if (player == null) return;
+            MapArrivalTargeting.Begin(player);
 
             // Rigidbody position + transform + trail all update together,
             // so followers/camera do not travel across the whole map.
