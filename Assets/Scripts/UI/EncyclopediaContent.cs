@@ -102,6 +102,15 @@ namespace MixMaster.UI
             var all = new List<SkillSO>();
             if (monster != null)
             {
+                // Species signatures come from the skill import, independently of the monster's CSV lists.
+                var catalog = SkillCatalogSO.Load();
+                if (catalog != null)
+                {
+                    var active = catalog.GetMonsterSignature(monster.monsterId);
+                    var passive = catalog.GetMonsterSignaturePassive(monster.monsterId);
+                    if (active != null) all.Add(active);
+                    if (passive != null) all.Add(passive);
+                }
                 if (monster.availableSkills != null) all.AddRange(monster.availableSkills);
                 if (monster.enemySkills != null) all.AddRange(monster.enemySkills);
             }
