@@ -352,7 +352,8 @@ namespace MixMaster.UI
         {
             if (!BindManager() || Owner == null) return;
             skillList ??= new SkillListPanel(settingsWindow, details.font,
-                () => RefreshSkillList(force: true, resetScroll: true), LearnFromList);
+                () => RefreshSkillList(force: true, resetScroll: true),
+                id => ApplyListAction(id, false), id => ApplyListAction(id, true));
             renderedList = default;
             GameAudio.Play(SoundCue.Confirm);
             skillList.Open();
@@ -392,21 +393,29 @@ namespace MixMaster.UI
                 bool canLearn = !learned && level >= skill.requiredLevel && points >= skill.skillPointCost;
                 string button = learned ? "習得済み" : "習得";
                 int rank = learned ? manager.EnhancementRank(id, skill.skillId) : 0;
+                bool enhanceable = learned && SkillEnhancementRules.CanEnhance(skill);
+                long cost = enhanceable ? SkillEnhancementRules.NextCost(skill, rank) : 0;
+                string enhanceLabel = enhanceable ? "強化 " + cost.ToString("N0", CultureInfo.InvariantCulture) + " SP" :
+                    learned ? "強化不可" : "強化";
                 string requirement = learned ? (rank > 0 ? $"習得済み　強化 +{rank:N0}" : "習得済み") :
                     "未習得" + (level < skill.requiredLevel ? "（Lv不足）" : points < skill.skillPointCost ? "（SP不足）" : "");
                 string detailsText = requirement + "\n" + EncyclopediaContent.SkillDetails(skill, element, rank, stats);
-                listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, learned, canLearn));
+                listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, enhanceLabel,
+                    learned, canLearn, enhanceable && points >= cost));
             }
             string name = owner.IsPlayer ? "主人公" : record == null ? owner.Name :
                 DescribeOwner(record, MonsterCatalogSO.Load()).Name;
             skillList.Render(name + "　所持SP " + points.ToString("N0", CultureInfo.InvariantCulture), listEntries, resetScroll);
         }
 
-        private void LearnFromList(string skillId)
+        private void ApplyListAction(string skillId, bool enhance)
         {
             var owner = Owner;
             if (skillList?.IsOpen != true || owner == null || manager == null) return;
-            bool success = manager.Learn(owner.OwnerId, skillId, out string result);
+            string result;
+            bool success = enhance
+                ? manager.Enhance(owner.OwnerId, skillId, out result)
+                : manager.Learn(owner.OwnerId, skillId, out result);
             GameAudio.Play(success ? SoundCue.SkillGrowth : SoundCue.Error);
             skillList.SetNotice(result);
             message.text = result;
