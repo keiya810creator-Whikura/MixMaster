@@ -183,12 +183,13 @@ namespace MixMaster.Combat
             }
             if(Time.time>=end){Destroy(gameObject);return;}
             if(skill.followTarget==SkillFollowTarget.Target&&(target==null||!target.Alive)){Destroy(gameObject);return;}
-            bool targetValid=target!=null&&target.Alive&&target.gameObject.scene==gameObject.scene;
+            bool targetValid=target!=null&&target.Alive&&target.gameObject.scene==gameObject.scene&&
+                (!IsEnemyProjectile||target.IsEnemy||!MapArrivalTargeting.BlocksHostileTargeting(this));
             if(skill.followTarget!=SkillFollowTarget.Target&&(!targetValid||collided.Contains(target))){target=Nearest(transform.position,float.MaxValue);targetValid=target!=null;}
             path.Step(motion,Time.deltaTime,AimPosition(owner),targetValid?AimPosition(target):transform.position,targetValid,forcedHoming);
             if(path.CurrentMode==SkillProjectileMoveType.Burst)motion.piercing=true;
             Vector3 next=path.Position;
-            if(skill.followTarget!=SkillFollowTarget.None)
+            if(skill.followTarget==SkillFollowTarget.Owner||(skill.followTarget==SkillFollowTarget.Target&&targetValid))
             {
                 Vector3 follow=FollowPosition();Vector3 delta=follow-lastFollowPosition;
                 path.Translate(delta);next+=delta;transform.position+=delta;lastFollowPosition=follow;
@@ -246,9 +247,10 @@ namespace MixMaster.Combat
         private SkillActor Nearest(Vector3 origin,float radius)
         {
             SkillActor best=null;float distance=radius*radius;
+            bool hideFieldParty=IsEnemyProjectile&&MapArrivalTargeting.BlocksHostileTargeting(this);
             foreach(var a in SkillActor.Active)
             {
-                if(collided.Contains(a)||!owner.ProjectileTargetAllowed(skill,a))continue;
+                if(collided.Contains(a)||!owner.ProjectileTargetAllowed(skill,a)||(hideFieldParty&&!a.IsEnemy))continue;
                 float d=(a.transform.position-origin).sqrMagnitude;
                 if(d<distance){distance=d;best=a;}
             }

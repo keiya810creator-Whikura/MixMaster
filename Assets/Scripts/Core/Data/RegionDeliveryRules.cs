@@ -4,6 +4,50 @@ using System.Globalization;
 
 namespace MixMaster.Core
 {
+    [Serializable]
+    public sealed class EquipmentDeliveryRecord
+    {
+        public int region;
+        public EquipmentRecord item;
+    }
+
+    internal static class EquipmentDeliveryRules
+    {
+        internal const int SlotsPerDungeon = 3;
+        internal const int BonusPercentagePointsPerSlot = 10;
+
+        internal static double MaterialRateBonus(int count) =>
+            Math.Max(0, count) * BonusPercentagePointsPerSlot / 100d;
+
+        // Both lists change before saving, and both roll back together on failure.
+        internal static bool TryTransfer(List<EquipmentRecord> inventory, EquipmentRecord current,
+            EquipmentRecord replacement, Func<bool> save)
+        {
+            int index = inventory.IndexOf(current);
+            if (index < 0 || (replacement != null && inventory.Exists(item =>
+                    item != null && item.uniqueId == replacement.uniqueId)))
+                return false;
+
+            if (replacement == null) inventory.RemoveAt(index);
+            else inventory[index] = replacement;
+
+            bool saved = false;
+            try
+            {
+                saved = save();
+                return saved;
+            }
+            finally
+            {
+                if (!saved)
+                {
+                    if (replacement == null) inventory.Insert(index, current);
+                    else inventory[index] = current;
+                }
+            }
+        }
+    }
+
     // Values are the permanent region IDs. Do not reorder or reuse them.
     internal enum DeliveryBonus
     {

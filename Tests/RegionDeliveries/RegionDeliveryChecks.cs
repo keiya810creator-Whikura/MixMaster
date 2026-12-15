@@ -26,7 +26,7 @@ internal static class RegionDeliveryChecks
             FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing,
             AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, ChildBreedingBonuses,
             FarmXpRemainder, FarmExperienceBonus, FarmUpgradeRequiresThousandLv10Wins, RaidCounterResumes,
-            OfflinePreviewMatchesClaim, LongOverflow
+            OfflinePreviewMatchesClaim, LongOverflow, EquipmentCollectionTransfers
         };
         foreach (Action test in tests)
         {
@@ -35,6 +35,68 @@ internal static class RegionDeliveryChecks
         }
         Console.WriteLine(tests.Length + " tests passed.");
         return 0;
+    }
+
+    private static void EquipmentCollectionTransfers()
+    {
+        using var fixture = new Fixture();
+        MapSO first = RegionDeliveryManager.GetRegion(1);
+        first.dungeonEquipment.Add(new EquipmentSO { equipmentId = "sword" });
+        first.dungeonEquipment.Add(new EquipmentSO { equipmentId = "sword" });
+        first.dungeonEquipment.Add(new EquipmentSO { equipmentId = "armor" });
+        first.dungeonEquipment.Add(new EquipmentSO { equipmentId = "ring" });
+        first.dungeonEquipment.Add(new EquipmentSO { equipmentId = "extra" });
+        Equal("sword,armor,ring", string.Join(",", RegionDeliveryManager.GetEligibleEquipment(first)
+            .Select(item => item.equipmentId)));
+        EquipmentRecord God(string id, string itemId) => new EquipmentRecord
+        {
+            uniqueId = id, equipmentId = itemId, level = 150,
+            originalLevel = 100, enhancementCount = 50, reforgeDropRatePercent = 42
+        };
+        var one = God("a", "sword");
+        var two = God("b", "sword");
+        var three = God("c", "armor");
+        var underleveled = new EquipmentRecord { uniqueId = "d", equipmentId = "sword", level = 100 };
+        var inventory = fixture.Equipment;
+        inventory.Inventory.AddRange(new[] { one, two, three, underleveled });
+        True(!fixture.Manager.TrySubmitEquipment(2, "sword", "a", out _));
+        True(!fixture.Manager.TrySubmitEquipment(1, "armor", "a", out _));
+        True(!fixture.Manager.TrySubmitEquipment(1, "sword", "d", out _));
+        one.isLocked = true;
+        True(!fixture.Manager.TrySubmitEquipment(1, "sword", "a", out _));
+        one.isLocked = false;
+        one.isFavorite = true;
+        True(!fixture.Manager.TrySubmitEquipment(1, "sword", "a", out _));
+        one.isFavorite = false;
+        inventory.WornId = one.uniqueId;
+        True(!fixture.Manager.TrySubmitEquipment(1, "sword", "a", out _));
+        inventory.WornId = null;
+        fixture.SaveSucceeds = false;
+        True(!fixture.Manager.TrySubmitEquipment(1, "sword", "a", out _));
+        Equal(one, inventory.Inventory[0]);
+        Equal(0, fixture.Manager.EquipmentCollectionCount);
+        fixture.SaveSucceeds = true;
+        True(fixture.Manager.TrySubmitEquipment(1, "sword", "a", out _));
+        True(!inventory.Inventory.Contains(one));
+        Equal(0.1d, RegionDeliveryManager.EquipmentMaterialRateBonus);
+        fixture.SaveSucceeds = false;
+        True(!fixture.Manager.TrySubmitEquipment(1, "sword", "b", out _));
+        True(inventory.Inventory.Contains(two) && !inventory.Inventory.Contains(one));
+        Equal(one, fixture.Manager.GetDeliveredEquipment(1, "sword"));
+        fixture.SaveSucceeds = true;
+        True(fixture.Manager.TrySubmitEquipment(1, "sword", "b", out _));
+        True(inventory.Inventory.Contains(one) && !inventory.Inventory.Contains(two));
+        Equal(0.1d, RegionDeliveryManager.EquipmentMaterialRateBonus);
+        True(fixture.Manager.TrySubmitEquipment(1, "armor", "c", out _));
+        var saved = fixture.GetSaved();
+        Equal(2, saved.equipmentDeliveries.Count);
+        fixture.Manager.Restore(new GameSaveData());
+        Equal(0, fixture.Manager.EquipmentCollectionCount);
+        fixture.Manager.Restore(saved);
+        Equal(0.2d, RegionDeliveryManager.EquipmentMaterialRateBonus);
+        Equal("b", fixture.Manager.GetDeliveredEquipment(1, "sword").uniqueId);
+        Equal(42, fixture.Manager.GetDeliveredEquipment(1, "sword").reforgeDropRatePercent);
+        Equal(18.3d, EquipmentDeliveryRules.MaterialRateBonus(61 * 3));
     }
 
     private static void CatalogAndBonusIds()
@@ -617,6 +679,7 @@ internal static class RegionDeliveryChecks
     private sealed class Fixture : IDisposable
     {
         public readonly RegionDeliveryManager Manager = new RegionDeliveryManager();
+        public readonly EquipmentManager Equipment = new EquipmentManager();
         public readonly MaterialInventoryManager Inventory = new MaterialInventoryManager();
         public readonly SaveManager Save = new SaveManager();
         public readonly PlayerManager Player = new PlayerManager();
@@ -629,6 +692,7 @@ internal static class RegionDeliveryChecks
         {
             Manager.Attach(Save);
             Manager.Attach(Inventory);
+            Manager.Attach(Equipment);
             Manager.Attach(Player);
             Manager.Attach(Party);
             Manager.InvokeLifecycle("Awake");

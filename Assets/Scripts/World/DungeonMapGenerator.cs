@@ -61,6 +61,8 @@ namespace MixMaster.World
         private string fieldMapId;
         private bool isGenerated;
         private bool enteredDangerRoom;
+        private DungeonRoom occupiedRoom;
+        private Vector3Int? lastRoomCheckCell;
 
         public bool IsGenerated => isGenerated;
         public Vector3 EntranceWorldPosition => entranceWorldPosition;
@@ -76,21 +78,31 @@ namespace MixMaster.World
 
         public event Action<DungeonLayout> DungeonMapReady;
         public event Action DangerRoomEntered;
+        public event Action<DungeonRoom> RoomEntered;
 
         private void Update()
         {
-            DungeonRoom room = CurrentLayout?.DangerRoom;
-            if (enteredDangerRoom || room == null || generatedGround == null ||
-                player == null || !isGenerated) return;
+            if (!isGenerated || CurrentLayout == null ||
+                generatedGround == null || player == null) return;
 
+            // Use generated Grid coordinates, not unscaled world bounds.
             Vector3Int cell = generatedGround.WorldToCell(player.transform.position);
-            int half = roomSize / 2;
-            int x = cell.x - room.CenterCell.x + half;
-            int y = cell.y - room.CenterCell.y + half;
-            if (x < 0 || x >= roomSize || y < 0 || y >= roomSize) return;
+            if (lastRoomCheckCell.HasValue && lastRoomCheckCell.Value == cell) return;
+            lastRoomCheckCell = cell;
 
-            enteredDangerRoom = true;
-            DangerRoomEntered?.Invoke();
+            DungeonRoom room = CurrentLayout.RoomAtCell(
+                new Vector2Int(cell.x, cell.y), roomSize);
+            if (room == occupiedRoom) return;
+            occupiedRoom = room;
+            if (room == null) return;
+
+            if (room == CurrentLayout.DangerRoom && !enteredDangerRoom)
+            {
+                enteredDangerRoom = true;
+                DangerRoomEntered?.Invoke();
+            }
+            if (isGenerated && occupiedRoom == room)
+                RoomEntered?.Invoke(room);
         }
 
         private void OnEnable()
@@ -236,6 +248,8 @@ namespace MixMaster.World
             TintBossRoom(CurrentLayout.BossRoom, true);
             TintRoom(CurrentLayout.DangerRoom, dangerFloorColor);
             enteredDangerRoom = false;
+            occupiedRoom = null;
+            lastRoomCheckCell = null;
 
             fieldRootWasActive = fieldRoot.gameObject.activeSelf;
             // An unusual scene may parent the player beneath the map root.
@@ -360,6 +374,8 @@ namespace MixMaster.World
             generatedWalls = null;
             collisionTile = null;
             CurrentLayout = null;
+            occupiedRoom = null;
+            lastRoomCheckCell = null;
             isGenerated = false;
 
             if (mapManager != null && !string.IsNullOrWhiteSpace(fieldMapId))
@@ -486,6 +502,7 @@ namespace MixMaster.World
         private void WarpParty(Vector3 worldPosition)
         {
             if (player == null) return;
+            MapArrivalTargeting.Begin(player);
 
             // Rigidbody position + transform + trail all update together,
             // so followers/camera do not travel across the whole map.

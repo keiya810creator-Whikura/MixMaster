@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/Scripts/Core/Data/DungeonLayoutBuilder.cs" />
+    <Compile Include="../../Assets/Scripts/World/DungeonEnemySpawner.cs" />
+  </ItemGroup>
+</Project>

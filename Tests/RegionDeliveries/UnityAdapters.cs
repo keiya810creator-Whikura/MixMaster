@@ -228,6 +228,15 @@ namespace MixMaster.Core
     {
         public const int MinEquipmentLevel = 1;
         public const int MaxEquipmentLevel = 100;
+        public const int MaxEnhancedEquipmentLevel = MaxEquipmentLevel + EquipmentEnhancement.MaxEnhancements;
+        public readonly List<EquipmentRecord> Inventory = new List<EquipmentRecord>();
+        public string WornId;
+        public EquipmentRecord FindEquipment(string id) => Inventory.Find(item => item.uniqueId == id);
+        internal bool CanDeliverEquipment(EquipmentRecord item) =>
+            item != null && !item.isLocked && !item.isFavorite && item.uniqueId != WornId &&
+            EquipmentEnhancement.Level(item) >= MaxEnhancedEquipmentLevel;
+        internal bool TryTransferEquipmentDelivery(EquipmentRecord item, EquipmentRecord previous, Func<bool> save) =>
+            CanDeliverEquipment(item) && EquipmentDeliveryRules.TryTransfer(Inventory, item, previous, save);
         public void UnequipAllFromMonster(OwnedMonsterRecord monster) {}
     }
     public struct EquipmentDropOption {}

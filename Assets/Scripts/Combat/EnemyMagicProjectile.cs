@@ -79,7 +79,8 @@ namespace MixMaster.Combat
             if (Time.deltaTime <= 0f) return;
             bool aimAlive = aim != null && (aim is PartyMemberCombat memberTarget
                 ? memberTarget.IsAlive : aim is PlayerAutoAttack playerTarget && playerTarget.IsAlive);
-            Vector2 start = flight.Step(transform, aimAlive, rotateToDirection);
+            // Keep existing shots damaging on contact, but suspend homing during the arrival grace.
+            Vector2 start = flight.Step(transform, aimAlive && !MapArrivalTargeting.BlocksHostileTargeting(this), rotateToDirection);
             Vector2 end = transform.position;
             if (player != null && player.isActiveAndEnabled && player.IsAlive && flight.TryHit(player, scene, start, end, hitDistance))
                 player.TakeMagicHit(magicPower, element, critical, bossAttack, dungeonRole);

@@ -24,7 +24,13 @@ namespace MixMaster.UI
         private RectTransform regionsContent, materialsContent;
         private ScrollRect scroll;
         private TMP_Text heading, progress, status;
-        private Button back, submit;
+        private Button back, submit, collectionMode;
+        private TMP_Text collectionModeLabel, submitLabel;
+        private RectTransform equipmentContent;
+        private EquipmentManager equipment;
+        private bool browsingEquipment;
+        private EquipmentSO selectedEquipment;
+        private EquipmentRecord pendingEquipment;
         private int region;
         private float listPosition;
 
@@ -58,6 +64,10 @@ namespace MixMaster.UI
             router = owner;
             deliveries = RegionDeliveryManager.Instance;
             inventory = deliveries != null ? deliveries.GetComponent<MaterialInventoryManager>() : null;
+            equipment = deliveries != null ? deliveries.GetComponent<EquipmentManager>() : null;
+            browsingEquipment = false;
+            selectedEquipment = null;
+            pendingEquipment = null;
             listPosition = 1f;
             ShowRegions();
         }
@@ -70,6 +80,14 @@ namespace MixMaster.UI
         {
             region = 0;
             draft.Clear();
+            collectionMode.gameObject.SetActive(true);
+            collectionModeLabel.text = browsingEquipment ? "素材納品へ" : "装備納品へ";
+            if (browsingEquipment)
+            {
+                ShowEquipmentRegions();
+                return;
+            }
+
             SwitchContent(regionsContent);
             heading.text = "納品屋";
             progress.text = "地域の素材を累計1,000万個納品すると、永久強化を獲得します。";
@@ -100,6 +118,152 @@ namespace MixMaster.UI
             SetScrollPosition(listPosition);
         }
 
+
+        private void Back()
+        {
+            if (!browsingEquipment || selectedEquipment == null) ShowRegions();
+            else if (pendingEquipment != null) ShowEquipmentDetail(selectedEquipment);
+            else ShowEquipmentSlots(region);
+        }
+
+        private void BeginEquipmentPage(string name, string summary, bool hasBack = true)
+        {
+            ClearRows(equipmentContent);
+            SwitchContent(equipmentContent);
+            heading.text = name;
+            progress.text = summary;
+            status.text = string.Empty;
+            collectionMode.gameObject.SetActive(!hasBack);
+            back.gameObject.SetActive(hasBack);
+            submit.gameObject.SetActive(false);
+        }
+
+        private void ShowEquipmentRegions()
+        {
+            region = 0;
+            selectedEquipment = null;
+            pendingEquipment = null;
+            BeginEquipmentPage("装備納品", "各ダンジョンのゴッドレア装備を収集できます。\n1枠につき素材ドロップ率＋10％。", false);
+            if (deliveries == null || equipment == null)
+            {
+                status.text = "装備納品データを読み込めません。";
+                return;
+            }
+            for (int id = 1; id <= RegionDeliveryRules.RegionCount; id++)
+            {
+                MapSO map = RegionDeliveryManager.GetRegion(id);
+                var slots = RegionDeliveryManager.GetEligibleEquipment(map);
+                if (slots.Count == 0) continue;
+                int target = id;
+                int filled = slots.FindAll(item => deliveries.GetDeliveredEquipment(id, item.equipmentId) != null).Count;
+                AddCollectionRow(map.thumbnail, MapSO.FormatNumberedName(map.mapId, map.displayName),
+                    $"納品済み {filled} / {slots.Count}", () =>
+                    {
+                        listPosition = scroll.verticalNormalizedPosition;
+                        ShowEquipmentSlots(target);
+                    });
+            }
+            status.text = $"全地域：{deliveries.EquipmentCollectionCount}枠納品済み ／ 素材ドロップ率＋{deliveries.EquipmentCollectionCount * EquipmentDeliveryRules.BonusPercentagePointsPerSlot}％";
+            SetScrollPosition(listPosition);
+        }
+
+        private void ShowEquipmentSlots(int id)
+        {
+            MapSO map = RegionDeliveryManager.GetRegion(id);
+            if (map == null) { ShowRegions(); return; }
+            region = id;
+            selectedEquipment = null;
+            pendingEquipment = null;
+            BeginEquipmentPage(MapSO.FormatNumberedName(map.mapId, map.displayName),
+                "装備を選ぶと納品した個体の詳細を確認できます。");
+            foreach (EquipmentSO definition in RegionDeliveryManager.GetEligibleEquipment(map))
+            {
+                EquipmentRecord item = deliveries.GetDeliveredEquipment(id, definition.equipmentId);
+                string summary = item == null ? "未納品" :
+                    EquipmentRarityUtility.FormatInventoryName(definition.displayName, item) + "　納品済み＋10％";
+                AddCollectionRow(definition.icon, definition.displayName, summary,
+                    () => ShowEquipmentDetail(definition));
+            }
+            SetScrollPosition(1f);
+        }
+
+        private void ShowEquipmentDetail(EquipmentSO definition, EquipmentRecord candidate = null)
+        {
+            selectedEquipment = definition;
+            pendingEquipment = candidate;
+            EquipmentRecord current = deliveries.GetDeliveredEquipment(region, definition.equipmentId);
+            BeginEquipmentPage(definition.displayName, candidate != null
+                ? current == null ? "この個体をコレクションへ移します。" : "この個体に取り替え、現在の個体を所持欄へ戻します。"
+                : current == null ? "未納品 ／ 納品すると素材ドロップ率＋10％" : "納品済み ／ 素材ドロップ率＋10％");
+
+            if (candidate != null)
+            {
+                AddEquipmentDetails(definition, candidate, current == null ? "納品する個体" : "取替後の個体");
+                if (current != null) AddEquipmentDetails(definition, current, "所持欄へ戻る個体");
+                submitLabel.text = current == null ? "納品する" : "取り替える";
+                submit.gameObject.SetActive(true);
+                submit.interactable = true;
+            }
+            else
+            {
+                if (current != null) AddEquipmentDetails(definition, current, "納品した個体");
+                int candidates = 0;
+                foreach (EquipmentRecord item in equipment.Inventory)
+                {
+                    if (item == null || item.equipmentId != definition.equipmentId ||
+                        !equipment.CanDeliverEquipment(item)) continue;
+                    candidates++;
+                    AddCollectionRow(definition.icon, EquipmentRarityUtility.FormatInventoryName(definition.displayName, item),
+                        InventoryStatFilter.FormatEquipmentModifiers(equipment, item),
+                        () => ShowEquipmentDetail(definition, item));
+                }
+                status.text = candidates == 0 ? "納品可能なゴッドレア装備がありません。" : "納品・取替に使う個体を選んでください。";
+            }
+            SetScrollPosition(1f);
+        }
+
+        private void SubmitEquipment()
+        {
+            if (selectedEquipment == null || pendingEquipment == null) return;
+            EquipmentSO definition = selectedEquipment;
+            bool replacing = deliveries.GetDeliveredEquipment(region, definition.equipmentId) != null;
+            if (!deliveries.TrySubmitEquipment(region, definition.equipmentId, pendingEquipment.uniqueId, out string error))
+            {
+                status.text = error;
+                GameAudio.Play(SoundCue.Error);
+                return;
+            }
+            ShowEquipmentDetail(definition);
+            status.text = replacing ? "取り替えました。前の装備は所持欄に戻りました。" : "納品しました。素材ドロップ率＋10％。";
+            GameAudio.Play(SoundCue.Clear);
+        }
+
+        private void AddEquipmentDetails(EquipmentSO definition, EquipmentRecord item, string label) =>
+            AddCollectionRow(definition.icon, label,
+                EquipmentRarityUtility.FormatInventoryName(definition.displayName, item) + "\n" +
+                definition.description + "\n" + InventoryStatFilter.FormatEquipmentModifiers(equipment, item), null);
+
+        private void AddCollectionRow(Sprite sprite, string title, string detail, UnityEngine.Events.UnityAction action)
+        {
+            float height = Mathf.Clamp(116f + detail.Length * 1.2f + (detail.Split('\n').Length - 1) * 28f, 134f, 660f);
+            RectTransform row = Row(equipmentContent, "CollectionRow", height);
+            AddIcon(row, sprite);
+            var caption = Place(row, "Title", 0f, 1f, 1f, 1f, 128f, -16f);
+            caption.offsetMin = new Vector2(128f, -68f);
+            caption.offsetMax = new Vector2(-16f, -8f);
+            Label(caption, title, 36f, TextAlignmentOptions.MidlineLeft);
+            var body = Place(row, "Detail", 0f, 0f, 1f, 1f, 128f, -16f);
+            body.offsetMin = new Vector2(128f, 8f);
+            body.offsetMax = new Vector2(-16f, -70f);
+            var bodyLabel = Label(body, detail, 30f, TextAlignmentOptions.MidlineLeft);
+            bodyLabel.color = MutedColor;
+            bodyLabel.richText = true;
+            if (action == null) return;
+            var button = row.gameObject.AddComponent<Button>();
+            button.targetGraphic = row.GetComponent<Image>();
+            button.onClick.AddListener(action);
+        }
+
         private void AddRegionRow(int id, MapSO map)
         {
             RectTransform row = Row(regionsContent, "Region_" + id, 134f);
@@ -125,6 +289,8 @@ namespace MixMaster.UI
         private void ShowMaterials(int id, MapSO map)
         {
             region = id;
+            collectionMode.gameObject.SetActive(false);
+            submitLabel.text = "納品する";
             ClearMaterialRows();
             SwitchContent(materialsContent);
             heading.text = MapSO.FormatNumberedName(map.mapId, map.displayName);
@@ -192,6 +358,11 @@ namespace MixMaster.UI
 
         private void Submit()
         {
+            if (browsingEquipment)
+            {
+                SubmitEquipment();
+                return;
+            }
             int id = region;
             if (id == 0 || draft.Total == 0L) return;
             if (!deliveries.TrySubmit(id, draft.Amounts, out string error))
@@ -212,15 +383,21 @@ namespace MixMaster.UI
             scroll.StopMovement();
             regionsContent.gameObject.SetActive(target == regionsContent);
             materialsContent.gameObject.SetActive(target == materialsContent);
+            equipmentContent.gameObject.SetActive(target == equipmentContent);
             scroll.content = target;
         }
 
         private void ClearMaterialRows()
         {
             draft.Clear();
-            for (int i = materialsContent.childCount - 1; i >= 0; i--)
+            ClearRows(materialsContent);
+        }
+
+        private void ClearRows(RectTransform content)
+        {
+            for (int i = content.childCount - 1; i >= 0; i--)
             {
-                Transform child = materialsContent.GetChild(i);
+                Transform child = content.GetChild(i);
                 child.gameObject.SetActive(false);
                 child.SetParent(null, false);
                 Destroy(child.gameObject);
@@ -264,6 +441,8 @@ namespace MixMaster.UI
 
             regionsContent = CreateContent(viewport, "Regions");
             materialsContent = CreateContent(viewport, "Materials");
+            equipmentContent = CreateContent(viewport, "EquipmentCollection");
+            equipmentContent.gameObject.SetActive(false);
             materialsContent.gameObject.SetActive(false);
             scroll.content = regionsContent;
             ScrollViewLayout.Prepare(scroll);
@@ -271,8 +450,19 @@ namespace MixMaster.UI
             status = Label(Place(card, "Status", .035f, .082f, .965f, .129f), "", 31f);
             status.color = AccentColor;
             back = ActionButton(Place(card, "Back", .035f, .025f, .33f, .076f), "地域一覧");
-            back.onClick.AddListener(ShowRegions);
+            back.onClick.AddListener(Back);
+            collectionMode = ActionButton(Place(card, "CollectionMode", .58f, .025f, .965f, .076f), "装備納品へ");
+            collectionModeLabel = collectionMode.GetComponentInChildren<TMP_Text>(true);
+            collectionMode.onClick.AddListener(() =>
+            {
+                browsingEquipment = !browsingEquipment;
+                selectedEquipment = null;
+                pendingEquipment = null;
+                listPosition = 1f;
+                ShowRegions();
+            });
             submit = ActionButton(Place(card, "Submit", .58f, .025f, .965f, .076f), "納品する");
+            submitLabel = submit.GetComponentInChildren<TMP_Text>(true);
             submit.onClick.AddListener(Submit);
         }
 

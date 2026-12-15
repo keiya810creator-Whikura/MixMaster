@@ -76,7 +76,7 @@ namespace MixMaster.Combat
 
         public float DetectionRange => detectionRange;
         public float AttackRange => skills != null ? skills.Stats.attackRange : attackRange;
-        public bool HasTarget => targetTransform != null;
+        public bool HasTarget => targetTransform != null && !MapArrivalTargeting.BlocksHostileTargeting(this);
         private SkillActor skills;
         private ElementType baseElement;
 
@@ -246,7 +246,7 @@ namespace MixMaster.Combat
         private void FindNearestTarget()
         {
             ClearTarget();
-            if (TryApplyLureTarget()) return;
+            if (TryApplyLureTarget() || MapArrivalTargeting.BlocksHostileTargeting(this)) return;
 
             float detectionSqr = huntRaidAllies ? float.MaxValue : detectionRange * detectionRange;
             var physicsScene = gameObject.scene.GetPhysicsScene2D();
@@ -314,7 +314,7 @@ namespace MixMaster.Combat
 
         private bool IsCurrentTargetValid()
         {
-            if (targetTransform == null)
+            if (!HasTarget)
                 return false;
 
             if (playerTarget != null && !playerTarget.IsAlive)

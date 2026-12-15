@@ -28,6 +28,21 @@ namespace MixMaster.Core
         public DungeonRoom EntranceRoom => Rooms.Count > 0 ? Rooms[0] : null;
         public DungeonRoom BossRoom { get; internal set; }
         public DungeonRoom DangerRoom { get; internal set; }
+
+        /// <summary>Find the room whose floor contains this tile, excluding corridors.</summary>
+        public DungeonRoom RoomAtCell(Vector2Int cell, int roomSize)
+        {
+            int side = Mathf.Clamp(roomSize, 6, 24);
+            int half = side / 2;
+            foreach (DungeonRoom room in Rooms)
+            {
+                int x = cell.x - room.CenterCell.x + half;
+                int y = cell.y - room.CenterCell.y + half;
+                if (x >= 0 && x < side && y >= 0 && y < side)
+                    return room;
+            }
+            return null;
+        }
     }
 
     public static class DungeonLayoutBuilder
