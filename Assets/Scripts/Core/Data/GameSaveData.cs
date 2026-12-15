@@ -17,6 +17,7 @@ namespace MixMaster.Core
         public int clearedRaidTiers;
         public int deliveryRaidWins;
         public List<RegionDeliveryRecord> regionDeliveries = new List<RegionDeliveryRecord>();
+        public List<EquipmentDeliveryRecord> equipmentDeliveries = new List<EquipmentDeliveryRecord>();
         public DisplaySettingsData displaySettings;
         public List<PartyPresetRecord> partyPresets = new List<PartyPresetRecord>();
         // Older saves have no per-species defeat history. Start empty rather

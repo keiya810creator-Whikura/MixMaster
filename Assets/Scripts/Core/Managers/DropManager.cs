@@ -113,7 +113,7 @@ namespace MixMaster.Core
         {
             double finalRate = CalculateAdditiveRate(
                 baseMaterialRate,
-                killerDropRateBonus);
+                killerDropRateBonus) + RegionDeliveryManager.EquipmentMaterialRateBonus;
 
             return RollQuantityFromRate(finalRate);
         }
