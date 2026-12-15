@@ -132,7 +132,60 @@ namespace MixMaster.UI
         public static string TitleDetails(TitleSO title) => title == null ? "称号未登録" :
             (title.description ?? string.Empty) + "\n\nステータス補正\n" + Modifiers(title.modifiers);
 
-        public static string SkillDetails(SkillSO skill, ElementType? ownerElement = null, int enhancementRank = 0)
+        public static CharacterStats SkillOwnerStats(SkillProgressionManager manager, MonsterManager monsters, string ownerId)
+        {
+            if (manager == null || string.IsNullOrEmpty(ownerId)) return null;
+            CharacterStats ApplyOwnerPassives(CharacterStats stats) =>
+                stats != null && manager.HasStatPassives(ownerId)
+                    ? SkillPassiveRules.Apply(stats, type => manager.PassiveValue(ownerId, type))
+                    : stats;
+
+            if (ownerId == "player")
+            {
+                var actor = SkillActor.PlayerActor;
+                return actor != null ? actor.Stats : ApplyOwnerPassives(manager.GetComponent<PlayerManager>()?.UnmodifiedStats);
+            }
+
+            // Field members use exactly the effective stats used during skill execution.
+            foreach (var actor in SkillActor.Active)
+                if (actor != null && !actor.IsEnemy && actor.OwnerId == ownerId) return actor.Stats;
+
+            // Reserve members can open skill settings too, without a spawned combat actor.
+            var record = monsters?.FindOwnedMonster(ownerId);
+            if (record == null) return null;
+            var catalog = MonsterCatalogSO.Load();
+            var species = catalog != null ? catalog.GetMonster(record.monsterId) : null;
+            if (species == null) return null;
+            var title = catalog.GetTitle(record.titleId);
+            var equipment = manager.GetComponent<EquipmentManager>() ??
+                UnityEngine.Object.FindFirstObjectByType<EquipmentManager>();
+            var modifiers = equipment != null ? equipment.GetEquippedModifiers(record.equippedItemUniqueIds) : null;
+            bool inParty = false;
+            foreach (var memberId in monsters.PartyMonsterUniqueIds)
+                if (memberId == ownerId) { inParty = true; break; }
+            var baseStats = StatCalculator.CalculateOwnedMonsterStats(species, record, title, modifiers, isFieldParty: inParty);
+            return ApplyOwnerPassives(baseStats);
+        }
+
+        public static long? SkillPowerPreview(SkillSO skill, CharacterStats ownerStats, int enhancementRank)
+        {
+            if (skill == null || skill.category != SkillCategory.Active || skill.effect == SkillBaseEffect.None) return null;
+            if (skill.powerSource == SkillPowerSource.None || !(skill.powerMultiplier > 0f))
+                return SkillEnhancementRules.Power(skill, 0L, 1f, enhancementRank);
+            if (ownerStats == null) return null;
+
+            long stat = skill.powerSource switch
+            {
+                SkillPowerSource.Attack => ownerStats.attack,
+                SkillPowerSource.Magic => ownerStats.magic,
+                SkillPowerSource.MaxHp => ownerStats.maxHp,
+                _ => 0L
+            };
+            return SkillEnhancementRules.Power(skill, stat, 1f, enhancementRank);
+        }
+
+        public static string SkillDetails(SkillSO skill, ElementType? ownerElement = null, int enhancementRank = 0,
+            CharacterStats ownerStats = null)
         {
             if (skill == null) return "スキル未登録";
 
@@ -157,11 +210,13 @@ namespace MixMaster.UI
                 text.Append('\n').Append(skill.description.Trim());
 
             double enhancementMultiplier = SkillEnhancementRules.Multiplier(enhancementRank);
+            if (enhancementRank > 0)
+                text.Append("\n強化倍率 ×").Append(SkillEnhancementRules.DisplayMultiplier(enhancementRank));
             if (skill.category == SkillCategory.Passive)
                 AppendPassives(text, skill.passives, enhancementMultiplier);
             else
             {
-                AppendActiveEffects(text, skill, element, enhancementRank);
+                AppendActiveEffects(text, skill, element, enhancementRank, ownerStats);
                 AppendAffixes(text, skill.affixes, enhancementMultiplier);
                 AppendActivation(text, skill);
             }
@@ -172,7 +227,7 @@ namespace MixMaster.UI
         }
 
         private static void AppendActiveEffects(StringBuilder text, SkillSO skill, ElementType? element,
-            int enhancementRank)
+            int enhancementRank, CharacterStats ownerStats)
         {
             bool area = skill.application == SkillApplication.EnemiesInArea || skill.application == SkillApplication.AlliesInArea;
             string targets = skill.application switch
@@ -194,22 +249,20 @@ namespace MixMaster.UI
             if (skill.effect == SkillBaseEffect.None) return;
 
             text.Append(skill.effect == SkillBaseEffect.Heal ? "\n基礎回復量 " : "\n基礎威力 ");
-            if (skill.powerSource != SkillPowerSource.None)
+            long? preview = SkillPowerPreview(skill, ownerStats, enhancementRank);
+            if (preview.HasValue)
             {
-                text.Append(Label((int)skill.powerSource, "固定値", "攻撃力", "魔法攻撃力", "最大HP"))
-                    .Append(" × ").Append(Number(skill.powerMultiplier));
-                if (skill.flatPower > 0) text.Append(" ＋ ");
+                text.Append(preview.Value.ToString("N0", CultureInfo.InvariantCulture));
             }
-            if (skill.powerSource == SkillPowerSource.None)
-                text.Append(SkillEnhancementRules.Power(skill, 0L, 1f, enhancementRank).ToString("N0", CultureInfo.InvariantCulture));
             else
             {
+                // Encyclopedia entries have no owner. Show the enhanced formula, not an invented power number.
+                double multiplier = SkillEnhancementRules.Multiplier(enhancementRank);
+                text.Append(Label((int)skill.powerSource, "固定値", "攻撃力", "魔法攻撃力", "最大HP"))
+                    .Append(" × ").Append(Number(skill.powerMultiplier * multiplier));
                 if (skill.flatPower > 0)
-                    text.Append(skill.flatPower.ToString("N0", CultureInfo.InvariantCulture));
-                if (enhancementRank > 0)
-                    text.Append("（上記に強化倍率 ×")
-                        .Append(SkillEnhancementRules.Multiplier(enhancementRank).ToString("0.#####", CultureInfo.InvariantCulture))
-                        .Append("、端数切り上げ）");
+                    text.Append(" ＋ ").Append(Number(skill.flatPower * multiplier));
+                if (enhancementRank > 0) text.Append("（端数切り上げ）");
             }
 
             if (skill.effect == SkillBaseEffect.Damage)
