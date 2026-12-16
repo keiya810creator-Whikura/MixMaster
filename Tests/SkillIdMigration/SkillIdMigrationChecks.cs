@@ -19,6 +19,13 @@ static class SkillIdMigrationChecks
 
     static void Main()
     {
+        Assert(SkillMath.RollPercent(100f, 1f), "Guaranteed status even at the inclusive random endpoint");
+        Assert(!SkillMath.RollPercent(0f, 0f), "Zero-chance status never applies");
+        Assert(SkillMath.RollPercent(30f, .299f) && !SkillMath.RollPercent(30f, .3f), "Status chance boundary");
+        Assert(SkillMath.RemainingAreaTargets(5, 1) == 4 && SkillMath.RemainingAreaTargets(8, 1) == 7,
+            "An impact consumes one slot of the shared blast limit");
+        Assert(SkillMath.RemainingAreaTargets(1, 1) == 0 && SkillMath.RemainingAreaTargets(5, 0) == 5 &&
+            SkillMath.RemainingAreaTargets(0, 1) == int.MaxValue, "One target, stop explosion, and unlimited cases");
         foreach (var pair in new (int species, string passive)[]
         {
             (0, null), (1, "367"), (366, "732"), (367, null),

@@ -59,6 +59,13 @@ namespace MixMaster.Core
     }
     public static class SkillMath
     {
+        public static bool RollPercent(float chance, float roll) =>
+            chance >= 100f || (chance > 0f && roll * 100f < chance);
+
+        // A hit-triggered blast shares its limit with the first impact.
+        public static int RemainingAreaTargets(int hitLimit, int used) =>
+            hitLimit <= 0 ? int.MaxValue : Math.Max(0, hitLimit - Math.Max(0, used));
+
         public static long Amount(double n) => double.IsNaN(n) || n <= 0 ? 0 : n >= long.MaxValue ? long.MaxValue : (long)Math.Floor(n);
         public static double Change(double original, double percent, double flat, double minimum) => Math.Max(minimum, original * Math.Max(0, 1 + percent / 100) + flat);
     }

@@ -338,7 +338,10 @@ namespace MixMaster.UI
                     text.Append("\n分裂 ").Append(UnityEngine.Mathf.Clamp(motion.splitCount, 1, 16)).Append("発　子弾の威力×").Append(Number(Math.Max(0f, motion.splitPower)));
                 if (explodesOnHit ||
                     (motion.timedPhase && motion.phaseType == SkillProjectileMoveType.ProximityMine))
+                {
                     text.Append("\n命中時に爆発（半径 ").Append(Number(Math.Max(.01f, motion.explosionRadius))).Append('）');
+                    if (skill.hitLimit > 0) text.Append("　直撃を含め最大").Append(skill.hitLimit).Append("体");
+                }
             }
             if (motion.explodeOnStop && (motion.moveType == SkillProjectileMoveType.DecelerateStop ||
                 (motion.timedPhase && motion.phaseType == SkillProjectileMoveType.DecelerateStop)))
