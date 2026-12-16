@@ -469,6 +469,7 @@ namespace MixMaster.Combat
             message = s.displayName + "を発動しました。"; return true;
         }
         private bool ValidTarget(SkillSO s, SkillActor target) => target != null && target.Alive && target.gameObject.scene == gameObject.scene &&
+            (!IsEnemy || target.IsEnemy || !MapArrivalTargeting.BlocksHostileTargeting(this)) &&
             (target == this || Vector2.Distance(transform.position, target.transform.position) <= s.range) &&
             (target == this || Has(SkillAilment.Confusion) || (target.IsEnemy == IsEnemy) == (s.targetType == SkillTargetType.SingleAlly));
         private bool Commit(SkillSO s, SkillActor target)
@@ -493,8 +494,11 @@ namespace MixMaster.Combat
         private List<SkillActor> Candidates(bool allies, float range, bool everyone)
         {
             var result = new List<SkillActor>();
+            bool hideFieldParty = IsEnemy && MapArrivalTargeting.BlocksHostileTargeting(this);
             foreach (var a in Active)
-                if (a != null && a.Alive && a.gameObject.scene == gameObject.scene && (everyone ? a != this : (a.IsEnemy == IsEnemy) == allies) && Vector2.Distance(transform.position, a.transform.position) <= range) result.Add(a);
+                if (a != null && a.Alive && a.gameObject.scene == gameObject.scene &&
+                    (!hideFieldParty || a.IsEnemy) && (everyone ? a != this : (a.IsEnemy == IsEnemy) == allies) &&
+                    Vector2.Distance(transform.position, a.transform.position) <= range) result.Add(a);
             result.Sort((a,b) => { int d = ((a.transform.position-transform.position).sqrMagnitude).CompareTo((b.transform.position-transform.position).sqrMagnitude); return d != 0 ? d : a.GetInstanceID().CompareTo(b.GetInstanceID()); });
             return result;
         }

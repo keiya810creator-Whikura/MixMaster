@@ -338,6 +338,19 @@ namespace MixMaster.Core
                 string.IsNullOrEmpty(GetEquippedOwner(record.uniqueId));
         }
 
+        internal bool CanDeliverEquipment(EquipmentRecord record) =>
+            CanSell(record) && EquipmentEnhancement.Level(record) >= MaxEnhancedEquipmentLevel;
+
+        internal bool TryTransferEquipmentDelivery(EquipmentRecord item, EquipmentRecord previous, Func<bool> persist)
+        {
+            if (!CanDeliverEquipment(item) || !EquipmentDeliveryRules.TryTransfer(inventory, item, previous, persist))
+                return false;
+
+            try { InventoryChanged?.Invoke(); }
+            catch (Exception exception) { Debug.LogException(exception, this); }
+            return true;
+        }
+
         /// <summary>
         /// Existing equipment baseValue x level is reused as its sale price.
         /// Does not remove or alter any equipped items.

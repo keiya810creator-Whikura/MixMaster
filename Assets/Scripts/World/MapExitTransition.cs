@@ -150,6 +150,7 @@ namespace MixMaster.World
             // Cooldown also protects against immediate reverse triggering
             // when the two maps overlap at the same world coordinates.
             nextTransitionAllowedAt = Time.time + 0.65f;
+            MixMaster.Combat.MapArrivalTargeting.Begin(player);
 
             // The player normally lives outside the map root. Keep it alive
             // if a scene author accidentally parented it inside the old map.

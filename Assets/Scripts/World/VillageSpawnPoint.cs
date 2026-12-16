@@ -49,6 +49,7 @@ namespace MixMaster.World
 
             MapManager map = FindFirstObjectByType<MapManager>();
             if (map != null) map.EnterTown(villageMap.MapDefinition != null ? villageMap.MapDefinition.mapId : villageMap.name);
+            MapArrivalTargeting.Begin(player);
             villageMap.gameObject.SetActive(true);
             Physics2D.SyncTransforms();
 

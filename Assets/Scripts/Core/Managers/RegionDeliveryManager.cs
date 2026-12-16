@@ -8,6 +8,8 @@ namespace MixMaster.Core
     public sealed class RegionDeliveryManager : MonoBehaviour
     {
         private readonly long[] delivered = new long[RegionDeliveryRules.RegionCount + 1];
+        private readonly Dictionary<(int region, string equipmentId), EquipmentRecord> equipmentCollection =
+            new Dictionary<(int region, string equipmentId), EquipmentRecord>();
         private int raidWins;
         private bool submitting;
 
@@ -162,6 +164,73 @@ namespace MixMaster.Core
             }
         }
 
+        internal int EquipmentCollectionCount => equipmentCollection.Count;
+        internal static double EquipmentMaterialRateBonus =>
+            EquipmentDeliveryRules.MaterialRateBonus(Instance != null ? Instance.EquipmentCollectionCount : 0);
+
+        internal static List<EquipmentSO> GetEligibleEquipment(MapSO map)
+        {
+            var result = new List<EquipmentSO>(EquipmentDeliveryRules.SlotsPerDungeon);
+            if (map == null || map.isTown || map.dungeonEquipment == null) return result;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (EquipmentSO item in map.dungeonEquipment)
+            {
+                if (item == null || string.IsNullOrWhiteSpace(item.equipmentId) || !seen.Add(item.equipmentId))
+                    continue;
+                result.Add(item);
+                if (result.Count == EquipmentDeliveryRules.SlotsPerDungeon) break;
+            }
+            return result;
+        }
+
+        internal EquipmentRecord GetDeliveredEquipment(int region, string equipmentId) =>
+            equipmentCollection.TryGetValue((region, equipmentId), out EquipmentRecord item) ? item : null;
+
+        internal bool TrySubmitEquipment(int region, string equipmentId, string uniqueId, out string error)
+        {
+            error = "納品対象のゴッドレア装備を確認してください。";
+            if (submitting || !RegionDeliveryRules.IsRegion(region) || string.IsNullOrEmpty(equipmentId) ||
+                !GetEligibleEquipment(GetRegion(region)).Exists(item => item.equipmentId == equipmentId)) return false;
+            var inventory = GetComponent<EquipmentManager>();
+            var save = GetComponent<SaveManager>();
+            if (inventory == null || save == null || !save.IsInitialized) return false;
+            EquipmentRecord candidate = inventory.FindEquipment(uniqueId);
+            if (candidate == null || candidate.equipmentId != equipmentId || !inventory.CanDeliverEquipment(candidate))
+                return false;
+
+            foreach (EquipmentRecord collected in equipmentCollection.Values)
+                if (collected.uniqueId == candidate.uniqueId) return false;
+
+            var key = (region, equipmentId);
+            equipmentCollection.TryGetValue(key, out EquipmentRecord previous);
+            submitting = true;
+            try
+            {
+                bool Persist()
+                {
+                    equipmentCollection[key] = candidate;
+                    bool saved = false;
+                    try { return saved = save.SaveGame(); }
+                    finally
+                    {
+                        if (!saved)
+                        {
+                            if (previous == null) equipmentCollection.Remove(key);
+                            else equipmentCollection[key] = previous;
+                        }
+                    }
+                }
+                if (!inventory.TryTransferEquipmentDelivery(candidate, previous, Persist))
+                {
+                    error = "納品を保存できませんでした。装備は元の状態です。";
+                    return false;
+                }
+                error = string.Empty;
+                return true;
+            }
+            finally { submitting = false; }
+        }
+
         private void RefreshStats(DeliveryBonus bonus)
         {
             if (bonus >= DeliveryBonus.PlayerHp && bonus <= DeliveryBonus.PlayerMagicDefense)
@@ -190,6 +259,9 @@ namespace MixMaster.Core
                         delivered = delivered[region]
                     });
             data.deliveryRaidWins = raidWins;
+            data.equipmentDeliveries.Clear();
+            foreach (var entry in equipmentCollection)
+                data.equipmentDeliveries.Add(new EquipmentDeliveryRecord { region = entry.Key.region, item = entry.Value });
         }
 
         internal void Restore(GameSaveData data)
@@ -202,6 +274,26 @@ namespace MixMaster.Core
                     delivered[entry.region] = Math.Max(delivered[entry.region],
                         RegionDeliveryRules.NormalizeDelivered(entry.delivered));
                 }
+
+            equipmentCollection.Clear();
+            if (data.equipmentDeliveries != null)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                if (data.equipment != null)
+                    foreach (EquipmentRecord inventoryItem in data.equipment)
+                        if (!string.IsNullOrWhiteSpace(inventoryItem?.uniqueId)) seen.Add(inventoryItem.uniqueId);
+                foreach (EquipmentDeliveryRecord entry in data.equipmentDeliveries)
+                {
+                    var item = entry?.item;
+                    if (item == null || !RegionDeliveryRules.IsRegion(entry.region) ||
+                        string.IsNullOrWhiteSpace(item.uniqueId) || string.IsNullOrWhiteSpace(item.equipmentId)) continue;
+                    EquipmentEnhancement.Normalize(item);
+                    if (EquipmentEnhancement.Level(item) < EquipmentManager.MaxEnhancedEquipmentLevel) continue;
+                    var key = (entry.region, item.equipmentId);
+                    if (!equipmentCollection.ContainsKey(key) && seen.Add(item.uniqueId))
+                        equipmentCollection.Add(key, item);
+                }
+            }
 
             raidWins = Has(DeliveryBonus.RaidMedal)
                 ? Math.Max(0, Math.Min(RegionDeliveryRules.RaidWinsPerBonus - 1, data.deliveryRaidWins)) : 0;
