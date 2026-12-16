@@ -331,8 +331,8 @@ MainSceneの実体189MBをLFSから読み、ローカルで不足3画面/スキ�
 
 ## AdMobリワード広告
 
-- Android・iOSはGoogle公式のテスト用アプリIDとリワード広告ユニットIDを使用する。SDKはOpenUPMの `com.google.ads.mobile` 11.7.0を指定し、ネイティブ依存はUnity External Dependency Managerで解決する。Androidの最低APIは24。アプリIDは「Assets → Google Mobile Ads → Settings」で確認できる。
-- 1つの広告を先読みし、報酬通知を受け取って広告が閉じたときだけ選択した処理を実行する。終了通知だけの場合は再選択できる。Unity EditorではSDKの模擬広告が表示される。Android・iOS実機ではテスト広告の表示を確認する。
+- Android・iOSのリワード広告は、それぞれの本番用広告ユニットIDを使用する。SDK設定に入れるAdMobアプリID（`~` 区切り）は、広告ユニットID（`/` 区切り）とは別。公開ビルドにはミックステイマーの各OS用アプリIDが必要。SDKはOpenUPMの `com.google.ads.mobile` 11.7.0を指定し、ネイティブ依存はUnity External Dependency Managerで解決する。Androidの最低APIは24。アプリIDは「Assets → Google Mobile Ads → Settings」で確認できる。
+- 1つの広告を先読みし、報酬通知を受け取って広告が閉じたときだけ選択した処理を実行する。終了通知だけの場合は再選択できる。Unity EditorではSDKの模擬広告が表示される。本番ユニットIDでの開発中の実機確認は、AdMobでテスト端末として登録した端末で行う。
 - 死亡画面の「広告を見て復活」はその場でHP・MP全回復。街へ戻るまでの冒険ごとに3回までで、広告削除を利用した復活も同じ回数に含む。死亡画面のボタンと復活通知に残り回数を表示し、復活が成立したときに1回消費する。使用回数はセーブに保存し、死亡状態からの再開で引き継ぐ。街への帰還で3回に戻る。
 - 「広告を見て街へ帰還」は所持金を維持して街へ移動し、ダンジョン中は探索を終了する。残り復活回数が0でも選べる。配合の最終確認では通常の成功率に15ポイントを足し、100％を上限にその組み合わせで実行する。
 - オフライン報酬は受取画面で通常と2倍を選ぶ。未受取の明細と計算済み時刻をセーブv25に保存する。受取時にゴールド・経験値・素材を付与し、受取済みの状態を同じセーブに記録する。既存の所持上限と経験値の配分に従う。以前のセーブで付与済みの報酬は再付与しない。
@@ -401,7 +401,7 @@ MainSceneの実体189MBをLFSから読み、ローカルで不足3画面/スキ�
 - 新規登録用のパッケージIDとBundle IDは両方 `com.whikura.mixmaster`、初回はバージョン1.0／ビルド番号1。既にストアへビルドを送っている場合は、登録と同じID・使用済みの番号より大きい番号を使う。プロジェクトのCompany NameとProduct Nameは、エディター上のセーブを引き続き読み込めるよう従来の値を使う。
 - Androidは最小API 24、対象API 36、ARM64、IL2CPP。AdMobとIAP用の既存のGradle設定を使う。UnityでAndroidをアクティブにし、Publishing SettingsでPlay Consoleのアップロード鍵を設定してから「MixMaster → ビルド → Android Google Play用AAB」を実行する。出力先は `Builds/Android/<日時>/MixMaster.aab`。Play ConsoleのApp Bundle Explorerで対象API、容量、16 KBページサイズ対応を確認する。[Google Playの対象API要件](https://support.google.com/googleplay/android-developer/answer/11926878?hl=ja)
 - iOSはiOS 15以上、実機SDK、IL2CPP。MacでiOSをアクティブにして「MixMaster → ビルド → iOS Xcodeプロジェクト」を実行する。出力先は `Builds/iOS/<日時>/`。CocoaPodsで生成されたワークスペースがあれば開き、XcodeのSigning & Capabilitiesで対象Teamを選び、実機向けにArchiveする。2026年12月時点の提出要件はXcode 26以降とiOS 26 SDK以降。[App StoreのSDK要件](https://developer.apple.com/support/upcoming-requirements/)
-- リポジトリ内のAdMobはテスト用ID。公開用の広告を出す場合は対象アプリのIDと広告ユニットIDを登録する。ストア署名とアーカイブの確認は、開発者の端末で実行する。
+- 公開前に、SDK設定のiOS/AndroidアプリIDがミックステイマー用であることを確認する。ストア署名とアーカイブの確認は、開発者の端末で実行する。
 - アプリアイコンは青と赤のスライムと金色の結晶。iPhone・iPad・App Storeには `Assets/Branding/MixMaster-AppIcon-1024.png`、Androidには同じ絵柄のアダプティブアイコンと通常・丸型アイコンを割り当てる。Play Consoleのストア掲載情報には `Docs/Store/MixMaster-GooglePlay-512.png` を使う。[Google Playの画像要件](https://support.google.com/googleplay/android-developer/answer/9866151?hl=ja)
 
 ### 起動時のトラッキング許可、レビュー、移動速度

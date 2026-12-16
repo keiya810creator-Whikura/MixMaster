@@ -17,9 +17,9 @@ namespace MixMaster.Core
 
 #if UNITY_ANDROID || UNITY_IOS || UNITY_EDITOR
 #if UNITY_IOS
-        private const string TestAdUnitId = "ca-app-pub-3940256099942544/1712485313";
+        private const string RewardedAdUnitId = "ca-app-pub-6220135529861385/9318518905";
 #else
-        private const string TestAdUnitId = "ca-app-pub-3940256099942544/5224354917";
+        private const string RewardedAdUnitId = "ca-app-pub-6220135529861385/1443209952";
 #endif
         private const float RetryDelay = 10f;
         private const float CacheLifetime = 55f * 60f;
@@ -140,7 +140,7 @@ namespace MixMaster.Core
         {
             if (!initialized || loading || IsShowing || Time.unscaledTime < nextLoadAt) return;
             loading = true;
-            RewardedAd.Load(TestAdUnitId, new AdRequest(), (ad, error) =>
+            RewardedAd.Load(RewardedAdUnitId, new AdRequest(), (ad, error) =>
                 MobileAdsEventExecutor.ExecuteInUpdate(() =>
                 {
                     if (this == null)
