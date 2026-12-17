@@ -322,8 +322,9 @@ namespace MixMaster.UI
                 MonsterDropRoller.RollIndividualValues(), bypassAutoSell: true) : null;
             bool saved = FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
 
+            resultRewards.richText = true;
             resultRewards.text = $"獲得物\nレイド勲晶 ×{materials:N0}\n" +
-                (obtained != null ? $"{baby.displayName}（Lv1）×1" : "ベビー報酬が未登録です") +
+                (obtained != null ? $"{MonsterNameBadge.Format(obtained, baby.displayName)}（Lv1）×1" : "ベビー報酬が未登録です") +
                 (saved ? "" : "\nセーブに失敗しました");
             if (obtained != null) SetIcon(resultBabyIcon, baby);
         }
@@ -366,10 +367,11 @@ namespace MixMaster.UI
             foreach (var record in battle.Performance)
             {
                 rank++;
-                rows.Add(new ProgressionPanelUI.Item($"{rank}　{record.name}\n" +
+                string name = MonsterNameBadge.Append(record.name, monsters?.FindOwnedMonster(record.ownerId));
+                rows.Add(new ProgressionPanelUI.Item($"{rank}　{name}\n" +
                     $"与ダメージ {record.damage:N0}　回復量 {record.healing:N0}\n" +
                     $"DPS {record.DamagePerSecond(battle.Elapsed):N1}　生存 {record.survivalSeconds:0.0}秒" +
-                    (record.survived ? "（生存）" : "（戦闘不能）")));
+                    (record.survived ? "（生存）" : "（戦闘不能）"), richText: true));
             }
             performancePanel.Show("個別成績", rows,
                 "与ダメージは対象へ実際に与えた量、回復量は実際に回復したHPです。DPSは戦闘全体の経過時間で計算します。");

@@ -192,7 +192,7 @@ namespace MixMaster.EditorTools
                 new Vector2(273f, -70f), new Vector2(270f, 28f), ref changed);
             Text(controls, "RarityHint", "レア度絞り込み",
                 new Vector2(528f, -70f), new Vector2(240f, 28f), ref changed);
-            Button(controls, "BulkSellEquipment", "絞り込みを一括売却",
+            Button(controls, "BulkSellEquipment", "まとめ操作",
                 new Vector2(560f, -96f), new Vector2(310f, 50f), ref changed);
             Button(controls, "AutoSellEquipment", "自動売却設定",
                 new Vector2(58f, -96f), new Vector2(330f, 50f), ref changed);

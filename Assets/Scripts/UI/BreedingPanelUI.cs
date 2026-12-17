@@ -645,6 +645,7 @@ namespace MixMaster.UI
                 : breedingManager.ProtectParentsOnFailure
                     ? "成功時は親2体を消費し、失敗時は親2体を保護します。"
                     : "成功・失敗どちらでも親2体を消費します（装備は戻ります）。";
+            confirmationText.richText = true;
             confirmationText.text = confirmationDescription + "\n失敗: 子の獲得なし\n" + parents;
             if (!string.IsNullOrEmpty(message)) confirmationText.text += "\n\n" + message;
         }
@@ -704,7 +705,8 @@ namespace MixMaster.UI
                 string titleLabel = inheritedTitle != null
                     ? "継承称号: " + inheritedTitle.displayName
                     : "継承称号: なし";
-                previewText.text = "配合成功！\n" + bornSpecies.displayName +
+                previewText.richText = true;
+                previewText.text = "配合成功！\n" + MonsterNameBadge.Format(newborn, bornSpecies.displayName) +
                     " が仲間になりました！\n" + titleLabel +
                     " / 個体値は親から継承";
                 SetIcon(previewIcon, bornSpecies.icon != null
@@ -735,7 +737,7 @@ namespace MixMaster.UI
                 ? monsterCatalog.GetTitle(record.titleId) : null;
             string titleName = title != null ? "《" + title.displayName + "》" : "";
             return titleName +
-                record.DisplayName(species != null ? species.displayName : record.monsterId) +
+                MonsterNameBadge.Format(record, species != null ? species.displayName : record.monsterId) +
                 " Lv." + record.level + "（個体値 " + GetTotalIv(record) + "）";
         }
 
@@ -878,7 +880,10 @@ namespace MixMaster.UI
                 return;
             }
             if (text != null)
+            {
+                text.richText = true;
                 text.text = FormatMonster(record);
+            }
             MonsterSO species = monsterCatalog != null
                 ? monsterCatalog.GetMonster(record.monsterId) : null;
             SetIcon(icon, species == null ? null :
@@ -1088,7 +1093,7 @@ namespace MixMaster.UI
                     (selectingParent == 0 ? parentAUniqueId : parentBUniqueId);
                 MonsterSO species = monsterCatalog != null
                     ? monsterCatalog.GetMonster(record.monsterId) : null;
-                string name = record.DisplayName(species != null ? species.displayName : record.monsterId);
+                string name = MonsterNameBadge.Format(record, species != null ? species.displayName : record.monsterId);
                 unavailableReasons.Clear();
                 if (partyIds != null && partyIds.Contains(record.uniqueId))
                     unavailableReasons.Add("パーティ編成中");

@@ -34,7 +34,7 @@ namespace MixMaster.UI
             if (actor.ownerId != "player")
             {
                 OwnedMonsterRecord owned = monsters != null ? monsters.FindOwnedMonster(actor.ownerId) : null;
-                text.Append(Safe(actor.displayName));
+                text.Append(MonsterNameBadge.Append(Safe(actor.displayName), owned));
                 if (owned != null) text.Append(" Lv.").Append(owned.level);
                 else text.Append("（未所持）");
                 if (colored) text.Append("</color>");

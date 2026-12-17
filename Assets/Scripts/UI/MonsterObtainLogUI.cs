@@ -141,7 +141,8 @@ namespace MixMaster.UI
             entry.gameObject.name = "MonsterObtainLog_" + record.uniqueId;
             entry.gameObject.SetActive(true);
             entry.gameObject.transform.SetAsLastSibling();
-            entry.text.text = titlePrefix + monsterName + "が仲間になった！";
+            entry.text.richText = true;
+            entry.text.text = titlePrefix + MonsterNameBadge.Format(record, monsterName) + "が仲間になった！";
             entry.text.color = new Color(1f, .88f, .45f, 1f);
             entry.text.fontSize = fontSize;
             ((RectTransform)entry.gameObject.transform).sizeDelta = new Vector2(700f, fontSize + 16f);

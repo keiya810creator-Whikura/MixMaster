@@ -326,6 +326,7 @@ namespace MixMaster.UI
             if (comparison == null)
                 return;
             accept = onAccept;
+            title.richText = true;
             title.text = (comparison.isUnequip ? "装備解除の比較" : "装備変更の比較") +
                 "　" + comparison.ownerName + "　" + (comparison.slot + 1) + "枠";
             equipmentText.text = "現在: " + comparison.previousItem +

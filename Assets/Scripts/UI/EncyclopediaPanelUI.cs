@@ -348,7 +348,7 @@ namespace MixMaster.UI
                     string state = record.level < BreedingManager.MinimumParentLevel ? "Lv不足" :
                         monsterAcquisitions.IsProtectedFromConsumption(record) ? "編成・保護中" : "配合可能";
                     rows.Add(new ProgressionPanelUI.Item(
-                        record.DisplayName(species != null ? species.displayName : record.monsterId) + $"　Lv.{record.level}　{state}" +
+                        MonsterNameBadge.Format(record, species != null ? species.displayName : record.monsterId) + $"　Lv.{record.level}　{state}" +
                         (record.farmStartLevel > 0 ? $"\nファーム{record.farmPresetIndex + 1}に登録中" : ""),
                         () =>
                         {
@@ -363,7 +363,7 @@ namespace MixMaster.UI
                             }
                             reverseDetail.transform.SetAsLastSibling();
                             reverseDetail.Show(record, catalog);
-                        }));
+                        }, richText: true));
                 }
             reversePanel.Show("配合の親を確認", rows,
                 BreedingGoalContent.Name(catalog, recipe.parentAId) + " × " + BreedingGoalContent.Name(catalog, recipe.parentBId) +

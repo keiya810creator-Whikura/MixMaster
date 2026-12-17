@@ -29,6 +29,11 @@ namespace MixMaster.UI
         private TMP_Dropdown statFilter;
         private TMP_Dropdown rarityFilter;
         private Button bulkSellButton;
+        private TMP_Text bulkSellLabel;
+        private ProgressionPanelUI bulkPanel;
+        private bool bulkSelecting;
+        private readonly HashSet<string> bulkSelected =
+            new HashSet<string>(StringComparer.Ordinal);
         private Button autoSellSettingsButton;
         private InventoryAutoSellDialog autoSellDialog;
         private Button favoriteButton;
@@ -111,6 +116,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            ResetBulkSelection();
             SetEnhancementAccess(false);
             if (comparisonPanel != null)
                 comparisonPanel.Close();
@@ -178,6 +184,8 @@ namespace MixMaster.UI
             // End the previous building session before changing its mode.
             if (gameObject.activeSelf && EnhancementAllowed != allowEnhancement)
                 Close();
+            ResetBulkSelection();
+            if (saleDialog != null) saleDialog.Close();
             SetEnhancementAccess(allowEnhancement);
             targetMonster = monster;
             inspectedId = null;
@@ -192,8 +200,8 @@ namespace MixMaster.UI
             if (enhanceButton != null)
             {
                 enhanceButton.gameObject.SetActive(allowed);
-                enhanceButton.interactable = allowed && manager != null &&
-                    manager.FindEquipment(inspectedId) != null;
+                enhanceButton.interactable = allowed && !bulkSelecting &&
+                    manager != null && manager.FindEquipment(inspectedId) != null;
             }
         }
 
@@ -281,6 +289,8 @@ namespace MixMaster.UI
 
             RefreshActionControls();
             IReadOnlyList<EquipmentRecord> source = manager.Inventory;
+            HashSet<string> remainingSelections = bulkSelected.Count > 0
+                ? new HashSet<string>(StringComparer.Ordinal) : null;
             var matches = new List<int>();
             int statIndex = statFilter != null ? statFilter.value : 0;
             int rarityIndex = rarityFilter != null ? rarityFilter.value : 0;
@@ -291,6 +301,8 @@ namespace MixMaster.UI
             {
                 EquipmentRecord record = source[i];
                 if (record == null) continue;
+                if (remainingSelections != null && bulkSelected.Contains(record.uniqueId))
+                    remainingSelections.Add(record.uniqueId);
                 bool matchesFilter = statIndex >= OptionFilterStart
                     ? record.OptionCount == statIndex - OptionFilterStart
                     : InventoryProtectionIcons.MatchesCombinedStatFilter(statIndex, record.isFavorite, record.isLocked);
@@ -314,6 +326,10 @@ namespace MixMaster.UI
 
                 matches.Add(i);
             }
+
+            // Prune removed items on inventory changes, not on every tap.
+            // Hidden selections remain selected across filters and pages.
+            if (remainingSelections != null) bulkSelected.IntersectWith(remainingSelections);
 
             matches.Sort((a, b) =>
             {
@@ -359,10 +375,7 @@ namespace MixMaster.UI
             pageIndex = Mathf.Clamp(pageIndex, 0, Math.Max(0,
                 (filteredIds.Count + PageSize - 1) / PageSize - 1));
             RenderPage();
-            EquipmentRecord inspected = manager.FindEquipment(inspectedId);
-            if (inspected != null) Inspect(inspected);
-            else if (matches.Count == 0 && detailText != null)
-                detailText.text = "条件に一致する装備がありません。";
+            if (!bulkSelecting) RefreshInspectedDetail();
         }
 
         private GameObject CreateRow()
@@ -443,11 +456,16 @@ namespace MixMaster.UI
             Button button = row.GetComponent<Button>();
             button.targetGraphic = background;
             button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(() => Inspect(record));
+            // Only the icon starts bulk mode. Tapping the rest of a row still
+            // inspects the item unless the player has entered bulk mode.
+            button.onClick.AddListener(() => SelectOrInspect(record.uniqueId, false));
 
             Image icon = row.transform.Find("Icon").GetComponent<Image>();
             icon.sprite = definition != null ? definition.icon : null;
             icon.enabled = icon.sprite != null;
+            BulkSelectionIcon.Bind(row, icon,
+                bulkSelecting && bulkSelected.Contains(record.uniqueId),
+                () => SelectOrInspect(record.uniqueId, true));
 
             string name = definition != null &&
                 !string.IsNullOrWhiteSpace(definition.displayName)
@@ -572,9 +590,7 @@ namespace MixMaster.UI
             if (countText != null)
                 countText.text = "装備 " + filteredIds.Count.ToString("N0") +
                     " / " + manager.Inventory.Count.ToString("N0");
-            RefreshActionControls();
-            RefreshBulkSellButton();
-            RefreshSaleActions();
+            RefreshBulkMarks();
             RefreshPageControls();
 
             ScrollRect scroll =
@@ -598,8 +614,19 @@ namespace MixMaster.UI
             RenderPage();
         }
 
+        private void RefreshInspectedDetail()
+        {
+            EquipmentRecord record = manager != null
+                ? manager.FindEquipment(inspectedId) : null;
+            if (record != null) Inspect(record);
+            else if (detailText != null)
+                detailText.text = filteredIds.Count == 0
+                    ? "条件に一致する装備がありません。" : "装備を選んでください。";
+        }
+
         private void Inspect(EquipmentRecord record)
         {
+            if (bulkSelecting || record == null) return;
             inspectedId = record.uniqueId;
             EquipmentSO definition =
                 manager.GetEquipmentDefinition(record.equipmentId);
@@ -640,7 +667,7 @@ namespace MixMaster.UI
             string suffix = ownerUniqueId.Length > 4
                 ? ownerUniqueId.Substring(ownerUniqueId.Length - 4)
                 : ownerUniqueId;
-            return name + (record != null
+            return MonsterNameBadge.Format(record, name) + (record != null
                 ? " Lv." + record.level : "") + " #" + suffix;
         }
 
@@ -732,7 +759,7 @@ namespace MixMaster.UI
                 ? manager.GetEquippedOwner(selected.uniqueId) : "";
             string targetOwner = targetMonster == null
                 ? "プレイヤー" : targetMonster.uniqueId;
-            bool equipAllowed = selected != null &&
+            bool equipAllowed = !bulkSelecting && selected != null &&
                 (owner == "" || owner == targetOwner);
 
             for (int i = 0; i < equipSlotButtons.Length; i++)
@@ -747,7 +774,7 @@ namespace MixMaster.UI
 
             if (unequipButton != null)
                 unequipButton.interactable =
-                    selected != null && owner == targetOwner;
+                    !bulkSelecting && selected != null && owner == targetOwner;
 
             if (unequipAllButton != null)
             {
@@ -763,7 +790,7 @@ namespace MixMaster.UI
                         }
                     }
                 }
-                unequipAllButton.interactable = hasEquippedItem;
+                unequipAllButton.interactable = !bulkSelecting && hasEquippedItem;
             }
         }
 
@@ -796,7 +823,7 @@ namespace MixMaster.UI
         // before/after comparison and an explicit confirmation.
         public void UnequipSelected()
         {
-            if (manager == null || string.IsNullOrWhiteSpace(inspectedId))
+            if (bulkSelecting || manager == null || string.IsNullOrWhiteSpace(inspectedId))
                 return;
 
             string id = inspectedId;
@@ -818,7 +845,7 @@ namespace MixMaster.UI
 
         public void UnequipAll()
         {
-            if (manager == null)
+            if (bulkSelecting || manager == null)
                 return;
 
             bool removed = targetMonster == null
@@ -842,7 +869,7 @@ namespace MixMaster.UI
 
         private void OpenComparison(int slot, bool unequip)
         {
-            if (manager == null || string.IsNullOrWhiteSpace(inspectedId))
+            if (bulkSelecting || manager == null || string.IsNullOrWhiteSpace(inspectedId))
                 return;
 
             EnsureComparisonPanel();
@@ -990,6 +1017,7 @@ namespace MixMaster.UI
 
             favoriteButton.onClick.AddListener(() =>
             {
+                if (bulkSelecting) return;
                 EquipmentRecord selected = manager != null
                     ? manager.FindEquipment(inspectedId) : null;
                 if (selected == null) return;
@@ -998,6 +1026,7 @@ namespace MixMaster.UI
             });
             lockButton.onClick.AddListener(() =>
             {
+                if (bulkSelecting) return;
                 EquipmentRecord selected = manager != null
                     ? manager.FindEquipment(inspectedId) : null;
                 if (selected == null) return;
@@ -1008,7 +1037,7 @@ namespace MixMaster.UI
             enhanceButton.GetComponent<Image>().color = new Color(0.18f, 0.43f, 0.35f, 1f);
             enhanceButton.onClick.AddListener(() =>
             {
-                if (!EnhancementAllowed || !isActiveAndEnabled || manager == null ||
+                if (bulkSelecting || !EnhancementAllowed || !isActiveAndEnabled || manager == null ||
                     manager.FindEquipment(inspectedId) == null) return;
                 if (enhancementPanel == null)
                     enhancementPanel = EquipmentEnhancementPanelUI.Ensure(SafeAreaLayout.ContentRoot(transform));
@@ -1035,14 +1064,14 @@ namespace MixMaster.UI
                 ? manager.FindEquipment(inspectedId) : null;
             if (favoriteButton == null) return;
 
-            favoriteButton.interactable = selected != null;
-            lockButton.interactable = selected != null;
+            favoriteButton.interactable = !bulkSelecting && selected != null;
+            lockButton.interactable = !bulkSelecting && selected != null;
             if (enhanceButton != null)
             {
                 enhanceButton.gameObject.SetActive(EnhancementAllowed);
-                enhanceButton.interactable = EnhancementAllowed && selected != null;
+                enhanceButton.interactable = !bulkSelecting && EnhancementAllowed && selected != null;
             }
-            bool canSell = manager != null && manager.CanSell(selected);
+            bool canSell = !bulkSelecting && manager != null && manager.CanSell(selected);
             sellButton.interactable = canSell;
 
             if (favoriteLabel != null)
@@ -1057,22 +1086,107 @@ namespace MixMaster.UI
                     : "売却";
         }
 
-        private void RefreshBulkSellButton()
+        private void ResetBulkSelection()
         {
-            if (bulkSellButton == null || manager == null) return;
-            bool any = false;
-            foreach (string id in filteredIds)
+            bulkSelecting = false;
+            bulkSelected.Clear();
+            if (bulkPanel != null) bulkPanel.Close();
+        }
+
+        private void SelectOrInspect(string id, bool iconTap)
+        {
+            EquipmentRecord record = manager != null ? manager.FindEquipment(id) : null;
+            if (record == null) return;
+            if (!bulkSelecting && !iconTap)
             {
-                if (!manager.CanSell(manager.FindEquipment(id))) continue;
-                any = true;
-                break;
+                Inspect(record);
+                return;
             }
-            bulkSellButton.interactable = any;
+
+            bulkSelecting = true;
+            if (!bulkSelected.Add(id)) bulkSelected.Remove(id);
+            RefreshBulkMarks();
+        }
+
+        private void RefreshBulkMarks()
+        {
+            if (manager == null) return;
+            int start = pageIndex * PageSize;
+            for (int i = 0; i < activeRows.Count && start + i < filteredIds.Count; i++)
+            {
+                GameObject row = activeRows[i];
+                if (!row.activeSelf) continue;
+                Image icon = row.transform.Find("Icon").GetComponent<Image>();
+                BulkSelectionIcon.SetSelected(icon,
+                    bulkSelecting && bulkSelected.Contains(filteredIds[start + i]));
+            }
+
+            if (bulkSellButton != null)
+                bulkSellButton.interactable = manager.Inventory.Count > 0 || bulkSelecting;
+            if (bulkSellLabel != null)
+                bulkSellLabel.text = bulkSelecting
+                    ? $"選択 {bulkSelected.Count}個・操作" : "まとめ操作";
+            if (bulkSelecting && detailText != null)
+                detailText.text = $"まとめ操作：{bulkSelected.Count}個選択中。\n" +
+                    "装備をタップして選択を切り替え、上の「操作」で実行します。";
+
+            RefreshActionControls();
+            RefreshSaleActions();
+        }
+
+        private void OpenBulkMenu()
+        {
+            if (manager == null) return;
+            if (bulkPanel == null)
+                bulkPanel = ProgressionPanelUI.Create(
+                    SafeAreaLayout.ContentRoot(transform), "EquipmentBulkActions");
+
+            bool anySelected = bulkSelected.Count > 0;
+            var entries = new List<ProgressionPanelUI.Item>
+            {
+                new ProgressionPanelUI.Item("一覧で複数選択する", () =>
+                {
+                    bulkSelecting = true;
+                    bulkPanel.Close();
+                    RefreshBulkMarks();
+                }),
+                new ProgressionPanelUI.Item("絞り込み結果をすべて選択", () =>
+                {
+                    bulkSelecting = true;
+                    bulkSelected.UnionWith(filteredIds);
+                    bulkPanel.Close();
+                    RefreshBulkMarks();
+                }),
+                new ProgressionPanelUI.Item("選択した装備をロック", anySelected ? () => SetSelectedProtection(true, true) : null),
+                new ProgressionPanelUI.Item("選択した装備のロックを解除", anySelected ? () => SetSelectedProtection(true, false) : null),
+                new ProgressionPanelUI.Item("選択した装備をお気に入り登録", anySelected ? () => SetSelectedProtection(false, true) : null),
+                new ProgressionPanelUI.Item("選択した装備のお気に入りを解除", anySelected ? () => SetSelectedProtection(false, false) : null),
+                new ProgressionPanelUI.Item("選択した装備を売却", anySelected ? () => PreviewBulkSale(bulkSelected) : null),
+                new ProgressionPanelUI.Item("絞り込み結果を一括売却", () => PreviewBulkSale(filteredIds))
+            };
+            bulkPanel.Show("装備のまとめ操作", entries,
+                $"選択中 {bulkSelected.Count}個。ページや絞り込みを変えても選択は保持します。",
+                "選択を解除・終了", () =>
+                {
+                    ResetBulkSelection();
+                    RefreshBulkMarks();
+                    RefreshInspectedDetail();
+                });
+        }
+
+        private void SetSelectedProtection(bool locked, bool value)
+        {
+            if (manager == null || bulkSelected.Count == 0) return;
+            // The manager sends one change notification for the whole batch.
+            if (manager.SetEquipmentProtectionBatch(bulkSelected, locked, value) > 0)
+                FindFirstObjectByType<SaveManager>()?.SaveGame();
+            bulkPanel.Close();
+            RefreshBulkMarks();
         }
 
         private void ConfirmSingleSale()
         {
-            if (manager == null || string.IsNullOrEmpty(inspectedId)) return;
+            if (bulkSelecting || manager == null || string.IsNullOrEmpty(inspectedId)) return;
             EquipmentRecord selected = manager.FindEquipment(inspectedId);
             if (!manager.CanSell(selected)) return;
 
@@ -1093,41 +1207,43 @@ namespace MixMaster.UI
                 });
         }
 
-        private void ConfirmBulkSale()
+        private void PreviewBulkSale(IEnumerable<string> candidates)
         {
             if (manager == null) return;
+            var candidateIds = new HashSet<string>(candidates, StringComparer.Ordinal);
             var ids = new List<string>();
+            var rows = new List<ProgressionPanelUI.Item>();
             long gold = 0L;
-            foreach (string id in filteredIds)
+            // Stable inventory order and a detached snapshot through the
+            // confirmation dialog. The manager rechecks current protection.
+            foreach (EquipmentRecord record in manager.Inventory)
             {
-                EquipmentRecord record = manager.FindEquipment(id);
-                if (!manager.CanSell(record)) continue;
-                ids.Add(id);
-                gold = LongMath.SaturatingAdd(
-                    gold, manager.GetEquipmentSaleGold(record));
+                if (record == null || !candidateIds.Contains(record.uniqueId) ||
+                    !manager.CanSell(record)) continue;
+                ids.Add(record.uniqueId);
+                long itemGold = manager.GetEquipmentSaleGold(record);
+                gold = LongMath.SaturatingAdd(gold, itemGold);
+                rows.Add(new ProgressionPanelUI.Item(
+                    $"{GetDisplayName(record)} Lv.{record.level} ／ {itemGold:N0} G"));
             }
-            if (ids.Count == 0) return;
-
-            saleDialog.Show(
-                "絞り込んだ装備を一括売却しますか？\n\n" +
-                "対象: " + ids.Count.ToString("N0") +
-                "個 ／ 合計: " + gold.ToString("N0") + " G\n\n" +
-                "ロック・お気に入り・装備中は除外済みです。" +
-                "\nこの操作は元に戻せません。",
-                () =>
+            bulkPanel.Show("売却する装備を確認", rows,
+                $"売却可能 {ids.Count:N0}個 ／ 合計 {gold:N0} G。ロック・お気に入り・装備中は除外します。",
+                ids.Count > 0 ? "確認して売却" : null, () =>
                 {
-                    if (manager == null) return;
-                    int sold = manager.SellEquipmentBatch(ids,
-                        out long earned);
-                    if (sold > 0 && manager.FindEquipment(inspectedId) == null)
-                    {
-                        inspectedId = null;
-                        if (detailText != null)
-                            detailText.text = "一括売却: " +
-                                sold.ToString("N0") + "個  " +
-                                earned.ToString("N0") + " G";
-                    }
-                });
+                    saleDialog.Show(
+                        $"{ids.Count:N0}個の装備を売却します。\n合計 {gold:N0} G\n" +
+                        "この操作は元に戻せません。",
+                        () =>
+                        {
+                            if (manager == null) return;
+                            int sold = manager.SellEquipmentBatch(ids, out long earned);
+                            if (sold > 0) FindFirstObjectByType<SaveManager>()?.SaveGame();
+                            RefreshBulkMarks();
+                            bulkPanel.ShowText("売却結果",
+                                $"{sold:N0}個を売却しました。獲得 {earned:N0} G" +
+                                (sold < ids.Count ? "\n保護された装備や所持一覧にない装備は売却対象から外れました。" : ""));
+                        });
+                }, "操作へ戻る", OpenBulkMenu);
         }
 
         private void EnsurePagingControls()
@@ -1224,6 +1340,8 @@ namespace MixMaster.UI
             }
 
             directionLabel = directionButton.GetComponentInChildren<TMP_Text>();
+            bulkSellLabel = bulkSellButton.GetComponentInChildren<TMP_Text>();
+            if (bulkSellLabel != null) bulkSellLabel.text = "まとめ操作";
             if (rarityFilter.options.Count != RarityChoices.Length)
             {
                 int selected = rarityFilter.value;
@@ -1251,7 +1369,7 @@ namespace MixMaster.UI
             sortDropdown.onValueChanged.AddListener(SortBy);
             statFilter.onValueChanged.AddListener(FilterByStat);
             rarityFilter.onValueChanged.AddListener(FilterByRarity);
-            bulkSellButton.onClick.AddListener(ConfirmBulkSale);
+            bulkSellButton.onClick.AddListener(OpenBulkMenu);
             autoSellSettingsButton.onClick.AddListener(() =>
                 autoSellDialog?.OpenEquipment());
             directionButton.onClick.AddListener(() =>

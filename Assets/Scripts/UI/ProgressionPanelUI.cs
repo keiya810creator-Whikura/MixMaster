@@ -13,7 +13,13 @@ namespace MixMaster.UI
         {
             public string text;
             public Action click;
-            public Item(string text, Action click = null) { this.text = text; this.click = click; }
+            public bool richText;
+            public Item(string text, Action click = null, bool richText = false)
+            {
+                this.text = text;
+                this.click = click;
+                this.richText = richText;
+            }
         }
 
         private const int PageSize = 6;
@@ -215,7 +221,9 @@ namespace MixMaster.UI
                 int index = page * PageSize + i;
                 rows[i].gameObject.SetActive(index < items.Count);
                 if (index >= items.Count) continue;
-                rows[i].GetComponentInChildren<TMP_Text>(true).text = items[index].text;
+                TMP_Text label = rows[i].GetComponentInChildren<TMP_Text>(true);
+                label.richText = items[index].richText;
+                label.text = items[index].text;
                 rows[i].interactable = items[index].click != null;
             }
             previous.gameObject.SetActive(true);

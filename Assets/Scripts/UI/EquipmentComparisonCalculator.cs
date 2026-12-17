@@ -123,8 +123,8 @@ namespace MixMaster.UI
                 }
 
                 TitleSO title = catalog.GetTitle(monster.titleId);
-                ownerName = string.IsNullOrWhiteSpace(definition.displayName)
-                    ? monster.monsterId : definition.displayName;
+                ownerName = MonsterNameBadge.Format(monster, string.IsNullOrWhiteSpace(definition.displayName)
+                    ? monster.monsterId : definition.displayName);
                 current = StatCalculator.CalculateMonsterStats(
                     definition, monster.level, monster.individualValues,
                     title, equipment.GetEquippedModifiers(beforeIds));
