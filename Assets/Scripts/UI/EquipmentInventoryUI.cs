@@ -456,16 +456,14 @@ namespace MixMaster.UI
             Button button = row.GetComponent<Button>();
             button.targetGraphic = background;
             button.onClick.RemoveAllListeners();
-            // Only the icon starts bulk mode. Tapping the rest of a row still
-            // inspects the item unless the player has entered bulk mode.
-            button.onClick.AddListener(() => SelectOrInspect(record.uniqueId, false));
+            button.onClick.AddListener(() => SelectOrInspect(record.uniqueId));
 
             Image icon = row.transform.Find("Icon").GetComponent<Image>();
             icon.sprite = definition != null ? definition.icon : null;
             icon.enabled = icon.sprite != null;
             BulkSelectionIcon.Bind(row, icon,
                 bulkSelecting && bulkSelected.Contains(record.uniqueId),
-                () => SelectOrInspect(record.uniqueId, true));
+                () => SelectOrInspect(record.uniqueId));
 
             string name = definition != null &&
                 !string.IsNullOrWhiteSpace(definition.displayName)
@@ -1093,17 +1091,16 @@ namespace MixMaster.UI
             if (bulkPanel != null) bulkPanel.Close();
         }
 
-        private void SelectOrInspect(string id, bool iconTap)
+        private void SelectOrInspect(string id)
         {
             EquipmentRecord record = manager != null ? manager.FindEquipment(id) : null;
             if (record == null) return;
-            if (!bulkSelecting && !iconTap)
+            if (!bulkSelecting)
             {
                 Inspect(record);
                 return;
             }
 
-            bulkSelecting = true;
             if (!bulkSelected.Add(id)) bulkSelected.Remove(id);
             RefreshBulkMarks();
         }
