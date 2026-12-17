@@ -368,6 +368,7 @@ namespace MixMaster.UI
             {
                 OwnedMonsterEntryUI entry = Instantiate(entryPrefab, contentRoot);
                 entry.SetSelectionHandler(SelectOrOpenDetail);
+                entry.SetIconSelectionHandler(SelectFromIcon);
                 entry.SetHoldHandler(ToggleFarmRegistration);
                 entries.Add(entry);
             }
@@ -940,9 +941,22 @@ namespace MixMaster.UI
                 ? $"選択 {bulkSelected.Count}体・操作" : "まとめ操作";
         }
 
+        private void SelectFromIcon(OwnedMonsterRecord record)
+        {
+            if (record == null) return;
+            bulkSelecting = true;
+            ToggleBulkSelection(record);
+        }
+
         private void SelectOrOpenDetail(OwnedMonsterRecord record)
         {
             if (!bulkSelecting) { OpenDetail(record); return; }
+            ToggleBulkSelection(record);
+        }
+
+        private void ToggleBulkSelection(OwnedMonsterRecord record)
+        {
+            if (record == null || string.IsNullOrEmpty(record.uniqueId)) return;
             if (!bulkSelected.Add(record.uniqueId)) bulkSelected.Remove(record.uniqueId);
             RefreshBulkMarks();
         }
@@ -952,6 +966,7 @@ namespace MixMaster.UI
             bulkSelected.RemoveWhere(id => monsterManager.FindOwnedMonster(id) == null);
             foreach (var entry in entries)
             {
+                if (entry == null) continue;
                 entry.SetHoldHandler(bulkSelecting ? (Action<OwnedMonsterRecord>)null : ToggleFarmRegistration);
                 entry.ShowBulkSelection(bulkSelecting, entry.Record != null && bulkSelected.Contains(entry.Record.uniqueId));
             }
@@ -1029,9 +1044,9 @@ namespace MixMaster.UI
                     }
                 var species = catalog.GetMonster(record.monsterId);
                 rows.Add(new ProgressionPanelUI.Item(
-                    record.DisplayName(species != null ? species.displayName : record.monsterId) + $" Lv.{record.level}\n" +
+                    MonsterNameBadge.Format(record, species != null ? species.displayName : record.monsterId) + $" Lv.{record.level}\n" +
                     "継承候補　" + (labels.Count > 0 ? string.Join("・", labels) : "なし"),
-                    () => OpenDetail(record)));
+                    () => OpenDetail(record), richText: true));
             }
             bulkPanel.Show("売却する個体を確認", rows,
                 $"売却可能 {ids.Count}体　合計 {gold:N0} G。編成中・ロック・お気に入りは除外します。",

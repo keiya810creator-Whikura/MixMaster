@@ -102,25 +102,17 @@ namespace MixMaster.UI
         private int sortIndex;
         private Color defaultButtonColor = Color.white;
         private Image farmMark;
-        private TMP_Text selectionMark;
-        public void ShowBulkSelection(bool selecting, bool selected)
+        public void ShowBulkSelection(bool selecting, bool selected) =>
+            BulkSelectionIcon.SetSelected(monsterIcon, selecting && selected);
+
+        public void SetIconSelectionHandler(Action<OwnedMonsterRecord> handler)
         {
-            if (selecting && selectionMark == null)
+            BulkSelectionIcon.Bind(gameObject, monsterIcon, false, () =>
             {
-                selectionMark = InventoryUiFactory.Text(transform, "BulkSelection", "", Vector2.zero, Vector2.zero, 22);
-                var rect = selectionMark.rectTransform;
-                rect.anchorMin = new Vector2(0, .78f);
-                rect.anchorMax = Vector2.one;
-                rect.offsetMin = rect.offsetMax = Vector2.zero;
-                selectionMark.alignment = TextAlignmentOptions.Center;
-                selectionMark.color = new Color(1f, .86f, .25f);
-                if (levelText != null) selectionMark.font = levelText.font;
-            }
-            if (selectionMark != null)
-            {
-                selectionMark.text = selected ? "☑ 選択中" : "□ タップで選択";
-                selectionMark.gameObject.SetActive(selecting);
-            }
+                if (Record != null && !holdTriggered && suppressClickFrame != Time.frameCount &&
+                    selectionButton != null && selectionButton.IsInteractable())
+                    handler?.Invoke(Record);
+            });
         }
 
         public void RefreshFarmMark(Sprite sprite)
@@ -245,7 +237,8 @@ namespace MixMaster.UI
                           "》"
                         : string.Empty;
 
-                monsterNameText.text = titlePrefix + record.DisplayName(monsterName);
+                monsterNameText.richText = true;
+                monsterNameText.text = titlePrefix + MonsterNameBadge.Format(record, monsterName);
             }
 
             if (levelText != null)

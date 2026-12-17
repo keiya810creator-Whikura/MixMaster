@@ -332,6 +332,30 @@ namespace MixMaster.Core
             return true;
         }
 
+        /// <summary>Update the requested protection flag without one inventory refresh per item.</summary>
+        internal int SetEquipmentProtectionBatch(ISet<string> uniqueIds, bool locked, bool value)
+        {
+            if (uniqueIds == null || uniqueIds.Count == 0) return 0;
+            int changed = 0;
+            foreach (EquipmentRecord record in inventory)
+            {
+                if (record == null || !uniqueIds.Contains(record.uniqueId)) continue;
+                if (locked)
+                {
+                    if (record.isLocked == value) continue;
+                    record.isLocked = value;
+                }
+                else
+                {
+                    if (record.isFavorite == value) continue;
+                    record.isFavorite = value;
+                }
+                changed++;
+            }
+            if (changed > 0) InventoryChanged?.Invoke();
+            return changed;
+        }
+
         public bool CanSell(EquipmentRecord record)
         {
             return record != null && !record.isLocked && !record.isFavorite &&

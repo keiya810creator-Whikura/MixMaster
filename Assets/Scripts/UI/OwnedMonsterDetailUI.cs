@@ -275,9 +275,10 @@ namespace MixMaster.UI
                     : title.titleId)
                 : string.Empty;
 
+            if (monsterNameText != null) monsterNameText.richText = true;
             SetText(monsterNameText,
                 (title != null ? "《" + titleName + "》" : "") +
-                selectedRecord.DisplayName(monsterName));
+                MonsterNameBadge.Format(selectedRecord, monsterName));
 
             if (monsterIcon != null)
             {
@@ -353,9 +354,11 @@ namespace MixMaster.UI
             SetText(statsText,
                 statLines + FormatDropRateBonus(stats));
 
-            SetText(displayModeText, showIndividualValues
-                ? "表示: 個体値"
-                : "表示: ステータス");
+            string displayMode = showIndividualValues ? "表示: 個体値" : "表示: ステータス";
+            int maxIvCount = MonsterNameBadge.CountMax(selectedRecord.individualValues);
+            SetText(displayModeText, maxIvCount > 0
+                ? displayMode + $"　個体値MAX：{maxIvCount}項目"
+                : displayMode);
 
             SetText(resistanceText, stats != null
                 ? FormatResistances(stats.resistances)
@@ -464,7 +467,7 @@ namespace MixMaster.UI
         {
             if (selectedRecord == null) return;
             if (familyTreePanel == null) BuildFamilyTree();
-            SetFamilyNode(0, selectedRecord.monsterId);
+            SetFamilyNode(0, selectedRecord.monsterId, selectedRecord);
             for (int i = 0; i < 6; i++)
                 SetFamilyNode(i + 1, selectedRecord.GetAncestor(i)?.monsterId);
             familyTreePanel.SetAsLastSibling();
@@ -521,13 +524,16 @@ namespace MixMaster.UI
             familyNames[index] = FamilyText(node, "Name", "", new Vector2(.03f, .03f), new Vector2(.97f, .28f), 24f);
         }
 
-        private void SetFamilyNode(int index, string monsterId)
+        private void SetFamilyNode(int index, string monsterId, OwnedMonsterRecord individual = null)
         {
             bool known = !string.IsNullOrWhiteSpace(monsterId);
             MonsterSO species = known && catalog != null ? catalog.GetMonster(monsterId) : null;
             familyIcons[index].sprite = species != null ? (species.icon != null ? species.icon : species.sprite) : null;
             familyIcons[index].enabled = familyIcons[index].sprite != null;
-            familyNames[index].text = known ? EncyclopediaContent.Name(species?.displayName, monsterId) : "記録なし";
+            familyNames[index].richText = individual != null;
+            familyNames[index].text = known
+                ? MonsterNameBadge.Format(individual, EncyclopediaContent.Name(species?.displayName, monsterId))
+                : "記録なし";
         }
 
         private TMP_Text FamilyText(Transform parent, string name, string value, Vector2 min, Vector2 max, float size)
@@ -1160,6 +1166,7 @@ namespace MixMaster.UI
             TMP_Text text = FamilyText(column.transform, "Values", "",
                 new Vector2(.05f, .03f), new Vector2(.95f, .97f), 26f);
             text.fontSizeMin = 12f;
+            text.richText = true;
             text.alignment = TextAlignmentOptions.TopLeft;
             return text;
         }
@@ -1238,7 +1245,7 @@ namespace MixMaster.UI
             TitleSO title = catalog != null ? catalog.GetTitle(record.titleId) : null;
             var text = new StringBuilder();
             MonsterSO species = catalog != null ? catalog.GetMonster(record.monsterId) : null;
-            text.AppendLine(record.DisplayName(EncyclopediaContent.Name(species?.displayName, record.monsterId)));
+            text.AppendLine(MonsterNameBadge.Format(record, EncyclopediaContent.Name(species?.displayName, record.monsterId)));
             text.Append("Lv.").AppendLine(record.level.ToString());
             text.Append("称号：").AppendLine(title != null ? title.displayName
                 : string.IsNullOrWhiteSpace(record.titleId) ? "なし" : record.titleId);
@@ -1381,11 +1388,14 @@ namespace MixMaster.UI
                 !string.IsNullOrWhiteSpace(monster.displayName)
                 ? monster.displayName : selectedRecord.monsterId;
             if (saleConfirmText != null)
-                saleConfirmText.text = name + " (Lv." +
+            {
+                saleConfirmText.richText = true;
+                saleConfirmText.text = MonsterNameBadge.Format(selectedRecord, name) + " (Lv." +
                     selectedRecord.level + ") を売却しますか？\n" +
                     "獲得: " + monsterManager.GetMonsterSaleGold(
                         selectedRecord).ToString("N0") + " G\n" +
                     "※売却した仲間は戻せません。装備品は残ります。";
+            }
             sellConfirmOverlay.SetActive(true);
             sellConfirmOverlay.transform.SetAsLastSibling();
         }

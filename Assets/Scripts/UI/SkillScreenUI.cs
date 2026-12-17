@@ -130,6 +130,8 @@ namespace MixMaster.UI
             saveButton.onClick.AddListener(SaveRule);clearButton.onClick.AddListener(()=>{if(Owner!=null)manager.SetSlot(Owner.OwnerId,slotIndex,new SkillSlot());Refresh();});
             originalSlotColors=new Color[assignButtons.Length];
             for(int i=0;i<assignButtons.Length;i++)originalSlotColors[i]=assignButtons[i].targetGraphic!=null?assignButtons[i].targetGraphic.color:Color.white;
+            if(actorDropdown.captionText!=null)actorDropdown.captionText.richText=true;
+            if(actorDropdown.itemText!=null)actorDropdown.itemText.richText=true;
             if(skillDropdown.captionText!=null)skillDropdown.captionText.richText=true;
             if(skillDropdown.itemText!=null)skillDropdown.itemText.richText=true;
             panel.SetActive(false);
@@ -213,7 +215,7 @@ namespace MixMaster.UI
             return new SkillOwner
             {
                 OwnerId = record.uniqueId,
-                Name = "仲間：" + (species != null ? species.displayName : record.monsterId) + " Lv." + record.level,
+                Name = "仲間：" + MonsterNameBadge.Format(record, species != null ? species.displayName : record.monsterId) + " Lv." + record.level,
                 Element = species != null ? species.baseStats?.element : null
             };
         }

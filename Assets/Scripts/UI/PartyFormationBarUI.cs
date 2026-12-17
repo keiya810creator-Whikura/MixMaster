@@ -217,7 +217,8 @@ namespace MixMaster.UI
                         displayName = "《" + titleName + "》" + displayName;
                     }
 
-                    slotNames[i].text = (i + 1) + ". " + displayName +
+                    slotNames[i].richText = true;
+                    slotNames[i].text = (i + 1) + ". " + MonsterNameBadge.Append(displayName, record) +
                         (record != null ? " Lv." + record.level : "");
                 }
 
