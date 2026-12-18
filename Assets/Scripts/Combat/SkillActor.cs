@@ -349,7 +349,7 @@ namespace MixMaster.Combat
                 if (Time.time >= s.until && (s.effect.interval <= 0 || s.next > s.until)) { statuses.Remove(s); cachedFrame = -1; }
             }
             statusSnapshot.Clear();
-            if (!Alive) return;
+            if (!Alive || (enemy != null && !enemy.CanFightParty)) return;
             if (casting != null)
             {
                 if (SkillBlocked || !ValidTarget(casting, castTarget)) { casting = null; pendingSlot=-1; return; }
@@ -468,7 +468,8 @@ namespace MixMaster.Combat
             else if (!Commit(s, target)) return false;
             message = s.displayName + "を発動しました。"; return true;
         }
-        private bool ValidTarget(SkillSO s, SkillActor target) => target != null && target.Alive && target.gameObject.scene == gameObject.scene &&
+        private bool ValidTarget(SkillSO s, SkillActor target) => target != null && target.Alive &&
+            (target == this || target.enemy == null || target.enemy.CanBePartyTarget) && target.gameObject.scene == gameObject.scene &&
             (!IsEnemy || target.IsEnemy || !MapArrivalTargeting.BlocksHostileTargeting(this)) &&
             (target == this || Vector2.Distance(transform.position, target.transform.position) <= s.range) &&
             (target == this || Has(SkillAilment.Confusion) || (target.IsEnemy == IsEnemy) == (s.targetType == SkillTargetType.SingleAlly));
@@ -496,7 +497,8 @@ namespace MixMaster.Combat
             var result = new List<SkillActor>();
             bool hideFieldParty = IsEnemy && MapArrivalTargeting.BlocksHostileTargeting(this);
             foreach (var a in Active)
-                if (a != null && a.Alive && a.gameObject.scene == gameObject.scene &&
+                if (a != null && a.Alive && (a.enemy == null || a.enemy.CanBePartyTarget) &&
+                    a.gameObject.scene == gameObject.scene &&
                     (!hideFieldParty || a.IsEnemy) && (everyone ? a != this : (a.IsEnemy == IsEnemy) == allies) &&
                     Vector2.Distance(transform.position, a.transform.position) <= range) result.Add(a);
             result.Sort((a,b) => { int d = ((a.transform.position-transform.position).sqrMagnitude).CompareTo((b.transform.position-transform.position).sqrMagnitude); return d != 0 ? d : a.GetInstanceID().CompareTo(b.GetInstanceID()); });
@@ -514,7 +516,8 @@ namespace MixMaster.Combat
         }
         public bool ProjectileTargetAllowed(SkillSO skill,SkillActor candidate)
         {
-            if(candidate==null||!candidate.Alive||candidate.gameObject.scene!=gameObject.scene)return false;
+            if(candidate==null||!candidate.Alive||candidate.gameObject.scene!=gameObject.scene||
+                (candidate!=this&&candidate.enemy!=null&&!candidate.enemy.CanBePartyTarget))return false;
             if(skill.targetType==SkillTargetType.Self||skill.targetType==SkillTargetType.AreaAroundSelf)return candidate==this;
             if(Has(SkillAilment.Confusion))return candidate!=this;
             return (candidate.IsEnemy==IsEnemy)==(skill.targetType==SkillTargetType.SingleAlly);
@@ -523,12 +526,17 @@ namespace MixMaster.Combat
         {
             var targets = new List<SkillActor>();
             if (s.application == SkillApplication.Self && areaRadiusOverride<0) targets.Add(this);
-            else if (s.application == SkillApplication.SelectedTarget && areaRadiusOverride<0) { if (selected != null && selected.Alive) targets.Add(selected); }
+            else if (s.application == SkillApplication.SelectedTarget && areaRadiusOverride<0)
+            {
+                if (selected != null && selected.Alive &&
+                    (selected == this || selected.enemy == null || selected.enemy.CanBePartyTarget)) targets.Add(selected);
+            }
             else
             {
                 bool allies=s.application==SkillApplication.AlliesInArea||(areaRadiusOverride>=0&&(s.targetType==SkillTargetType.SingleAlly||s.application==SkillApplication.Self));
                 foreach (var a in Active)
-                    if (a != null && a.Alive && (affected == null || !affected.Contains(a)) &&
+                    if (a != null && a.Alive && (a == this || a.enemy == null || a.enemy.CanBePartyTarget) &&
+                        (affected == null || !affected.Contains(a)) &&
                         a.gameObject.scene == gameObject.scene && (Has(SkillAilment.Confusion) || ((a.IsEnemy == IsEnemy) == allies)) && Vector2.Distance(center,a.transform.position) <= (areaRadiusOverride>=0?areaRadiusOverride:s.radius)) targets.Add(a);
                 targets.Sort((a,b) => { int d=(a.transform.position-center).sqrMagnitude.CompareTo((b.transform.position-center).sqrMagnitude); return d!=0?d:a.GetInstanceID().CompareTo(b.GetInstanceID()); });
                 if (s.hitLimit > 0)

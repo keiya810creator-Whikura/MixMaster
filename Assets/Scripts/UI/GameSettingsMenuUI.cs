@@ -30,6 +30,11 @@ namespace MixMaster.UI
         private TMP_Text privacyFeedback;
         private string defaultPrivacyFeedback;
         private Vector2 privacyRowTopLeft, privacyRowSize;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        private Button offlineNotificationButton;
+        private TMP_Text offlineNotificationLabel;
+        private bool notificationRequestPending;
+#endif
         private GameGuidePanelUI guide;
         private bool opened;
         [SerializeField] private Button purchaseButton;
@@ -50,6 +55,9 @@ namespace MixMaster.UI
             EnsureGuideButtons();
             EnsurePurchaseEntry();
             EnsurePrivacyEntries();
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            EnsureOfflineNotificationEntry();
+#endif
             if (recordsButton != null) recordsButton.onClick.AddListener(ShowRecords);
             if (goalsButton != null) goalsButton.onClick.AddListener(ShowGoals);
             if (helpButton != null) helpButton.onClick.AddListener(ShowHelp);
@@ -82,6 +90,10 @@ namespace MixMaster.UI
         {
             Unsubscribe();
             UnsubscribeAdPrivacy();
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            if (offlineNotificationButton != null)
+                offlineNotificationButton.onClick.RemoveListener(ToggleOfflineNotification);
+#endif
             if (privacyPolicyButton != null) privacyPolicyButton.onClick.RemoveListener(ShowPrivacyPolicy);
             if (adPrivacyButton != null) adPrivacyButton.onClick.RemoveListener(ShowAdPrivacyOptions);
             if (purchaseButton != null) purchaseButton.onClick.RemoveListener(ShowPurchases);
@@ -131,6 +143,9 @@ namespace MixMaster.UI
             if (adPrivacyManager != null) adPrivacyManager.PrivacyOptionsChanged += RefreshPrivacyEntries;
             RefreshPrivacyEntries();
             if (privacyFeedback != null) privacyFeedback.text = defaultPrivacyFeedback;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            RefreshOfflineNotification();
+#endif
             ShowSelection(); Refresh();
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Settings, selectionRoot != null ? selectionRoot.transform : transform);
         }
@@ -295,6 +310,65 @@ namespace MixMaster.UI
                 }, out string message) && privacyFeedback != null)
                 privacyFeedback.text = message;
         }
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        private void EnsureOfflineNotificationEntry()
+        {
+            if (selectionRoot == null) return;
+            offlineNotificationButton = CreatePrivacyButton("OfflineNotification", "オフライン報酬の通知");
+            // Reuse the existing shop row so the whole control stays inside the 1540px card.
+            var shop = purchaseButton != null ? purchaseButton.transform as RectTransform : null;
+            if (shop != null)
+            {
+                float top = shop.anchoredPosition.y;
+                float height = shop.sizeDelta.y;
+                InventoryUiFactory.TopLeft(shop, new Vector2(28f, top), new Vector2(430f, height));
+                InventoryUiFactory.TopLeft((RectTransform)offlineNotificationButton.transform,
+                    new Vector2(470f, top), new Vector2(502f, height));
+            }
+            else
+            {
+                InventoryUiFactory.TopLeft((RectTransform)offlineNotificationButton.transform,
+                    new Vector2(28f, -1262f), new Vector2(944f, 120f));
+            }
+            offlineNotificationLabel = offlineNotificationButton.GetComponentInChildren<TMP_Text>(true);
+            offlineNotificationButton.onClick.AddListener(ToggleOfflineNotification);
+            RefreshOfflineNotification();
+        }
+
+        private void ToggleOfflineNotification()
+        {
+            if (notificationRequestPending) return;
+            if (OfflineRewardNotification.Enabled)
+            {
+                OfflineRewardNotification.Disable();
+                RefreshOfflineNotification();
+                return;
+            }
+
+            var manager = FindFirstObjectByType<OfflineRewardManager>();
+            if (manager == null || !manager.IsReady) return;
+            notificationRequestPending = true;
+            RefreshOfflineNotification();
+            // The persistent manager owns the request so closing Settings does not abandon it.
+            manager.StartCoroutine(OfflineRewardNotification.RequestPermission(allowed =>
+            {
+                if (this == null) return;
+                notificationRequestPending = false;
+                RefreshOfflineNotification(!allowed);
+            }));
+        }
+
+        private void RefreshOfflineNotification(bool denied = false)
+        {
+            if (offlineNotificationButton == null || offlineNotificationLabel == null) return;
+            offlineNotificationButton.interactable = !notificationRequestPending;
+            offlineNotificationLabel.text = notificationRequestPending ? "通知の許可を確認中…"
+                : OfflineRewardNotification.Enabled ? "オフライン報酬の通知：ON"
+                : denied ? "オフライン報酬の通知：OFF（端末設定で許可）"
+                : "オフライン報酬の通知：OFF";
+        }
+#endif
 
         private void ShowPurchases()
         {

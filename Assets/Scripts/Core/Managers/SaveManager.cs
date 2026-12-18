@@ -363,6 +363,8 @@ namespace MixMaster.Core
                 data.offlineCheckpointUtc = offline.CheckpointUtcForSave;
                 data.offlineUnclaimedReward = OfflineRewardRules.CopyReport(offline.PendingReward);
             }
+            var fieldTreasure = GetComponent<MixMaster.World.FieldTreasureManager>();
+            if (fieldTreasure != null) data.fieldTreasureReadyUtcTicks = fieldTreasure.ReadyUtcTicks;
 
             PlayerController playerController =
                 FindFirstObjectByType<PlayerController>();
@@ -488,6 +490,7 @@ namespace MixMaster.Core
                         ? data.offlineCheckpointUtc : data.savedUtc,
                     data.version >= 20 ? (bool?)data.hasOfflinePendingProfile : null,
                     data.version >= 25 ? data.offlineUnclaimedReward : null);
+            GetComponent<MixMaster.World.FieldTreasureManager>()?.Restore(data.fieldTreasureReadyUtcTicks);
 
             if (monster != null)
             {

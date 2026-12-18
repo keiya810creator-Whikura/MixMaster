@@ -14,7 +14,8 @@ namespace MixMaster.World
         ConsumableShop,
         TeleportCircle,
         RaidReception,
-        MaterialDelivery
+        MaterialDelivery,
+        FieldTreasure
     }
 
     [DisallowMultipleComponent]

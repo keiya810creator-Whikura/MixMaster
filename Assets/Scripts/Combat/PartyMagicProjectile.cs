@@ -44,7 +44,8 @@ namespace MixMaster.Combat
             {
                 if (i >= enemies.Count) continue;
                 var enemy = enemies[i];
-                if (enemy != null && enemy.IsAlive && flight.TryHit(enemy, scene, start, end, hitDistance))
+                if (enemy != null && enemy.IsAlive && enemy.CanBePartyTarget &&
+                    flight.TryHit(enemy, scene, start, end, hitDistance))
                     enemy.TakeMagicHit(magicPower, source);
             }
 

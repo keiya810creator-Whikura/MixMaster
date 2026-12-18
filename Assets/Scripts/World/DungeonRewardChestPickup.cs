@@ -95,7 +95,7 @@ namespace MixMaster.World
         }
 
         private static Sprite fallback;
-        private static Sprite CreateFallbackSprite()
+        internal static Sprite CreateFallbackSprite()
         {
             if (fallback != null) return fallback;
             const int width = 26;

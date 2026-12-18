@@ -148,6 +148,11 @@ namespace MixMaster.Core
         public GameMode CurrentMode { get; set; }
         public long Gold { get; private set; }
         public event Action<long> GoldChanged;
+        public void RestoreGold(long value)
+        {
+            Gold = value;
+            GoldChanged?.Invoke(Gold);
+        }
         public void AddGold(long amount)
         {
             Gold = LongMath.SaturatingAdd(Gold, amount);
@@ -165,6 +170,15 @@ namespace MixMaster.Core
         public int RefreshCount { get; private set; }
         public int Level { get; set; } = 1;
         public long Experience { get; private set; }
+        public CharacterStats BaseStats = new CharacterStats();
+        public long CurrentHp = 1, CurrentMp = 0;
+        public int SkillPoints, SpentSkillPoints, ReincarnationCount;
+        public string ReincarnationBookId = "human";
+        public bool AutoAttackEnabled = true;
+        public void RestoreReincarnationProgress(string book, int available, int spent, int count) =>
+            (ReincarnationBookId, SkillPoints, SpentSkillPoints, ReincarnationCount) = (book, available, spent, count);
+        public void RestorePlayerState(CharacterStats stats, long hp, long mp, int level, long experience, bool autoAttack) =>
+            (BaseStats, CurrentHp, CurrentMp, Level, Experience, AutoAttackEnabled) = (stats, hp, mp, level, experience, autoAttack);
         public event Action<long> ExperienceGained;
         public void RecalculateEquipmentStats() => RefreshCount++;
         public void AddExperience(long amount)
@@ -258,6 +272,7 @@ namespace MixMaster.Core
     public sealed class ReincarnationBookRecord {}
     public static class ReincarnationRules
     {
+        public static CharacterStats CopyStats(CharacterStats stats) => new CharacterStats();
         public const string HumanBookId = "human";
         public static int TotalSkillPoints(params int[] points)
         {
@@ -285,6 +300,8 @@ namespace MixMaster.Monsters
             Level = level;
         }
         internal static int RollNonDungeonLevel(int level) => level;
+        internal void InitializeFieldGiant(MonsterSO definition, int ordinaryLevel) =>
+            Initialize(definition, GiantFieldRules.Level(ordinaryLevel));
     }
     public sealed class EnemyWanderAI : MonoBehaviour { public void SetHome(Vector3 home) {} }
 
@@ -303,6 +320,9 @@ namespace MixMaster.Combat
     public sealed class EnemyHealth : UnityEngine.MonoBehaviour
     {
         public bool IsAlive => true;
+        public static System.Collections.Generic.IReadOnlyList<EnemyHealth> ActiveEnemies { get; } =
+            System.Array.Empty<EnemyHealth>();
+        internal bool IsFieldGiant { get; set; }
         internal bool IsBoss { get; set; }
         public event Action<EnemyHealth> Died { add {} remove {} }
     }
