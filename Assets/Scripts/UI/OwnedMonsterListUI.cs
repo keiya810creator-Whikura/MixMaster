@@ -368,7 +368,7 @@ namespace MixMaster.UI
             {
                 OwnedMonsterEntryUI entry = Instantiate(entryPrefab, contentRoot);
                 entry.SetSelectionHandler(SelectOrOpenDetail);
-                entry.SetIconSelectionHandler(SelectFromIcon);
+                entry.SetIconSelectionHandler(SelectOrOpenDetail);
                 entry.SetHoldHandler(ToggleFarmRegistration);
                 entries.Add(entry);
             }
@@ -939,13 +939,6 @@ namespace MixMaster.UI
             bulkSellButton.interactable = monsterManager.OwnedMonsters.Count > 0 || bulkSelecting;
             bulkSellButton.GetComponentInChildren<TMP_Text>().text = bulkSelecting
                 ? $"選択 {bulkSelected.Count}体・操作" : "まとめ操作";
-        }
-
-        private void SelectFromIcon(OwnedMonsterRecord record)
-        {
-            if (record == null) return;
-            bulkSelecting = true;
-            ToggleBulkSelection(record);
         }
 
         private void SelectOrOpenDetail(OwnedMonsterRecord record)
