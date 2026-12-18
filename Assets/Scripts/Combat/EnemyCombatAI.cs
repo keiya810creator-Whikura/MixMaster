@@ -76,7 +76,8 @@ namespace MixMaster.Combat
 
         public float DetectionRange => detectionRange;
         public float AttackRange => skills != null ? skills.Stats.attackRange : attackRange;
-        public bool HasTarget => targetTransform != null && !MapArrivalTargeting.BlocksHostileTargeting(this);
+        public bool HasTarget => targetTransform != null && health != null && health.CanFightParty &&
+            !MapArrivalTargeting.BlocksHostileTargeting(this);
         private SkillActor skills;
         private ElementType baseElement;
 
@@ -154,7 +155,7 @@ namespace MixMaster.Combat
 
         private void Update()
         {
-            if (health == null || !health.IsAlive)
+            if (health == null || !health.IsAlive || !health.CanFightParty)
                 return;
 
             bool attackBlocked = skills != null && skills.NormalAttackBlocked;
@@ -210,7 +211,7 @@ namespace MixMaster.Combat
         private void FixedUpdate()
         {
             if (skills != null && skills.MovementBlocked) { body.linearVelocity = Vector2.zero; return; }
-            if (health == null || !health.IsAlive || isLunging) return;
+            if (health == null || !health.IsAlive || !health.CanFightParty || isLunging) return;
 
             // A freshly spawned enemy can take its first physics step
             // before Update has had a chance to acquire a target.
@@ -301,7 +302,7 @@ namespace MixMaster.Combat
 
         private bool TryApplyLureTarget()
         {
-            if (huntRaidAllies || IgnoreMonsterLure) return false;
+            if (huntRaidAllies || IgnoreMonsterLure || (health != null && !health.CanFightParty)) return false;
             ConsumableManager items = ConsumableManager.Instance;
             PlayerAutoAttack lure = items != null ? items.LureTarget : null;
             if (lure == null || !lure.gameObject.scene.GetPhysicsScene2D().Equals(gameObject.scene.GetPhysicsScene2D())) return false;

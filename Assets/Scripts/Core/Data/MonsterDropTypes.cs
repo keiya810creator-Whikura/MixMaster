@@ -11,6 +11,7 @@ namespace MixMaster.Core
         public MonsterIndividualValues individualValues =
             new MonsterIndividualValues();
         public TitleSO title;
+        public bool bypassAutoSell;
     }
 
     public static class MonsterDropRoller

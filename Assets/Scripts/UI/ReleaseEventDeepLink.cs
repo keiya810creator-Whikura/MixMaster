@@ -1,3 +1,4 @@
+using MixMaster.Core;
 using System;
 using TMPro;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace MixMaster.UI
         private const string EventUrl = "mixtamer://event/release-breeding";
         private GameObject panel;
         private bool showNotice;
+        private float automaticNoticeAt = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Install()
@@ -36,10 +38,20 @@ namespace MixMaster.UI
 
         private void LateUpdate()
         {
-            // The canvas may not exist yet when iOS delivers the URL.
-            if (!showNotice || (panel != null && panel.activeInHierarchy)) return;
+            // The canvas may not exist yet when iOS delivers the URL or the persisted gift.
+            if (panel != null && panel.activeInHierarchy) return;
+            var purchases = PurchaseManager.Instance;
+            bool pendingGift = purchases != null && purchases.HasReleaseGiftNotice;
+            if (!showNotice && !pendingGift) return;
 
             var scene = SceneManager.GetActiveScene();
+            if (!showNotice && pendingGift)
+            {
+                if (GameManagersBootstrap.IsTitleScene(scene)) return;
+                // Give the first-launch tutorial a chance to open before presenting the receipt.
+                if (automaticNoticeAt < 0f) automaticNoticeAt = Time.unscaledTime + 1f;
+                if (Time.unscaledTime < automaticNoticeAt) return;
+            }
             foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
             {
                 if (!canvas.isRootCanvas || !canvas.isActiveAndEnabled ||
@@ -50,14 +62,18 @@ namespace MixMaster.UI
                 if (safeArea == null && canvas.name != "Canvas" && canvas.name != "Cacvas" &&
                     canvas.name != "TitleCanvas") continue;
 
+                if (!showNotice && canvas.GetComponentInChildren<MenuTutorialPanelUI>() is MenuTutorialPanelUI tutorial &&
+                    tutorial.isActiveAndEnabled) continue;
                 if (panel != null) Destroy(panel);
                 CreatePanel(safeArea != null && safeArea.gameObject.activeInHierarchy ? safeArea : canvas.transform,
-                    canvas.GetComponentInChildren<TMP_Text>(true)?.font);
+                    canvas.GetComponentInChildren<TMP_Text>(true)?.font, pendingGift);
+                if (pendingGift) purchases.AcknowledgeReleaseGiftNotice();
+                automaticNoticeAt = -1f;
                 return;
             }
         }
 
-        private void CreatePanel(Transform parent, TMP_FontAsset font)
+        private void CreatePanel(Transform parent, TMP_FontAsset font, bool receivedGift)
         {
             panel = new GameObject("ReleaseEventNotice", typeof(RectTransform), typeof(Canvas),
                 typeof(GraphicRaycaster), typeof(Image));
@@ -81,7 +97,9 @@ namespace MixMaster.UI
             SetBounds(title.rectTransform, .07f, .73f, .93f, .95f);
 
             var body = InventoryUiFactory.Text(card.transform, "Details",
-                "イベント特典のご案内\n配合成功率アップ（＋10％）\n配合のお守り 10個\n\n配合は村の配合屋で行えます。",
+                (receivedGift ? "リリースボーナスを受け取りました。\n\n" : "このセーブで一度だけ受け取れます。\n\n") +
+                $"親を失わない護符 ＋{PurchaseManager.InitialReleaseGiftCharms}個\n" +
+                $"配合成功率 ＋{PurchaseManager.InitialReleaseBreedingBonus}ポイント（永続）\n\n配合は村の配合屋で行えます。",
                 Vector2.zero, Vector2.zero, 32f);
             SetBounds(body.rectTransform, .08f, .23f, .92f, .72f);
 

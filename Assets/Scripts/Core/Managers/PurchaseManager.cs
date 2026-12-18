@@ -11,6 +11,7 @@ namespace MixMaster.Core
     {
         public bool adSkip, unlimitedTools;
         public long charms;
+        public bool initialReleaseGiftClaimed;
         public List<string> deliveredTransactions = new List<string>();
     }
 
@@ -21,6 +22,8 @@ namespace MixMaster.Core
         internal const string ToolsId = "unlimited_field_tools";
         internal const string SmallCharmId = "breeding_charms_5";
         internal const string LargeCharmId = "breeding_charms_50";
+        internal const int InitialReleaseGiftCharms = 50;
+        internal const int InitialReleaseBreedingBonus = 5;
         internal static readonly string[] ProductIds = { AdSkipId, ToolsId, SmallCharmId, LargeCharmId };
 
         public static PurchaseManager Instance { get; private set; }
@@ -29,12 +32,16 @@ namespace MixMaster.Core
         private StoreController store;
         private bool ready, busy, fetching;
         private bool awaitingProductResult;
+        private bool releaseGiftStartupReady;
         private bool restoredEntitlementsNeedSave;
         public event Action Changed;
         public string Status { get; private set; } = "ストアに接続中…";
         public bool AdSkip => data.adSkip;
         public bool UnlimitedTools => data.unlimitedTools;
         public long Charms => data.charms;
+        internal int ReleaseBreedingBonus => data.initialReleaseGiftClaimed ? InitialReleaseBreedingBonus : 0;
+        internal bool HasReleaseGiftNotice { get; private set; }
+        internal void AcknowledgeReleaseGiftNotice() => HasReleaseGiftNotice = false;
 
         private void Awake()
         {
@@ -54,8 +61,39 @@ namespace MixMaster.Core
                 SetStatus(SaveBlockedStatus);
                 yield break;
             }
+            // Allow the world startup coroutine to finish placing the player
+            // before the gift transaction captures the current save.
+            for (int frame = 0; frame < 3; frame++) yield return null;
+            releaseGiftStartupReady = true;
+            TryGrantInitialReleaseGift();
             if (Application.isMobilePlatform || Application.isEditor) Connect();
             else SetStatus("課金はAndroid・iOSで利用できます。");
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused && releaseGiftStartupReady) TryGrantInitialReleaseGift();
+        }
+
+        internal bool TryGrantInitialReleaseGift()
+        {
+            if (Instance != this || save == null || !save.IsInitialized ||
+                save.IsWriteProtected || data.initialReleaseGiftClaimed) return false;
+
+            long previousCharms = data.charms;
+            data.charms = LongMath.SaturatingAdd(data.charms, InitialReleaseGiftCharms);
+            data.initialReleaseGiftClaimed = true;
+            // Persist both changes together; do not show a receipt until the save is durable.
+            if (!save.SaveGame())
+            {
+                data.initialReleaseGiftClaimed = false;
+                data.charms = previousCharms;
+                return false;
+            }
+
+            HasReleaseGiftNotice = true;
+            Changed?.Invoke();
+            return true;
         }
 
         private async void Connect()
@@ -249,12 +287,14 @@ namespace MixMaster.Core
         internal PurchaseSaveData Capture() => new PurchaseSaveData
         {
             adSkip = AdSkip, unlimitedTools = UnlimitedTools, charms = Charms,
+            initialReleaseGiftClaimed = data.initialReleaseGiftClaimed,
             deliveredTransactions = new List<string>(data.deliveredTransactions)
         };
 
         internal void Restore(PurchaseSaveData restored)
         {
             data = restored ?? new PurchaseSaveData();
+            HasReleaseGiftNotice = false;
             restoredEntitlementsNeedSave = false;
             data.charms = Math.Max(0L, data.charms);
             if (data.deliveredTransactions == null) data.deliveredTransactions = new List<string>();

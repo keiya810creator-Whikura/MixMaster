@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading.Tasks;
 using MixMaster.Core;
 using UnityEngine.Purchasing;
@@ -19,7 +20,20 @@ namespace UnityEngine {
 }
 
 namespace MixMaster.Core {
-    public class SaveManager {public static readonly SaveManager Device=new(); public bool IsInitialized=true, IsWriteProtected; public bool SaveGame()=>!IsWriteProtected;}
+    public class SaveManager
+    {
+        public static readonly SaveManager Device=new();
+        public bool IsInitialized=true, IsWriteProtected, FailNextSave;
+        public PurchaseSaveData LastSaved;
+        public int SaveCalls;
+        public bool SaveGame()
+        {
+            SaveCalls++;
+            if (IsWriteProtected || FailNextSave) { FailNextSave=false; return false; }
+            LastSaved = PurchaseManager.Instance.Capture();
+            return true;
+        }
+    }
     public static class LongMath {public static long SaturatingAdd(long a,long b)=>a > long.MaxValue-b ? long.MaxValue : a+b;}
 }
 
@@ -108,7 +122,50 @@ public static class Program {
         Invoke(manager,"Connect");
         return (manager,store);
     }
+    static void CheckReleaseGift()
+    {
+        var save = SaveManager.Device;
+        var original = new PurchaseManager();
+        Invoke(original, "Awake");
+        original.Restore(new PurchaseSaveData{charms=9L, adSkip=true,
+            deliveredTransactions=new List<string>{"existing-iap"}});
+        save.IsInitialized=false;
+        Check(!original.TryGrantInitialReleaseGift() && original.Charms==9L, "gift waits for initialized save");
+        save.IsInitialized=true;
+        save.IsWriteProtected=true;
+        Check(!original.TryGrantInitialReleaseGift() && original.Charms==9L, "gift cannot touch protected save");
+        save.IsWriteProtected=false;
+        save.FailNextSave=true;
+        Check(!original.TryGrantInitialReleaseGift() && original.Charms==9L &&
+            original.ReleaseBreedingBonus==0 && !original.HasReleaseGiftNotice, "failure rolls back amount, bonus and receipt");
+        Check(original.TryGrantInitialReleaseGift() && original.Charms==59L &&
+            original.ReleaseBreedingBonus==5 && original.HasReleaseGiftNotice, "successful gift is +50/+5 and sends receipt");
+        Check(save.LastSaved.initialReleaseGiftClaimed && save.LastSaved.charms==59L &&
+            save.LastSaved.adSkip && save.LastSaved.deliveredTransactions.Single()=="existing-iap",
+            "same save includes flag, charms and existing purchase history");
+        original.AcknowledgeReleaseGiftNotice();
+        int writes = save.SaveCalls;
+        Check(!original.TryGrantInitialReleaseGift() && !original.HasReleaseGiftNotice &&
+            save.SaveCalls==writes, "repeated attempt is idempotent");
+        var jsonOpts = new JsonSerializerOptions { IncludeFields = true };
+        string json = JsonSerializer.Serialize(save.LastSaved, jsonOpts);
+        Invoke(original, "OnDestroy");
+        var restarted = new PurchaseManager();
+        Invoke(restarted, "Awake");
+        restarted.Restore(JsonSerializer.Deserialize<PurchaseSaveData>(json, jsonOpts));
+        Check(!restarted.TryGrantInitialReleaseGift() && restarted.Charms==59L &&
+            restarted.ReleaseBreedingBonus==5 && !restarted.HasReleaseGiftNotice,
+            "restored gift persists without a second grant or popup");
+        restarted.Restore(JsonSerializer.Deserialize<PurchaseSaveData>(@"{""charms"":9223372036854775800}", jsonOpts));
+        Check(restarted.TryGrantInitialReleaseGift() && restarted.Charms==long.MaxValue &&
+            restarted.ReleaseBreedingBonus==5, "legacy saves default to unclaimed and balance saturates safely");
+        for (int i=0; i<50; ++i) restarted.SpendCharm();
+        Check(restarted.ReleaseBreedingBonus==5, "using charms does not reduce the permanent breeding bonus");
+        Invoke(restarted, "OnDestroy");
+    }
+
     public static void Main(){
+        CheckReleaseGift();
         var all = PurchaseManager.ProductIds;
         {
             var (m,s)=Start(all,immediate:true);

@@ -177,9 +177,10 @@ namespace MixMaster.World
             {
                 OwnedMonsterRecord obtained =
                     monsterManager.ObtainMonster(
-                        rollData.monster,
+                        rollData.monster.monsterId,
                         rollData.individualValues,
-                        rollData.title);
+                        rollData.title != null ? rollData.title.titleId : string.Empty,
+                        bypassAutoSell: rollData.bypassAutoSell);
 
                 if (logIndividualValues) Debug.Log(
                     BuildObtainedLog(

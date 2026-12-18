@@ -149,8 +149,10 @@ namespace MixMaster.UI
 
             bool canClaim = manager.ClaimableReward != null;
             string status = canClaim ? "受取前" : doubledReceipt ? "受取済み（2倍）" : "受取済み";
+            string limit = report.elapsedSeconds >= OfflineRewardRules.MaxUnclaimedSeconds
+                ? "（上限到達）" : "（上限6時間）";
             receiptPanel.Show("放置時間 " + OfflineRewardPanelUI.Duration(report.elapsedSeconds) +
-                " ／ " + status, report.gains, null);
+                limit + " ／ " + status, report.gains, null);
             receiptPanel.SetClaimControls(canClaim, false);
             if (!canClaim) receiptPanel.ShowError("素材・ゴールド・経験値を受け取りました。");
         }

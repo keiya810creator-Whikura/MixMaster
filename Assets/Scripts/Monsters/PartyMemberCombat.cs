@@ -506,7 +506,7 @@ namespace MixMaster.Monsters
             {
                 EnemyHealth enemy = enemies[i];
 
-                if (enemy == null || !enemy.IsAlive ||
+                if (enemy == null || !enemy.IsAlive || !enemy.CanBePartyTarget ||
                     !enemy.gameObject.scene.GetPhysicsScene2D().Equals(physicsScene))
                     continue;
 
@@ -588,7 +588,7 @@ namespace MixMaster.Monsters
 
         private bool IsTargetValid(EnemyHealth target)
         {
-            if (target == null || !target.IsAlive ||
+            if (target == null || !target.IsAlive || !target.CanBePartyTarget ||
                 !target.gameObject.scene.GetPhysicsScene2D().Equals(gameObject.scene.GetPhysicsScene2D()))
                 return false;
 

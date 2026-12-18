@@ -76,7 +76,8 @@ namespace MixMaster.Core
             int percent = (int)Math.Min(100, GetSuccessPercent(stepsA, stepsB) +
                 SkillProgressionManager.PartyBonus(SkillPassiveType.BreedingChance));
             return Math.Min(100f, percent +
-                (float)RegionDeliveryManager.Amount(DeliveryBonus.BreedingChance));
+                (float)RegionDeliveryManager.Amount(DeliveryBonus.BreedingChance) +
+                (PurchaseManager.Instance?.ReleaseBreedingBonus ?? 0));
         }
 
         internal static long EffectiveMaterialCostPerStep =>

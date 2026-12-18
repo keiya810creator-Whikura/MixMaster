@@ -88,5 +88,6 @@ namespace MixMaster.Core
         public bool hasOfflinePendingProfile;
         public string offlineCheckpointUtc = string.Empty;
         public OfflineRewardReport offlineUnclaimedReward;
+        public long fieldTreasureReadyUtcTicks;
     }
 }

@@ -24,6 +24,7 @@
     <Compile Include="$(Scripts)/Core/Data/MaterialSO.cs" />
     <Compile Include="$(Scripts)/Core/Data/MonsterCatalogSO.cs" />
     <Compile Include="$(Scripts)/Core/Data/MonsterDropTypes.cs" />
+    <Compile Include="$(Scripts)/Core/Data/GiantFieldRules.cs" />
     <Compile Include="$(Scripts)/Core/Data/MonsterIntimacyBalance.cs" />
     <Compile Include="$(Scripts)/Core/Data/MonsterSO.cs" />
     <Compile Include="$(Scripts)/Core/Data/OfflineRewardRules.cs" />
@@ -34,6 +35,7 @@
     <Compile Include="$(Scripts)/Core/Managers/MaterialInventoryManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/MonsterManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/OfflineRewardManager.cs" />
+    <Compile Include="$(Scripts)/Core/Managers/OfflineRewardTreasure.cs" />
     <Compile Include="$(Scripts)/Core/Managers/RegionDeliveryManager.cs" />
     <Compile Include="$(Scripts)/Core/Managers/SpawnManager.cs" />
     <Compile Include="$(Scripts)/World/EnemySpawnPoint.cs" />

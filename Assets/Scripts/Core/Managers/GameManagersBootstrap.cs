@@ -99,6 +99,7 @@ namespace MixMaster.Core
                 testMode.AddComponent<TestModeManager>();
             }
             Ensure<OfflineRewardManager>(root);
+            Ensure<MixMaster.World.FieldTreasureManager>(root);
             // The reward manager must see EquipmentManager in OnEnable
             // even when no manager-settings prefab exists.
             Ensure<MixMaster.World.DungeonRewardManager>(root);

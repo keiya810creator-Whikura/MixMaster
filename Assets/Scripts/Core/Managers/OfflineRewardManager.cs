@@ -5,7 +5,7 @@ using UnityEngine;
 namespace MixMaster.Core
 {
     [DisallowMultipleComponent]
-    public sealed class OfflineRewardManager : MonoBehaviour
+    public sealed partial class OfflineRewardManager : MonoBehaviour
     {
         public const float DefaultRecordDurationSeconds = OfflineRewardRules.RecordSeconds;
         private OfflineRecordProfile recordingProfile;
@@ -115,6 +115,9 @@ namespace MixMaster.Core
             IsReady = game != null && player != null && materials != null && save != null;
             if (!IsReady) return;
             AccumulateOfflineRewards(DateTime.UtcNow);
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            OfflineRewardNotification.Cancel();
+#endif
             Changed?.Invoke();
         }
 
@@ -222,8 +225,12 @@ namespace MixMaster.Core
         public void SetApplicationPaused(bool value)
         {
             bool wasAway = IsAway;
+            bool enteredBackground = value && !paused;
             paused = value;
             HandleActivityTransition(wasAway);
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            if (enteredBackground) ScheduleReminder();
+#endif
         }
         public void SetApplicationFocused(bool value)
         {
@@ -250,6 +257,9 @@ namespace MixMaster.Core
                 checkpointUtc = DateTime.UtcNow;
             }
             else AccumulateOfflineRewards(DateTime.UtcNow);
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            if (!IsAway) OfflineRewardNotification.Cancel();
+#endif
             // Panels must also close while away when there are no gains or
             // active recording to publish a resource/recording change.
             Changed?.Invoke();
@@ -258,13 +268,20 @@ namespace MixMaster.Core
         public void PrepareForQuit()
         {
             if (!TryFinishRecording()) CancelRecording();
-            if (!IsAway) checkpointUtc = DateTime.UtcNow;
+            if (!IsAway)
+            {
+                checkpointUtc = DateTime.UtcNow;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+                ScheduleReminder();
+#endif
+            }
         }
 
         private void AccumulateOfflineRewards(DateTime now)
         {
             if (!IsReady || applyingRewards) return;
-            double seconds = Math.Max(0d, (now - checkpointUtc).TotalSeconds);
+            double seconds = Math.Min(Math.Max(0d, (now - checkpointUtc).TotalSeconds),
+                OfflineRewardRules.RemainingCapacity(PendingReward?.elapsedSeconds ?? 0d));
             checkpointUtc = now;
             List<OfflineGainRecord> calculated = CalculateOfflineGains(seconds);
             if (calculated.Count > 0)
@@ -279,12 +296,23 @@ namespace MixMaster.Core
             SaveProgress();
         }
 
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        private void ScheduleReminder()
+        {
+            if (!IsReady || IsInTestMode || awayForAd || RewardedAdManager.Instance?.IsShowing == true ||
+                (LastCompletedProfile?.gains?.Count ?? 0) == 0) return;
+
+            double seconds = OfflineRewardRules.RemainingCapacity(PendingReward?.elapsedSeconds ?? 0d);
+            if (seconds > 0d) OfflineRewardNotification.Schedule(seconds);
+        }
+#endif
+
         private void PrepareTestReward()
         {
             pendingTestReward = null;
             if (!IsInTestMode) return;
 
-            double seconds = testMode.OfflineRewardSeconds;
+            double seconds = Math.Min(testMode.OfflineRewardSeconds, OfflineRewardRules.MaxUnclaimedSeconds);
             List<OfflineGainRecord> gains = CalculateOfflineGains(seconds);
             if (gains.Count > 0)
                 pendingTestReward = new OfflineRewardReport { elapsedSeconds = seconds, gains = gains };
@@ -329,34 +357,40 @@ namespace MixMaster.Core
                 PendingReward = null;
             try
             {
-                receipt = new OfflineRewardReport { elapsedSeconds = expected.elapsedSeconds };
-                foreach (OfflineGainRecord gain in expected.gains)
-                {
-                    long amount = ClaimAmount(gain);
-                    if (doubleReward) amount = LongMath.SaturatingAdd(amount, amount);
-                    long actual = 0L;
-                    switch (gain.kind)
-                    {
-                        case OfflineGainKind.Gold:
-                            long before = game.Gold;
-                            game.AddGold(amount);
-                            actual = Math.Max(0L, game.Gold - before);
-                            break;
-                        case OfflineGainKind.Experience:
-                            actual = AwardExperience(amount);
-                            break;
-                        case OfflineGainKind.Material:
-                            actual = materials.AddMaterial(gain.itemId, amount);
-                            break;
-                    }
-                    OfflineRewardRules.AddGain(receipt.gains, gain.kind, gain.itemId, actual);
-                }
+                receipt = AwardReport(expected, doubleReward);
                 // Ownership and the cleared claim are saved together.
                 SaveProgress();
             }
             finally { applyingRewards = false; }
             Changed?.Invoke();
             return true;
+        }
+
+        private OfflineRewardReport AwardReport(OfflineRewardReport report, bool doubleReward)
+        {
+            var receipt = new OfflineRewardReport { elapsedSeconds = report.elapsedSeconds };
+            foreach (OfflineGainRecord gain in report.gains)
+            {
+                long amount = ClaimAmount(gain);
+                if (doubleReward) amount = LongMath.SaturatingAdd(amount, amount);
+                long actual = 0L;
+                switch (gain.kind)
+                {
+                    case OfflineGainKind.Gold:
+                        long before = game.Gold;
+                        game.AddGold(amount);
+                        actual = Math.Max(0L, game.Gold - before);
+                        break;
+                    case OfflineGainKind.Experience:
+                        actual = AwardExperience(amount);
+                        break;
+                    case OfflineGainKind.Material:
+                        actual = materials.AddMaterial(gain.itemId, amount);
+                        break;
+                }
+                OfflineRewardRules.AddGain(receipt.gains, gain.kind, gain.itemId, actual);
+            }
+            return receipt;
         }
 
         private long AwardExperience(long amount)

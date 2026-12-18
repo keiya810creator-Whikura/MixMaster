@@ -55,6 +55,22 @@ namespace MixMaster.Combat
         }
         public bool IsAlive { get; private set; }
         internal bool IsBoss { get; set; }
+        private GiantCombatState giant;
+        internal bool IsFieldGiant => giant.IsGiant;
+        internal bool CanBePartyTarget => giant.CanBePartyTarget;
+        internal bool CanFightParty => giant.CanFightParty;
+
+        internal void ConfigureFieldGiant()
+        {
+            giant.Configure();
+            transform.localScale *= GiantFieldRules.SizeMultiplier;
+            originalScale = transform.localScale;
+        }
+
+        internal void AcceptGiantChallenge()
+        {
+            if (IsAlive) giant.AcceptChallenge();
+        }
         internal DungeonEnemyRole DungeonRole { get; set; }
         internal bool RaidDamageFeedback { get; set; }
         internal bool IsTrainingTarget { get; set; }
@@ -185,7 +201,7 @@ namespace MixMaster.Combat
         private long TakeDamage(long damage, MaterialDropSourceInfo sourceInfo, DamageFeedback feedback,
             EquipmentOptionKind? normalAttack, bool directSkillHit = false, bool followUp = false)
         {
-            if (!IsAlive || damage <= 0)
+            if (!IsAlive || !CanBePartyTarget || damage <= 0)
                 return 0;
 
             var attacker = SkillActor.FromSource(sourceInfo, gameObject.scene);
@@ -217,6 +233,8 @@ namespace MixMaster.Combat
 
             long actualDamage = IsTrainingTarget ? damage : Math.Min(CurrentHp, damage);
             if (!IsTrainingTarget) CurrentHp -= actualDamage;
+            if (IsFieldGiant)
+                giant.TakeHit(actualDamage, sourceInfo?.sourceType ?? MaterialDropSourceType.Unknown);
             HpChanged?.Invoke(CurrentHp, maxHp);
             GetComponent<SkillActor>()?.NotifyDamage(SkillActor.ApplyingSkill || sourceInfo?.isSkill == true);
             attacker?.NotifyNormalHit(sourceInfo, CurrentHp <= 0);
