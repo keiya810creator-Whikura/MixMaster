@@ -1,6 +1,5 @@
 #if UNITY_IOS && !UNITY_EDITOR
 using System.Runtime.InteropServices;
-using UnityEngine;
 
 namespace MixMaster.Core
 {
@@ -14,9 +13,8 @@ namespace MixMaster.Core
 
         internal static bool IsReady => MixMaster_TrackingAuthorizationReady() != 0;
 
-        // The title scene can be displayed before any of the gameplay managers exist.
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void BeginAuthorization() => MixMaster_BeginTrackingAuthorization();
+        // The ad manager calls this after any required UMP form is closed.
+        internal static void BeginAuthorization() => MixMaster_BeginTrackingAuthorization();
     }
 }
 #endif

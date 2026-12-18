@@ -11,6 +11,7 @@ namespace MixMaster.UI
     {
         public const string ResourcePath = "UI/Settings/GameSettingsMenu";
         private const string ContactUrl = "https://x.com/Fireball_srash";
+        private const string PrivacyPolicyUrl = "https://keiya810creator-whikura.github.io/MixMaster/privacy/";
         private const string MusicCredit = "楽曲提供：魔王魂　様";
 
         [SerializeField] private GameObject selectionRoot, otherSettingsRoot;
@@ -24,6 +25,11 @@ namespace MixMaster.UI
         private Slider musicVolumeSlider, effectVolumeSlider;
         private TMP_Text musicVolumeText, effectVolumeText;
         [SerializeField] private Button recordsButton, goalsButton, helpButton;
+        private Button privacyPolicyButton, adPrivacyButton;
+        private RewardedAdManager adPrivacyManager;
+        private TMP_Text privacyFeedback;
+        private string defaultPrivacyFeedback;
+        private Vector2 privacyRowTopLeft, privacyRowSize;
         private GameGuidePanelUI guide;
         private bool opened;
         [SerializeField] private Button purchaseButton;
@@ -43,6 +49,7 @@ namespace MixMaster.UI
             PrepareLegacySelection();
             EnsureGuideButtons();
             EnsurePurchaseEntry();
+            EnsurePrivacyEntries();
             if (recordsButton != null) recordsButton.onClick.AddListener(ShowRecords);
             if (goalsButton != null) goalsButton.onClick.AddListener(ShowGoals);
             if (helpButton != null) helpButton.onClick.AddListener(ShowHelp);
@@ -61,11 +68,22 @@ namespace MixMaster.UI
         }
 
         private void Start() { if (!opened) gameObject.SetActive(false); }
-        private void OnDisable() { GameAudio.SaveVolume(); if (PurchaseManager.Instance != null) PurchaseManager.Instance.Changed -= RefreshPurchases; Unsubscribe(); opened = false; if (guide != null) guide.gameObject.SetActive(false); }
+        private void OnDisable()
+        {
+            GameAudio.SaveVolume();
+            if (PurchaseManager.Instance != null) PurchaseManager.Instance.Changed -= RefreshPurchases;
+            Unsubscribe();
+            UnsubscribeAdPrivacy();
+            opened = false;
+            if (guide != null) guide.gameObject.SetActive(false);
+        }
 
         private void OnDestroy()
         {
             Unsubscribe();
+            UnsubscribeAdPrivacy();
+            if (privacyPolicyButton != null) privacyPolicyButton.onClick.RemoveListener(ShowPrivacyPolicy);
+            if (adPrivacyButton != null) adPrivacyButton.onClick.RemoveListener(ShowAdPrivacyOptions);
             if (purchaseButton != null) purchaseButton.onClick.RemoveListener(ShowPurchases);
             if (recordsButton != null) recordsButton.onClick.RemoveListener(ShowRecords);
             if (goalsButton != null) goalsButton.onClick.RemoveListener(ShowGoals);
@@ -108,6 +126,11 @@ namespace MixMaster.UI
                 PurchaseManager.Instance.Changed -= RefreshPurchases;
                 PurchaseManager.Instance.Changed += RefreshPurchases;
             }
+            UnsubscribeAdPrivacy();
+            adPrivacyManager = RewardedAdManager.Instance;
+            if (adPrivacyManager != null) adPrivacyManager.PrivacyOptionsChanged += RefreshPrivacyEntries;
+            RefreshPrivacyEntries();
+            if (privacyFeedback != null) privacyFeedback.text = defaultPrivacyFeedback;
             ShowSelection(); Refresh();
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Settings, selectionRoot != null ? selectionRoot.transform : transform);
         }
@@ -188,6 +211,89 @@ namespace MixMaster.UI
                 }
             }
             purchaseButton.onClick.AddListener(ShowPurchases);
+        }
+
+        private void EnsurePrivacyEntries()
+        {
+            if (selectionRoot == null) return;
+
+            privacyFeedback = selectionRoot.transform.Find("Information")?.GetComponent<TMP_Text>();
+            if (privacyFeedback != null) defaultPrivacyFeedback = privacyFeedback.text;
+            RectTransform source = contactButton != null ? contactButton.transform as RectTransform : null;
+            // Use the existing contact row. This keeps the purchase button, safe area,
+            // and lower status text in their original positions.
+            privacyRowTopLeft = source != null ? source.anchoredPosition : new Vector2(28, -1132);
+            privacyRowSize = source != null ? source.sizeDelta : new Vector2(944, 112);
+            privacyPolicyButton = CreatePrivacyButton("PrivacyPolicy", "プライバシーポリシー");
+            privacyPolicyButton.onClick.AddListener(ShowPrivacyPolicy);
+            adPrivacyButton = CreatePrivacyButton("AdPrivacyOptions", "広告のプライバシー設定");
+            adPrivacyButton.onClick.AddListener(ShowAdPrivacyOptions);
+            RefreshPrivacyEntries();
+        }
+
+        private Button CreatePrivacyButton(string entryName, string caption)
+        {
+            var template = contactButton != null ? contactButton : otherButton;
+            var button = template != null
+                ? Instantiate(template, selectionRoot.transform, false)
+                : InventoryUiFactory.Button(selectionRoot.transform, entryName, caption, privacyRowTopLeft, privacyRowSize);
+            button.name = entryName;
+            button.onClick = new Button.ButtonClickedEvent();
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                label.text = caption;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 16f;
+                label.fontSizeMax = 26f;
+            }
+            return button;
+        }
+
+        private void RefreshPrivacyEntries()
+        {
+            if (privacyPolicyButton == null || adPrivacyButton == null) return;
+            bool showAdOptions = adPrivacyManager != null && adPrivacyManager.IsPrivacyOptionsRequired;
+            adPrivacyButton.gameObject.SetActive(showAdOptions);
+            const float gap = 12f;
+            float contactWidth = contactButton != null
+                ? privacyRowSize.x * (showAdOptions ? .25f : .44f) : 0f;
+            float restWidth = privacyRowSize.x - (contactButton != null ? contactWidth + gap : 0f);
+            float policyWidth = showAdOptions ? (restWidth - gap) * .5f : restWidth;
+            float x = privacyRowTopLeft.x;
+            if (contactButton != null)
+            {
+                InventoryUiFactory.TopLeft((RectTransform)contactButton.transform, privacyRowTopLeft,
+                    new Vector2(contactWidth, privacyRowSize.y));
+                x += contactWidth + gap;
+            }
+            InventoryUiFactory.TopLeft((RectTransform)privacyPolicyButton.transform,
+                new Vector2(x, privacyRowTopLeft.y), new Vector2(policyWidth, privacyRowSize.y));
+            if (showAdOptions)
+                InventoryUiFactory.TopLeft((RectTransform)adPrivacyButton.transform,
+                    new Vector2(x + policyWidth + gap, privacyRowTopLeft.y),
+                    new Vector2(restWidth - policyWidth - gap, privacyRowSize.y));
+        }
+
+        private void UnsubscribeAdPrivacy()
+        {
+            if (adPrivacyManager != null) adPrivacyManager.PrivacyOptionsChanged -= RefreshPrivacyEntries;
+            adPrivacyManager = null;
+        }
+
+        private void ShowPrivacyPolicy() => Application.OpenURL(PrivacyPolicyUrl);
+
+        private void ShowAdPrivacyOptions()
+        {
+            var manager = adPrivacyManager;
+            if (manager == null) return;
+            if (!manager.TryShowPrivacyOptions(error =>
+                {
+                    if (this == null || !opened) return;
+                    if (privacyFeedback != null) privacyFeedback.text = error ?? defaultPrivacyFeedback;
+                    RefreshPrivacyEntries();
+                }, out string message) && privacyFeedback != null)
+                privacyFeedback.text = message;
         }
 
         private void ShowPurchases()

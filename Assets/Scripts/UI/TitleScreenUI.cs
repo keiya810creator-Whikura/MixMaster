@@ -28,6 +28,8 @@ namespace MixMaster.UI
         [SerializeField] private ScrollRect updatesScroll;
         [SerializeField] private Button closeUpdates;
 
+        private const string SaveLoadError = "セーブ読込失敗。上書きは停止中です。\nアプリを削除せず再起動してください。";
+        private string defaultLoadError;
         private GameObject previousSelection;
         private bool loading;
         private ResourceRequest[] gameplayAssets;
@@ -38,6 +40,9 @@ namespace MixMaster.UI
             string version = $"Ver. {Application.version}";
             menuVersion.text = version;
             updatesVersion.text = version;
+            defaultLoadError = loadError.text;
+            if (SaveManager.HasStartupLoadFailure)
+                ShowLoadError(SaveLoadError);
         }
 
         private IEnumerator Start()
@@ -129,12 +134,13 @@ namespace MixMaster.UI
             previousLoadingPriority = null;
         }
 
-        private void ShowLoadError()
+        private void ShowLoadError(string message = null)
         {
             RestoreLoadingPriority();
             loading = false;
             loadingPanel.SetActive(false);
             SetMenuEnabled(true);
+            loadError.text = message ?? defaultLoadError;
             loadError.gameObject.SetActive(true);
         }
 

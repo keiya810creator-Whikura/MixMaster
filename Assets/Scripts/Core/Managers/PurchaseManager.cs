@@ -28,6 +28,7 @@ namespace MixMaster.Core
         private SaveManager save;
         private StoreController store;
         private bool ready, busy, fetching;
+        private bool awaitingProductResult;
         private bool restoredEntitlementsNeedSave;
         public event Action Changed;
         public string Status { get; private set; } = "ストアに接続中…";
@@ -42,17 +43,24 @@ namespace MixMaster.Core
             save = GetComponent<SaveManager>();
         }
 
+        private const string SaveBlockedStatus = "セーブを読み込めないため、購入と復元は利用できません。";
+
         private System.Collections.IEnumerator Start()
         {
             if (save == null) yield break;
-            while (!save.IsInitialized) yield return null;
+            while (!save.IsInitialized && !save.IsWriteProtected) yield return null;
+            if (save.IsWriteProtected)
+            {
+                SetStatus(SaveBlockedStatus);
+                yield break;
+            }
             if (Application.isMobilePlatform || Application.isEditor) Connect();
             else SetStatus("課金はAndroid・iOSで利用できます。");
         }
 
         private async void Connect()
         {
-            if (busy || store != null || save == null || !save.IsInitialized) return;
+            if (busy || store != null || save == null || !save.IsInitialized || save.IsWriteProtected) return;
             busy = true;
             SetStatus("ストアに接続中…");
             store = UnityIAPServices.StoreController();
@@ -69,8 +77,20 @@ namespace MixMaster.Core
             await ConnectAndFetchProducts();
         }
 
-        private void ProductsFetched(List<Product> _) => FetchOwnership();
-        private void ProductsFailed(ProductFetchFailed _) => FailConnection("商品情報を取得できませんでした。");
+        private void ProductsFetched(List<Product> products)
+        {
+            if (!awaitingProductResult || products.Count == 0) return;
+            awaitingProductResult = false;
+            FetchOwnership();
+        }
+
+        private void ProductsFailed(ProductFetchFailed _)
+        {
+            // Unity IAP reports successful products first, then sends a failed
+            // callback for the missing subset. Do not cancel the ownership fetch.
+            if (!awaitingProductResult) return;
+            FailConnection("商品情報を取得できませんでした。");
+        }
         private void Disconnected(StoreConnectionFailureDescription _) => FailConnection("ストアに接続できませんでした。");
         private void OrdersFailed(PurchasesFetchFailureDescription _) => FailConnection("購入情報を取得できませんでした。");
         private void PurchaseFailed(FailedOrder _) => SetIdle("購入を完了できませんでした。");
@@ -86,7 +106,7 @@ namespace MixMaster.Core
 
         public bool Owns(string id) => id == AdSkipId ? AdSkip : id == ToolsId && UnlimitedTools;
         public string LocalPrice(string id) => store?.GetProductById(id)?.metadata?.localizedPriceString;
-        public bool CanBuy(string id) => ready && !busy && !Owns(id) &&
+        public bool CanBuy(string id) => save != null && !save.IsWriteProtected && ready && !busy && !Owns(id) &&
             store?.GetProductById(id)?.availableToPurchase == true;
 
         internal void Buy(string id)
@@ -99,6 +119,11 @@ namespace MixMaster.Core
 
         internal void RestorePurchases()
         {
+            if (save != null && save.IsWriteProtected)
+            {
+                SetStatus(SaveBlockedStatus);
+                return;
+            }
             if (busy || (!Application.isMobilePlatform && !Application.isEditor)) return;
             if (store == null) { Connect(); return; }
             busy = true;
@@ -126,6 +151,7 @@ namespace MixMaster.Core
             {
                 await store.Connect();
                 if (this == null || !busy) return;
+                awaitingProductResult = true;
                 store.FetchProductsWithNoRetries(ProductIds.Select(id => new ProductDefinition(id,
                     id == AdSkipId || id == ToolsId ? ProductType.NonConsumable : ProductType.Consumable)).ToList());
             }
@@ -213,7 +239,7 @@ namespace MixMaster.Core
 
         internal bool SpendCharm()
         {
-            if (data.charms <= 0L) return false;
+            if ((save != null && save.IsWriteProtected) || data.charms <= 0L) return false;
             data.charms--;
             return true;
         }
@@ -237,7 +263,7 @@ namespace MixMaster.Core
 
         private void FailConnection(string message)
         {
-            ready = fetching = false;
+            awaitingProductResult = ready = fetching = false;
             SetIdle(message);
         }
 

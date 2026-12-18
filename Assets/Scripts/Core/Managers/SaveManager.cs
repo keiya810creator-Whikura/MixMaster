@@ -20,8 +20,11 @@ namespace MixMaster.Core
         private const float AutoSaveIntervalSeconds = 30f;
         private const int StartingPlayerLevel = 1;
 
+        private readonly SaveFileWriteGuard writeGuard = new SaveFileWriteGuard();
         private bool initialized;
-        internal bool IsInitialized => initialized;
+        internal bool IsInitialized => initialized && !IsWriteProtected;
+        internal bool IsWriteProtected => writeGuard.IsWriteProtected;
+        internal static bool HasStartupLoadFailure { get; private set; }
         private bool starterEquipmentGranted;
         private bool hasLastLocation;
         private string lastLocationScene = string.Empty;
@@ -55,13 +58,42 @@ namespace MixMaster.Core
             // Other manager components are created by the bootstrap before
             // Start. Restore once; no save is made over existing data first.
             bool loaded = LoadGame();
-            if (!loaded && !HasSaveData)
+            if (IsWriteProtected)
+            {
+                HasStartupLoadFailure = true;
+                ReturnToTitleAfterLoadFailure();
+                yield break;
+            }
+
+            HasStartupLoadFailure = false;
+            if (!loaded)
                 InitializeNewGame();
 
             initialized = true;
             OfflineRewardManager offline = GetComponent<OfflineRewardManager>();
             if (offline != null) offline.InitializeAfterLoad();
             StartCoroutine(SpawnAtVillage());
+        }
+
+        private void ReturnToTitleAfterLoadFailure()
+        {
+            string title = GameManagersBootstrap.TitleSceneName;
+            if (!Application.CanStreamedLevelBeLoaded(title))
+                return;
+
+            try
+            {
+                if (SceneManager.LoadSceneAsync(title, LoadSceneMode.Single) != null)
+                {
+                    // Apply may have changed some managers. On a retry the
+                    // title must create a new root, not reuse this state.
+                    Destroy(gameObject);
+                }
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception, this);
+            }
         }
 
         private void Update()
@@ -119,7 +151,7 @@ namespace MixMaster.Core
 
         public bool SaveGame()
         {
-            if (!initialized)
+            if (!IsInitialized)
                 return false;
 
             try
@@ -152,29 +184,51 @@ namespace MixMaster.Core
 
         public bool LoadGame()
         {
-            GameSaveData data = ReadValidSaveData();
+            if (IsWriteProtected)
+                return false;
+
+            bool hadSaveData = HasSaveData;
+            GameSaveData data = ReadValidSaveData(out bool recoveredFromBackup);
 
             if (data == null)
+            {
+                if (hadSaveData || HasSaveData)
+                {
+                    writeGuard.Protect();
+                    Debug.LogError("[SaveManager] 既存のセーブを読み込めません。上書きを停止しました。");
+                }
                 return false;
+            }
 
             try
             {
                 Apply(data);
+            }
+            catch (Exception exception)
+            {
+                // Applying another snapshot to partly restored managers
+                // would mix data from two saves. Stop without writing.
+                writeGuard.Protect();
+                Debug.LogError("[SaveManager] 復元に失敗しました。上書きを停止しました: " + exception);
+                return false;
+            }
+
+            writeGuard.OnLoadSucceeded(recoveredFromBackup);
+            try
+            {
                 if (initialized)
                 {
                     OfflineRewardManager offline = GetComponent<OfflineRewardManager>();
                     if (offline != null) offline.InitializeAfterLoad();
                 }
                 Loaded?.Invoke();
-                Debug.Log("[SaveManager] セーブデータをロードしました。");
-                return true;
             }
             catch (Exception exception)
             {
-                Debug.LogError(
-                    "[SaveManager] 復元に失敗しました: " + exception);
-                return false;
+                Debug.LogError("[SaveManager] 復元通知に失敗しました: " + exception);
             }
+            Debug.Log("[SaveManager] セーブデータをロードしました。");
+            return true;
         }
 
         private void InitializeNewGame()
@@ -595,8 +649,9 @@ namespace MixMaster.Core
             }
         }
 
-        private GameSaveData ReadValidSaveData()
+        private GameSaveData ReadValidSaveData(out bool recoveredFromBackup)
         {
+            recoveredFromBackup = false;
             string[] candidates =
             {
                 TryReadFile(FilePath),
@@ -604,8 +659,9 @@ namespace MixMaster.Core
                 PlayerPrefs.GetString(SaveKey, string.Empty)
             };
 
-            foreach (string candidate in candidates)
+            for (int i = 0; i < candidates.Length; i++)
             {
+                string candidate = candidates[i];
                 if (string.IsNullOrWhiteSpace(candidate))
                     continue;
 
@@ -618,7 +674,10 @@ namespace MixMaster.Core
                         parsed.version >= 1 &&
                         parsed.version <= GameSaveData.CurrentVersion &&
                         candidate.Contains("\"savedUtc\""))
+                    {
+                        recoveredFromBackup = i != 0;
                         return parsed;
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -633,16 +692,10 @@ namespace MixMaster.Core
 
         private bool WriteSaveFile(string json)
         {
-            string temp = FilePath + ".tmp";
             try
             {
-                Directory.CreateDirectory(Application.persistentDataPath);
-                File.WriteAllText(temp, json);
-
-                if (File.Exists(FilePath))
-                    File.Copy(FilePath, FilePath + ".bak", true);
-
-                File.Copy(temp, FilePath, true);
+                if (!writeGuard.TryWrite(FilePath, json))
+                    return false;
             }
             catch (Exception exception)
             {
@@ -653,7 +706,7 @@ namespace MixMaster.Core
             // The save is committed now. Cleanup errors must not roll it back in memory.
             try
             {
-                File.Delete(temp);
+                File.Delete(FilePath + ".tmp");
 
                 // Obsolete PlayerPrefs data should not shadow the file.
                 if (PlayerPrefs.HasKey(SaveKey))
