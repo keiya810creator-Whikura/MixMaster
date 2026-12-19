@@ -102,9 +102,8 @@ namespace MixMaster.Monsters
             DungeonEnemyRole role = defeatedEnemy != null ? defeatedEnemy.DungeonRole : DungeonEnemyRole.None;
             bool strongFieldEnemy = RegionDeliveryManager.IsField && defeatedEnemy != null && defeatedEnemy.IsBoss;
 
-            // Award exactly once from the enemy death event, regardless of
-            // the killing attacker. The gold reward follows monster sale pricing:
-            // numeric ID x enemy level, doubled for titled enemies.
+            // Share the base reward for gold and EXP: numeric ID x appearance
+            // stage, independent of the enemy's rolled combat level.
             string monsterId = monsterDefinition.monsterId ?? string.Empty;
             int suffix = monsterId.LastIndexOf('_');
             string numberText = suffix >= 0
@@ -113,10 +112,12 @@ namespace MixMaster.Monsters
                     System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture,
                     out long monsterNumber) && monsterNumber > 0L;
-            if (hasMonsterNumber)
+            long baseReward = hasMonsterNumber
+                ? LongMath.SaturatingMultiply(monsterNumber, Mathf.Max(1, monsterDefinition.appearanceStage))
+                : 0L;
+            if (baseReward > 0L)
             {
-                long goldReward = LongMath.SaturatingMultiply(
-                    monsterNumber, Mathf.Max(1, level));
+                long goldReward = baseReward;
                 if (title != null)
                     goldReward = LongMath.SaturatingMultiply(goldReward, 2L);
 
@@ -152,14 +153,10 @@ namespace MixMaster.Monsters
             }
 
             // Keep zero-EXP species excluded. Positive legacy CSV values no longer set the base amount.
-            if (monsterDefinition.experienceReward <= 0L || !hasMonsterNumber)
+            if (monsterDefinition.experienceReward <= 0L || baseReward <= 0L)
                 return;
 
-            // Use the species' appearance stage, not its rolled combat level.
-            // The same species keeps the same base reward in the field and dungeon.
-            long reward = LongMath.SaturatingMultiply(
-                monsterNumber, Mathf.Max(1, monsterDefinition.appearanceStage));
-            reward = SkillPassiveRules.Increase(reward,
+            long reward = SkillPassiveRules.Increase(baseReward,
                 SkillProgressionManager.PartyBonus(SkillPassiveType.DefeatExperience) +
                 EquipmentDropOptions.PartyBonus(EquipmentOptionKind.Experience));
             reward = SkillPassiveRules.Increase(reward,
