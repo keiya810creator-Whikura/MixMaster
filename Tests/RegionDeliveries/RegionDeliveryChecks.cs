@@ -124,7 +124,7 @@ internal static class RegionDeliveryChecks
         Equal(7, (int)DeliveryBonus.ReturnGoldProtection);
         Equal(61, (int)DeliveryBonus.OfflineExperience);
         Equal("", RegionDeliveryRules.Describe(62));
-        True(RegionDeliveryRules.Describe(5).EndsWith("＋0.5ポイント", StringComparison.Ordinal));
+        True(RegionDeliveryRules.Describe(5).EndsWith("＋0.5%", StringComparison.Ordinal));
         True(RegionDeliveryRules.Describe(7).Contains("50％から40％", StringComparison.Ordinal));
         True(RegionDeliveryRules.Describe(24).EndsWith("＋0.25倍", StringComparison.Ordinal));
         True(RegionDeliveryRules.Describe(36).EndsWith("−0.5秒", StringComparison.Ordinal));

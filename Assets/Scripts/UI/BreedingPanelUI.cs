@@ -765,7 +765,7 @@ namespace MixMaster.UI
                 successRateText.text = "配合成功率: " +
                     BreedingManager.GetEffectiveSuccessPercent(materialStepsA, materialStepsB).ToString("0.#") +
                     "％ （素材" + BreedingManager.EffectiveMaterialCostPerStep.ToString("N0") +
-                    "個につき＋2ポイント）";
+                    "個につき＋2%）";
 
             RefreshMaterialLine(true);
             RefreshMaterialLine(false);
