@@ -130,6 +130,7 @@ namespace MixMaster.UI
 
             RefreshDisplayModeText();
             EnsureSortingControls();
+            EnlargePageControls();
             if (previousPageButton != null)
                 previousPageButton.onClick.AddListener(PreviousPage);
             if (nextPageButton != null)
@@ -1079,6 +1080,33 @@ namespace MixMaster.UI
             goldText = gold;
         }
 #endif
+
+        private void EnlargePageControls()
+        {
+            if (!(previousPageButton != null && previousPageButton.transform is RectTransform previous) ||
+                !(nextPageButton != null && nextPageButton.transform is RectTransform next) ||
+                !(previous.parent is RectTransform bar) || next.parent != bar)
+                return;
+
+            // Set absolute sizes so legacy scene instances and prefab instances
+            // agree, without compounding when the inventory is reopened.
+            var buttonSize = new Vector2(270f, 79.5f);
+            previous.sizeDelta = next.sizeDelta = buttonSize;
+            bar.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(119f, bar.rect.height));
+
+            if (pageNumberText != null)
+            {
+                RectTransform number = pageNumberText.rectTransform;
+                number.anchoredPosition = new Vector2(number.anchoredPosition.x, -25f);
+            }
+
+            var scroll = contentRoot != null ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
+            if (scroll != null && scroll.transform is RectTransform scrollRect)
+            {
+                Vector2 offset = scrollRect.offsetMin;
+                scrollRect.offsetMin = new Vector2(offset.x, Mathf.Max(offset.y, 143f));
+            }
+        }
 
         private void RefreshPageControls()
         {

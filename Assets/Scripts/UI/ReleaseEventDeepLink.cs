@@ -99,7 +99,10 @@ namespace MixMaster.UI
             var body = InventoryUiFactory.Text(card.transform, "Details",
                 (receivedGift ? "リリースボーナスを受け取りました。\n\n" : "このセーブで一度だけ受け取れます。\n\n") +
                 $"親を失わない護符 ＋{PurchaseManager.InitialReleaseGiftCharms}個\n" +
-                $"配合成功率 ＋{PurchaseManager.InitialReleaseBreedingBonus}ポイント（永続）\n\n配合は村の配合屋で行えます。",
+                (PurchaseManager.ReleaseBreedingEventEnabled
+                    ? $"配合成功率 ＋{PurchaseManager.InitialReleaseBreedingBonus}%（イベント期間中のみ）\n"
+                    : "") +
+                "\n配合は村の配合屋で行えます。",
                 Vector2.zero, Vector2.zero, 32f);
             SetBounds(body.rectTransform, .08f, .23f, .92f, .72f);
 

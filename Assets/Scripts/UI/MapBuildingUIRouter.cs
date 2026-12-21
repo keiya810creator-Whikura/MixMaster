@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MixMaster.Combat;
+using MixMaster.Core;
 using TMPro;
 using UnityEngine.UI;
 using UnityEngine;
@@ -46,6 +47,9 @@ namespace MixMaster.UI
 
         private readonly List<AccessContact> accessContacts = new List<AccessContact>();
         private AccessContact offeredAccess;
+        private EnemyHealth challengeGiant;
+        private EnemyHealth offeredGiant;
+        private PlayerController challengePlayer;
         private Canvas accessUiCanvas;
         private Canvas fallbackAccessCanvas;
         private RectTransform accessAnchor;
@@ -187,18 +191,53 @@ namespace MixMaster.UI
                 contact.player != null && contact.player.gameObject.activeInHierarchy;
         }
 
+        internal static void RegisterGiantChallenge(EnemyHealth giant)
+        {
+            var router = Instance;
+            if (router == null) router = FindFirstObjectByType<MapBuildingUIRouter>();
+            if (router == null)
+                router = new GameObject("MapBuildingUIRouter").AddComponent<MapBuildingUIRouter>();
+            router.challengeGiant = giant;
+        }
+
+        // Reuse the same overhead HUD action as facilities. A distance check
+        // avoids adding a collider that could enlarge the giant's combat hitbox.
+        private PlayerController FindGiantChallengePlayer(EnemyHealth giant)
+        {
+            if (giant == null || !giant.isActiveAndEnabled || !giant.IsAlive ||
+                !giant.IsFieldGiant || giant.CanBePartyTarget || IsOpen ||
+                MapBuildingAccess.AccessSuppressed || Time.timeScale <= 0f ||
+                GameManager.Instance?.CurrentMode != GameMode.Exploration)
+                return null;
+
+            if (challengePlayer == null || !challengePlayer.isActiveAndEnabled ||
+                challengePlayer.gameObject.scene != giant.gameObject.scene)
+                challengePlayer = FindFirstObjectByType<PlayerController>();
+            if (challengePlayer == null || !challengePlayer.isActiveAndEnabled ||
+                challengePlayer.gameObject.scene != giant.gameObject.scene ||
+                !(challengePlayer.GetComponent<PlayerAutoAttack>()?.IsAlive ?? false))
+                return null;
+
+            float distance = ((Vector2)(challengePlayer.transform.position - giant.transform.position)).sqrMagnitude;
+            return distance <= GiantFieldRules.ChallengeDistance * GiantFieldRules.ChallengeDistance
+                ? challengePlayer : null;
+        }
+
         private void LateUpdate()
         {
             AccessContact contact = FindNearestAccess();
-            Camera camera = contact != null ? Camera.main : null;
+            // Facilities and treasure keep their usual interaction precedence.
+            EnemyHealth giant = contact == null ? challengeGiant : null;
+            PlayerController playerController = contact?.player ?? FindGiantChallengePlayer(giant);
+            Camera camera = playerController != null ? Camera.main : null;
             if (camera == null)
             {
                 HideAccessButton();
                 return;
             }
 
-            Transform player = contact.player.transform;
-            SpriteRenderer sprite = contact.player.AppearanceRenderer;
+            Transform player = playerController.transform;
+            SpriteRenderer sprite = playerController.AppearanceRenderer;
             Vector3 head = player.position;
             head.y = (sprite != null && sprite.sprite != null ? sprite.bounds.max.y : head.y + .8f)
                 + accessButtonHeadGap;
@@ -226,10 +265,11 @@ namespace MixMaster.UI
                 return;
             }
 
-            if (offeredAccess != contact && accessButtonLabel != null)
-                accessButtonLabel.text = contact.building.BuildingType == MapBuildingType.FieldTreasure
-                    ? "宝箱を開く" : "開く";
+            if ((offeredAccess != contact || offeredGiant != giant) && accessButtonLabel != null)
+                accessButtonLabel.text = giant != null ? "挑む" :
+                    contact.building.BuildingType == MapBuildingType.FieldTreasure ? "宝箱を開く" : "開く";
             offeredAccess = contact;
+            offeredGiant = giant;
             accessAnchor.position = position;
             accessAnchor.gameObject.SetActive(true);
         }
@@ -288,11 +328,22 @@ namespace MixMaster.UI
         private void HideAccessButton()
         {
             offeredAccess = null;
+            offeredGiant = null;
             if (accessAnchor != null) accessAnchor.gameObject.SetActive(false);
         }
 
         private void OpenOfferedAccess()
         {
+            EnemyHealth giant = offeredGiant;
+            if (giant != null)
+            {
+                HideAccessButton();
+                if (giant == challengeGiant && FindNearestAccess() == null &&
+                    FindGiantChallengePlayer(giant) != null)
+                    giant.AcceptGiantChallenge();
+                return;
+            }
+
             AccessContact contact = offeredAccess;
             if (contact == null || IsOpen || MapBuildingAccess.AccessSuppressed || !IsActiveContact(contact))
                 return;

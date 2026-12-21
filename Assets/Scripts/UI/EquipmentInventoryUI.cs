@@ -1255,23 +1255,23 @@ namespace MixMaster.UI
             bar.anchorMax = new Vector2(1f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
             bar.anchoredPosition = new Vector2(0f, 275f + ExpandedDetailSpace);
-            bar.sizeDelta = new Vector2(0f, 60f);
+            bar.sizeDelta = new Vector2(0f, 87f);
 
+            var buttonSize = new Vector2(277.5f, 81f);
             previousPageButton = InventoryUiFactory.Button(bar,
                 "PreviousPage", "◀ 前へ",
-                new Vector2(24f, -3f), new Vector2(185f, 54f));
+                new Vector2(24f, -3f), buttonSize);
             nextPageButton = InventoryUiFactory.Button(bar,
                 "NextPage", "次へ ▶",
-                Vector2.zero, new Vector2(185f, 54f));
+                Vector2.zero, buttonSize);
             RectTransform nextRect = nextPageButton.GetComponent<RectTransform>();
             nextRect.anchorMin = new Vector2(1f, 1f);
             nextRect.anchorMax = Vector2.one;
             nextRect.pivot = Vector2.one;
             nextRect.anchoredPosition = new Vector2(-24f, -3f);
-            nextRect.sizeDelta = new Vector2(185f, 54f);
 
             pageText = InventoryUiFactory.Text(bar, "PageNumber",
-                "1 / 1", Vector2.zero, new Vector2(330f, 53f), 25f);
+                "1 / 1", Vector2.zero, new Vector2(300f, 81f), 25f);
             RectTransform labelRect = pageText.rectTransform;
             labelRect.anchorMin = new Vector2(0.5f, 1f);
             labelRect.anchorMax = labelRect.anchorMin;
@@ -1287,7 +1287,7 @@ namespace MixMaster.UI
             {
                 RectTransform rect = scroll.GetComponent<RectTransform>();
                 rect.offsetMin = new Vector2(rect.offsetMin.x,
-                    Mathf.Max(rect.offsetMin.y, 355f + ExpandedDetailSpace));
+                    Mathf.Max(rect.offsetMin.y, 382f + ExpandedDetailSpace));
             }
         }
 

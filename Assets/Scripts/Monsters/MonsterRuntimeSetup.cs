@@ -1,6 +1,7 @@
 using UnityEngine;
 using MixMaster.Combat;
 using MixMaster.Core;
+using MixMaster.UI;
 
 namespace MixMaster.Monsters
 {
@@ -221,6 +222,7 @@ namespace MixMaster.Monsters
             Initialize(definition, GiantFieldRules.Level(ordinaryLevel),
                 GiantFieldRules.RollIndividualValues(Random.Range), null);
             gameObject.AddComponent<GiantFieldAura>().Initialize(spriteRenderer);
+            MapBuildingUIRouter.RegisterGiantChallenge(enemyHealth);
         }
 
         public void Reapply()
