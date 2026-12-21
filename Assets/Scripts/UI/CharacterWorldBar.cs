@@ -29,8 +29,6 @@ namespace MixMaster.UI
         private PartyMemberCombat partyTarget;
         private EnemyHealth enemyTarget;
         private MonsterRuntimeSetup enemySetup;
-        private Button giantChallengeButton;
-        private PlayerAutoAttack challengePlayer;
         private int displayedEnemyLevel = -1;
         private Action<CharacterWorldBar> releaseCallback;
         [Header("Skill name (edit the prefab child for layout)")]
@@ -101,7 +99,6 @@ namespace MixMaster.UI
             if (canvasGroup != null)
                 canvasGroup.alpha = visible ? 1f : 0f;
 
-            ShowGiantChallenge(visible && CanOfferGiantChallenge());
             if (!visible)
                 return;
 
@@ -175,8 +172,6 @@ namespace MixMaster.UI
         public void Unbind()
         {
             ClearSkillName();
-            ShowGiantChallenge(false);
-            challengePlayer = null;
             if (partyTarget != null)
             {
                 partyTarget.HpChanged -= HandlePartyHpChanged;
@@ -200,57 +195,6 @@ namespace MixMaster.UI
 
             if (canvasGroup != null)
                 canvasGroup.alpha = 1f;
-        }
-
-        private bool CanOfferGiantChallenge()
-        {
-            if (enemyTarget == null || !enemyTarget.IsFieldGiant ||
-                enemyTarget.CanBePartyTarget || !enemyTarget.IsAlive ||
-                Time.timeScale <= 0f || (MapBuildingUIRouter.Instance?.IsOpen ?? false))
-                return false;
-
-            if (challengePlayer == null)
-                challengePlayer = FindFirstObjectByType<PlayerAutoAttack>();
-            return challengePlayer != null && challengePlayer.IsAlive &&
-                challengePlayer.gameObject.scene == enemyTarget.gameObject.scene &&
-                ((Vector2)(challengePlayer.transform.position - enemyTarget.transform.position)).sqrMagnitude
-                    <= GiantFieldRules.ChallengeDistance * GiantFieldRules.ChallengeDistance;
-        }
-
-        private void ShowGiantChallenge(bool visible)
-        {
-            if (visible && giantChallengeButton == null)
-            {
-                // Some world-bar canvases were authored for display only.
-                var canvas = GetComponentInParent<Canvas>();
-                if (canvas != null && canvas.GetComponent<GraphicRaycaster>() == null)
-                    canvas.gameObject.AddComponent<GraphicRaycaster>();
-                // This bar is normally read-only; only the new button should catch taps.
-                foreach (var graphic in GetComponentsInChildren<Graphic>(true))
-                    graphic.raycastTarget = false;
-                giantChallengeButton = InventoryUiFactory.Button(transform, "GiantChallenge", "挑む",
-                    new Vector2(0f, 52f), new Vector2(132f, 54f));
-                var buttonRect = (RectTransform)giantChallengeButton.transform;
-                buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(.5f, 1f);
-                buttonRect.pivot = new Vector2(.5f, 0f);
-                buttonRect.anchoredPosition = new Vector2(0f, 10f);
-                giantChallengeButton.image.color = new Color(.48f, .29f, .10f, .96f);
-                TMP_Text label = giantChallengeButton.GetComponentInChildren<TMP_Text>(true);
-                if (label != null && levelLabel?.font != null) label.font = levelLabel.font;
-                giantChallengeButton.onClick.AddListener(() =>
-                {
-                    if (!CanOfferGiantChallenge()) return;
-                    enemyTarget.AcceptGiantChallenge();
-                    ShowGiantChallenge(false);
-                });
-            }
-            if (giantChallengeButton != null)
-                giantChallengeButton.gameObject.SetActive(visible);
-            if (canvasGroup != null)
-            {
-                canvasGroup.interactable = visible;
-                canvasGroup.blocksRaycasts = visible;
-            }
         }
 
         private void HandlePartyHpChanged(long current, long max)

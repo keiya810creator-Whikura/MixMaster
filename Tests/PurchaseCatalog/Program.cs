@@ -124,6 +124,7 @@ public static class Program {
     }
     static void CheckReleaseGift()
     {
+        int expectedBreedingBonus = PurchaseManager.ReleaseBreedingEventEnabled ? 5 : 0;
         var save = SaveManager.Device;
         var original = new PurchaseManager();
         Invoke(original, "Awake");
@@ -139,7 +140,7 @@ public static class Program {
         Check(!original.TryGrantInitialReleaseGift() && original.Charms==9L &&
             original.ReleaseBreedingBonus==0 && !original.HasReleaseGiftNotice, "failure rolls back amount, bonus and receipt");
         Check(original.TryGrantInitialReleaseGift() && original.Charms==59L &&
-            original.ReleaseBreedingBonus==5 && original.HasReleaseGiftNotice, "successful gift is +50/+5 and sends receipt");
+            original.ReleaseBreedingBonus==expectedBreedingBonus && original.HasReleaseGiftNotice, "successful gift gives 50 charms, the configured bonus and a receipt");
         Check(save.LastSaved.initialReleaseGiftClaimed && save.LastSaved.charms==59L &&
             save.LastSaved.adSkip && save.LastSaved.deliveredTransactions.Single()=="existing-iap",
             "same save includes flag, charms and existing purchase history");
@@ -154,13 +155,13 @@ public static class Program {
         Invoke(restarted, "Awake");
         restarted.Restore(JsonSerializer.Deserialize<PurchaseSaveData>(json, jsonOpts));
         Check(!restarted.TryGrantInitialReleaseGift() && restarted.Charms==59L &&
-            restarted.ReleaseBreedingBonus==5 && !restarted.HasReleaseGiftNotice,
+            restarted.ReleaseBreedingBonus==expectedBreedingBonus && !restarted.HasReleaseGiftNotice,
             "restored gift persists without a second grant or popup");
         restarted.Restore(JsonSerializer.Deserialize<PurchaseSaveData>(@"{""charms"":9223372036854775800}", jsonOpts));
         Check(restarted.TryGrantInitialReleaseGift() && restarted.Charms==long.MaxValue &&
-            restarted.ReleaseBreedingBonus==5, "legacy saves default to unclaimed and balance saturates safely");
+            restarted.ReleaseBreedingBonus==expectedBreedingBonus, "legacy saves default to unclaimed and balance saturates safely");
         for (int i=0; i<50; ++i) restarted.SpendCharm();
-        Check(restarted.ReleaseBreedingBonus==5, "using charms does not reduce the permanent breeding bonus");
+        Check(restarted.ReleaseBreedingBonus==expectedBreedingBonus, "using charms does not change the configured breeding bonus");
         Invoke(restarted, "OnDestroy");
     }
 
