@@ -233,6 +233,36 @@ namespace MixMaster.Core
             return true;
         }
 
+        internal Action CaptureOfflineExperienceRollback()
+        {
+            var selected = new HashSet<OwnedMonsterRecord>(farms[ActiveFarmIndex]);
+            foreach (string id in partyMonsterUniqueIds)
+            {
+                OwnedMonsterRecord monster = FindOwnedMonster(id);
+                if (monster != null) selected.Add(monster);
+            }
+            var snapshots = new List<(OwnedMonsterRecord record, int level, long experience,
+                int skillPoints, int remainder, int thousandths)>();
+            foreach (OwnedMonsterRecord monster in selected)
+                snapshots.Add((monster, monster.level, monster.experience, monster.skillPoints,
+                    monster.farmExperienceRemainder, monster.farmExperienceThousandths));
+
+            return () =>
+            {
+                foreach (var item in snapshots)
+                {
+                    bool levelChanged = item.record.level != item.level;
+                    item.record.level = item.level;
+                    item.record.experience = item.experience;
+                    item.record.skillPoints = item.skillPoints;
+                    item.record.farmExperienceRemainder = item.remainder;
+                    item.record.farmExperienceThousandths = item.thousandths;
+                    if (levelChanged) MonsterLeveledUp?.Invoke(item.record);
+                    MonsterExperienceChanged?.Invoke(item.record);
+                }
+            };
+        }
+
         public long AwardFarmExperience(long amount)
         {
             if (amount <= 0) return 0L;

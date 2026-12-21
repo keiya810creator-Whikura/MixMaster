@@ -17,6 +17,14 @@ namespace MixMaster.Core
     {
         public const float RecordSeconds = 180f;
         public const double Efficiency = 0.5d;
+        public const double MaxUnclaimedSeconds = 6d * 60d * 60d;
+        public const double TreasureRewardSeconds = 30d * 60d;
+
+        internal static double RemainingCapacity(double pendingSeconds)
+        {
+            if (double.IsNaN(pendingSeconds) || pendingSeconds < 0d) pendingSeconds = 0d;
+            return Math.Max(0d, MaxUnclaimedSeconds - pendingSeconds);
+        }
 
         public static OfflineRewardReport CopyReport(OfflineRewardReport source)
         {

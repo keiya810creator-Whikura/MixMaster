@@ -50,6 +50,7 @@ namespace MixMaster.UI
         private Canvas fallbackAccessCanvas;
         private RectTransform accessAnchor;
         private Button accessButton;
+        private TMP_Text accessButtonLabel;
 
         public bool IsOpen { get; private set; }
         public MapBuildingType? CurrentBuilding { get; private set; }
@@ -225,6 +226,9 @@ namespace MixMaster.UI
                 return;
             }
 
+            if (offeredAccess != contact && accessButtonLabel != null)
+                accessButtonLabel.text = contact.building.BuildingType == MapBuildingType.FieldTreasure
+                    ? "宝箱を開く" : "開く";
             offeredAccess = contact;
             accessAnchor.position = position;
             accessAnchor.gameObject.SetActive(true);
@@ -273,7 +277,7 @@ namespace MixMaster.UI
             Vector2 size = accessButtonSize * 1.25f;
             accessButton = InventoryUiFactory.Button(accessAnchor, "AccessButton", "開く",
                 new Vector2(-size.x * .5f, size.y), size);
-            TMP_Text label = accessButton.GetComponentInChildren<TMP_Text>();
+            TMP_Text label = accessButtonLabel = accessButton.GetComponentInChildren<TMP_Text>();
             label.fontSize = label.fontSizeMax = 37.5f;
             GameObject fontSource = altarPanel != null ? altarPanel : dungeonEntrancePanel;
             TMP_Text sceneLabel = fontSource != null ? fontSource.GetComponentInChildren<TMP_Text>(true) : null;
@@ -302,6 +306,8 @@ namespace MixMaster.UI
                 OpenTeleport(contact.player, contact.building.GetComponentInParent<TilemapMapRoot>());
             else if (contact.building.BuildingType == MapBuildingType.RaidReception)
                 OpenRaid(contact.building.GetComponent<RaidReception>());
+            else if (contact.building.BuildingType == MapBuildingType.FieldTreasure)
+                FindFirstObjectByType<FieldTreasureManager>()?.OpenChest(contact.building);
             else
                 Open(contact.building.BuildingType);
         }

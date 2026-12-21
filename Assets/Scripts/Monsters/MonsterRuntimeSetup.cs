@@ -97,7 +97,8 @@ namespace MixMaster.Monsters
             bool firstDefeat = EncyclopediaManager.Instance?.RecordDefeat(monsterDefinition.monsterId) == true;
             if (RaidRewardsOnly) return;
             if (monsterDropController != null && monsterDropController.isActiveAndEnabled)
-                monsterDropController.AwardMonster(firstDefeat);
+                monsterDropController.AwardMonster(firstDefeat,
+                    defeatedEnemy != null && defeatedEnemy.IsFieldGiant ? individualValues : null);
 
             DungeonEnemyRole role = defeatedEnemy != null ? defeatedEnemy.DungeonRole : DungeonEnemyRole.None;
             bool strongFieldEnemy = RegionDeliveryManager.IsField && defeatedEnemy != null && defeatedEnemy.IsBoss;
@@ -211,6 +212,15 @@ namespace MixMaster.Monsters
             initialized = true;
 
             ApplyDefinition();
+        }
+
+        internal void InitializeFieldGiant(MonsterSO definition, int ordinaryLevel)
+        {
+            CacheComponents();
+            enemyHealth.ConfigureFieldGiant();
+            Initialize(definition, GiantFieldRules.Level(ordinaryLevel),
+                GiantFieldRules.RollIndividualValues(Random.Range), null);
+            gameObject.AddComponent<GiantFieldAura>().Initialize(spriteRenderer);
         }
 
         public void Reapply()

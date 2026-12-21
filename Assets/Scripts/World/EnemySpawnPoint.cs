@@ -182,13 +182,24 @@ namespace MixMaster.World
             MonsterSO definition = monsterDefinition ?? runtimeSetup?.Definition;
             int fallbackLevel = monsterDefinition == null && runtimeSetup != null
                 ? runtimeSetup.Level : monsterLevel;
-            int baseLevel = ResolveBaseLevel(GetMapDefinition(), definition, fallbackLevel, out bool isStrongEnemy);
+            MapSO map = GetMapDefinition();
+            int baseLevel = ResolveBaseLevel(map, definition, fallbackLevel, out bool isStrongEnemy);
             if (definition != null)
             {
                 if (runtimeSetup == null)
                     runtimeSetup = enemyObject.AddComponent<MonsterRuntimeSetup>();
 
-                runtimeSetup.Initialize(definition, MonsterRuntimeSetup.RollNonDungeonLevel(baseLevel));
+                int ordinaryLevel = MonsterRuntimeSetup.RollNonDungeonLevel(baseLevel);
+                if (map != null && !map.isTown && RegionDeliveryManager.IsField && !isStrongEnemy &&
+                    GiantFieldRules.IsGiantRoll(Random.Range(0, 100)) &&
+                    !HasActiveGiant(enemyObject))
+                {
+                    runtimeSetup.InitializeFieldGiant(definition, ordinaryLevel);
+                }
+                else
+                {
+                    runtimeSetup.Initialize(definition, ordinaryLevel);
+                }
             }
 
             EnemyHealth health =
@@ -207,6 +218,21 @@ namespace MixMaster.World
 
             aliveEnemies.Add(health);
             health.Died += HandleEnemyDied;
+        }
+
+        private static bool HasActiveGiant(GameObject spawning)
+        {
+            // Normal field roots despawn enemies on exit; at most one giant
+            // occupies a regular slot in the active field at a time.
+            var enemies = EnemyHealth.ActiveEnemies;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                var enemy = enemies[i];
+                if (enemy != null && enemy.IsAlive && enemy.IsFieldGiant &&
+                    enemy.gameObject.scene == spawning.scene)
+                    return true;
+            }
+            return false;
         }
 
         private MapSO GetMapDefinition() =>

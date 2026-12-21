@@ -24,9 +24,10 @@ internal static class RegionDeliveryChecks
             InventoryCapAndInstallments, ExactThresholdAndRepeat, DraftEntryAllAndClear, SaveFailureAndRetry,
             OldSaveRoundTrip, DuplicateAndInvalidSaveEntries, ReentrantSave, RefreshEffectiveStats,
             FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing,
+            GiantFieldChecks.Run,
             AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, ChildBreedingBonuses,
             FarmXpRemainder, FarmExperienceBonus, FarmUpgradeRequiresThousandLv10Wins, RaidCounterResumes,
-            OfflinePreviewMatchesClaim, LongOverflow, EquipmentCollectionTransfers
+            OfflinePreviewMatchesClaim, OfflineCapAcrossSessions, OfflineChestAtomic, LongOverflow, EquipmentCollectionTransfers
         };
         foreach (Action test in tests)
         {
@@ -642,6 +643,95 @@ internal static class RegionDeliveryChecks
         Equal(1_100L, fixture.Player.Experience);
         True(offline.GetClaimPreview() == null);
         True(!offline.TryClaimReward(pending, false, out _));
+    }
+
+    private static OfflineRecordProfile OfflineSample()
+    {
+        var profile = new OfflineRecordProfile { mapId = "MAP_001", recordDurationSeconds = 180f };
+        OfflineRewardRules.AddGain(profile.gains, OfflineGainKind.Gold, null, 360L);
+        OfflineRewardRules.AddGain(profile.gains, OfflineGainKind.Material, "fang", 360L);
+        OfflineRewardRules.AddGain(profile.gains, OfflineGainKind.Experience, null, 360L);
+        return profile;
+    }
+
+    private static OfflineRewardManager OfflineManager(Fixture fixture, GameManager game,
+        OfflineRecordProfile profile = null, OfflineRewardReport pending = null)
+    {
+        var offline = new OfflineRewardManager();
+        offline.Attach(game);
+        offline.Attach(fixture.Save);
+        offline.Attach(fixture.Player);
+        offline.Attach(fixture.Inventory);
+        offline.RestoreProgress(profile, null, DateTime.UtcNow.AddMinutes(1).ToString("o"), unclaimed: pending);
+        offline.InitializeAfterLoad();
+        return offline;
+    }
+
+    private static void OfflineCapAcrossSessions()
+    {
+        using var fixture = new Fixture();
+        var profile = OfflineSample();
+        var pending = new OfflineRewardReport { elapsedSeconds = 5.5d * 3600d };
+        OfflineRewardRules.AddGain(pending.gains, OfflineGainKind.Gold, null, 19_800L);
+        var offline = OfflineManager(fixture, new GameManager(), profile, pending);
+        var now = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+        void ReturnFromHours(double hours)
+        {
+            typeof(OfflineRewardManager).GetField("checkpointUtc", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(offline, now.AddHours(-hours));
+            typeof(OfflineRewardManager).GetMethod("AccumulateOfflineRewards", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(offline, new object[] { now });
+        }
+        ReturnFromHours(9d);
+        Equal(21_600d, offline.PendingReward.elapsedSeconds);
+        Equal(21_600L, offline.PendingReward.gains.First(gain => gain.kind == OfflineGainKind.Gold).amount);
+        ReturnFromHours(1d);
+        Equal(21_600d, offline.PendingReward.elapsedSeconds);
+        Equal(21_600L, offline.PendingReward.gains.First(gain => gain.kind == OfflineGainKind.Gold).amount);
+        pending.elapsedSeconds = 36_000d;
+        pending.gains[0].amount = 36_000L;
+        offline.RestoreProgress(profile, null, now.ToString("o"), unclaimed: pending);
+        offline.InitializeAfterLoad();
+        ReturnFromHours(9d);
+        Equal(36_000d, offline.PendingReward.elapsedSeconds);
+        Equal(36_000L, offline.PendingReward.gains[0].amount);
+    }
+
+    private static void OfflineChestAtomic()
+    {
+        using var fixture = new Fixture();
+        var game = new GameManager();
+        var pending = new OfflineRewardReport { elapsedSeconds = 21_600d };
+        OfflineRewardRules.AddGain(pending.gains, OfflineGainKind.Gold, null, 21_600L);
+        var offline = OfflineManager(fixture, game, OfflineSample(), pending);
+        game.AddGold(11L);
+        fixture.Inventory.AddMaterial("fang", 27L);
+        fixture.Player.AddExperience(81L);
+        bool applied = false;
+        Action apply = () => applied = true;
+        Action rollback = () => applied = false;
+        bool saveSucceeds = false;
+        fixture.Save.Persist = () =>
+        {
+            True(applied);
+            Equal(1_811L, game.Gold);
+            Equal(1_827L, fixture.Inventory.GetAmount("fang"));
+            Equal(1_881L, fixture.Player.Experience);
+            Equal(21_600L, offline.PendingReward.gains[0].amount);
+            return saveSucceeds;
+        };
+        True(!offline.TryClaimChestReward(apply, rollback, out _));
+        True(!applied);
+        Equal(11L, game.Gold);
+        Equal(27L, fixture.Inventory.GetAmount("fang"));
+        Equal(81L, fixture.Player.Experience);
+        saveSucceeds = true;
+        True(offline.TryClaimChestReward(apply, rollback, out _));
+        True(applied);
+        Equal(1_811L, game.Gold);
+        Equal(1_827L, fixture.Inventory.GetAmount("fang"));
+        Equal(1_881L, fixture.Player.Experience);
+        Equal(21_600L, offline.PendingReward.gains[0].amount);
     }
 
     private static void LongOverflow()

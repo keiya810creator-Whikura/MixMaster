@@ -308,7 +308,7 @@ namespace MixMaster.Combat
             {
                 EnemyHealth enemy = enemies[i];
 
-                if (enemy == null || !enemy.IsAlive ||
+                if (enemy == null || !enemy.IsAlive || !enemy.CanBePartyTarget ||
                     !enemy.gameObject.scene.GetPhysicsScene2D().Equals(physicsScene))
                     continue;
 
@@ -330,7 +330,7 @@ namespace MixMaster.Combat
 
         private bool IsTargetValid(EnemyHealth target)
         {
-            if (target == null || !target.IsAlive ||
+            if (target == null || !target.IsAlive || !target.CanBePartyTarget ||
                 !target.gameObject.scene.GetPhysicsScene2D().Equals(gameObject.scene.GetPhysicsScene2D()))
                 return false;
 
@@ -824,7 +824,7 @@ namespace MixMaster.Combat
             for (int i = enemies.Count - 1; i >= 0; i--)
             {
                 EnemyHealth enemy = enemies[i];
-                if (enemy == null || !enemy.IsAlive ||
+                if (enemy == null || !enemy.IsAlive || !enemy.CanBePartyTarget ||
                     hitTargets.Contains(enemy) ||
                     !enemy.gameObject.scene.GetPhysicsScene2D().Equals(physicsScene))
                     continue;

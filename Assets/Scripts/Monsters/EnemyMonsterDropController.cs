@@ -65,7 +65,7 @@ namespace MixMaster.Monsters
             AwardMonster(false);
         }
 
-        internal void AwardMonster(bool firstDefeat)
+        internal void AwardMonster(bool firstDefeat, MonsterIndividualValues guaranteedGiantIvs = null)
         {
             if (monsterDefinition == null)
                 return;
@@ -73,8 +73,9 @@ namespace MixMaster.Monsters
             CacheManagers();
 
             string mapId = ResolveCurrentMapId();
-            bool guaranteed = firstDefeat && GameManager.Instance?.CurrentMode == GameMode.Exploration &&
-                string.Equals(mapId, "MAP_001", StringComparison.OrdinalIgnoreCase);
+            bool guaranteed = guaranteedGiantIvs != null ||
+                (firstDefeat && GameManager.Instance?.CurrentMode == GameMode.Exploration &&
+                 string.Equals(mapId, "MAP_001", StringComparison.OrdinalIgnoreCase));
 
             if (!guaranteed)
             {
@@ -86,7 +87,7 @@ namespace MixMaster.Monsters
             }
 
             MonsterIndividualValues ivs =
-                MonsterDropRoller.RollIndividualValues();
+                guaranteedGiantIvs ?? MonsterDropRoller.RollIndividualValues();
 
             List<TitleSO> titlePool =
                 BuildCurrentMapTitlePool(
@@ -105,7 +106,7 @@ namespace MixMaster.Monsters
 
             if (guaranteed)
             {
-                var monsters = GameManager.Instance.GetComponent<MonsterManager>() ??
+                var monsters = GameManager.Instance?.GetComponent<MonsterManager>() ??
                     FindFirstObjectByType<MonsterManager>();
                 if (monsters != null)
                 {
@@ -120,7 +121,8 @@ namespace MixMaster.Monsters
                 {
                     monster = monsterDefinition,
                     individualValues = ivs,
-                    title = title
+                    title = title,
+                    bypassAutoSell = guaranteedGiantIvs != null
                 };
 
             dropManager?.SpawnMonsterDrop(
