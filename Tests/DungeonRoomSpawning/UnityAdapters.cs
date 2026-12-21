@@ -104,7 +104,9 @@ namespace MixMaster.Core
         public bool IsDungeonActive;
         public int MidDefeats, FinalDefeats;
         public event Action DungeonEnded;
-        public int GetAppliedDungeonUpgradeLevel(DungeonUpgradeType _) => 0;
+        public int NormalEnemyCountLevel;
+        public int GetAppliedDungeonUpgradeLevel(DungeonUpgradeType type) =>
+            type == DungeonUpgradeType.NormalEnemyCount ? NormalEnemyCountLevel : 0;
         public void RegisterSideBossDefeated() => MidDefeats++;
         public void NotifyFinalBossDefeated(Vector3 _) => FinalDefeats++;
         public void End()

@@ -298,8 +298,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2f25a786e33b4094a8fb001a56a5f7df, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  minMonstersPerRoom: 2
-  maxMonstersPerRoom: 3
+  minMonstersPerRoom: 5
+  maxMonstersPerRoom: 5
   midBossSizeMultiplier: 1.5
   midBossHpMultiplier: 5
   finalBossSizeMultiplier: 2

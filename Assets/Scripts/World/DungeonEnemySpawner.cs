@@ -20,8 +20,8 @@ namespace MixMaster.World
         private const int NormalMinimumLevelGain = 1;
 
         [Header("Normal monster placement")]
-        [SerializeField, Min(0)] private int minMonstersPerRoom = 2;
-        [SerializeField, Min(0)] private int maxMonstersPerRoom = 3;
+        [SerializeField, Min(0)] private int minMonstersPerRoom = 5;
+        [SerializeField, Min(0)] private int maxMonstersPerRoom = 5;
 
         [Header("Mid boss (per DungeonGenerationSettings.sideBossCount)")]
         [SerializeField, Min(1f)] private float midBossSizeMultiplier = 1.5f;
@@ -205,7 +205,7 @@ namespace MixMaster.World
                         ? dungeon.GetAppliedDungeonUpgradeLevel(
                             DungeonUpgradeType.NormalEnemyCount) : 0;
                     // Each level adds +10%. Stochastic rounding avoids
-                    // turning 2 -> 3 at Lv1 on every single room.
+                    // turning 5 -> 6 at Lv1 on every single room.
                     double scaled = baseCount * (1d + 0.1d * boostLevel);
                     int count = (int)Math.Floor(scaled);
                     if (random.NextDouble() < scaled - count)

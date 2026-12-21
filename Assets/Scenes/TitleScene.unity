@@ -4522,10 +4522,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "タイトル画面を追加しました。
-
-・「冒険開始」で、保存済みの冒険を再開できます。
-・タイトルの設定からBGMとSEの音量を変更できます。"
+  m_text: "製品版をリリースしました。よろしくお願いいたします。"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: de141f0800be2de4f82a204eb4a00620, type: 2}
   m_sharedMaterial: {fileID: 5271871072468760630, guid: de141f0800be2de4f82a204eb4a00620, type: 2}
