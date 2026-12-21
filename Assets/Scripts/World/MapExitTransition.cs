@@ -32,20 +32,38 @@ namespace MixMaster.World
 
         private static float nextTransitionAllowedAt;
         private bool reportedMissingDestination;
+        private GameObject dangerSign;
 
         public MapExitDirection ExitDirection => exitDirection;
         public TilemapMapRoot DestinationMap => destinationMap;
+
+        private void OnEnable() => RefreshDangerSign();
+
+        private void OnDisable()
+        {
+            if (dangerSign != null)
+                dangerSign.SetActive(false);
+        }
+
+        private void RefreshDangerSign()
+        {
+            if (Application.isPlaying && isActiveAndEnabled)
+                MapExitDangerSign.Refresh(ref dangerSign, transform,
+                    GetComponentInParent<TilemapMapRoot>(), destinationMap, InwardDirection(exitDirection));
+        }
 
         // Editor generator only updates direction. Destination stays serialized.
         public void SetDirection(MapExitDirection newDirection)
         {
             exitDirection = newDirection;
+            RefreshDangerSign();
         }
 
         public void SetDestinationMap(TilemapMapRoot map)
         {
             destinationMap = map;
             reportedMissingDestination = false;
+            RefreshDangerSign();
         }
 
         private void OnTriggerEnter2D(Collider2D collider)
