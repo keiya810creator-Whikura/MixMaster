@@ -76,9 +76,9 @@ static class DungeonRoomSpawningChecks
             !generator.TintedBossRooms.ContainsKey(r));
         generator.EnterCell(normal.CenterCell);
         int initial = MonoBehaviour.Spawned.Count;
-        Assert(initial >= 2 && initial <= 3 && MonoBehaviour.Spawned.All(
+        Assert(initial == 5 && MonoBehaviour.Spawned.All(
             o => o.GetComponent<EnemyHealth>().DungeonRole == DungeonEnemyRole.Normal),
-            "Entering a normal room spawns only its own enemies");
+            "Entering an unupgraded normal room spawns exactly five normal enemies");
         foreach (var obj in MonoBehaviour.Spawned.ToArray()) obj.GetComponent<EnemyHealth>().Defeat();
         generator.EnterCell(stage.EntranceRoom.CenterCell);
         generator.EnterCell(normal.CenterCell);
@@ -87,7 +87,7 @@ static class DungeonRoomSpawningChecks
 
         generator.EnterCell(stage.DangerRoom.CenterCell);
         var danger = MonoBehaviour.Spawned.Skip(initial).Select(o => o.GetComponent<EnemyHealth>()).ToArray();
-        Assert(danger.Length >= 4 && danger.Length <= 6 && danger.All(
+        Assert(danger.Length == 10 && danger.All(
             h => h.DungeonRole == DungeonEnemyRole.Danger) && dangerStarted == 1,
             "Danger room still spawns double count and emits its event only on entry");
         foreach (var h in danger) h.Defeat();
@@ -122,6 +122,17 @@ static class DungeonRoomSpawningChecks
         Assert(MonoBehaviour.Spawned.Count == total, "Retry also starts without spawned enemies");
         generator.EnterCell(normal.CenterCell);
         Assert(MonoBehaviour.Spawned.Count == total + initial, "A fresh run can spawn the same seeded room");
+        dungeon.End();
+        dungeon.IsDungeonActive = true;
+        dungeon.NormalEnemyCountLevel = 10; // +100%
+        generator.Ready(stage);
+        int boostedStart = MonoBehaviour.Spawned.Count;
+        generator.EnterCell(normal.CenterCell);
+        Assert(MonoBehaviour.Spawned.Count == boostedStart + 10,
+            "The existing +10% per upgrade level now scales a base of five");
+        generator.EnterCell(stage.DangerRoom.CenterCell);
+        Assert(MonoBehaviour.Spawned.Count == boostedStart + 30,
+            "The danger-room multiplier still doubles the upgraded count");
         Console.WriteLine($"Dungeon room spawning checks passed: {passed}");
     }
 }
