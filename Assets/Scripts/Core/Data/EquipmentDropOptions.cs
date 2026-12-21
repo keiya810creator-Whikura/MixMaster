@@ -38,12 +38,10 @@ namespace MixMaster.Core
         internal static bool IsReduction(EquipmentOptionKind kind) =>
             kind is EquipmentOptionKind.BossGuard or EquipmentOptionKind.SkillMp;
 
-        internal static string FormatBonus(EquipmentOptionKind kind, int percent, bool asDifference = false)
+        internal static string FormatBonus(EquipmentOptionKind kind, int percent)
         {
             int value = IsReduction(kind) ? -percent : percent;
-            string unit = kind is >= EquipmentOptionKind.Fire and <= EquipmentOptionKind.Dark
-                ? "ポイント" : asDifference ? "pt" : "%";
-            return value.ToString("+0;-0;0") + unit;
+            return value.ToString("+0;-0;0") + "%";
         }
 
         internal static EquipmentDropOption[] Roll(EquipmentCategory category, bool danger)

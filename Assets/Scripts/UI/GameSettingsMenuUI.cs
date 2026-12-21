@@ -380,7 +380,7 @@ namespace MixMaster.UI
                 const string charmEffect = "配合1回につき1個消費。成功・失敗どちらでも両親を保護。";
                 string[] descriptions =
                 {
-                    $"復活（街へ戻るまで{PlayerDeathManager.MaxContinues}回）・所持金を保つ帰還・配合＋15ポイント・放置報酬2倍を広告なしで利用。",
+                    $"復活（街へ戻るまで{PlayerDeathManager.MaxContinues}回）・所持金を保つ帰還・配合成功率＋15%・放置報酬2倍を広告なしで利用。",
                     "鈴は敵の引き寄せをオン・オフ。翼は消費せず街へ帰還。",
                     charmEffect,
                     charmEffect

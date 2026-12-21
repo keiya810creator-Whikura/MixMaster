@@ -246,8 +246,8 @@ namespace MixMaster.UI
                 row.label.text = EquipmentDropOptions.Name(kind);
                 row.oldValue.text = EquipmentDropOptions.FormatBonus(kind, before);
                 row.newValue.text = EquipmentDropOptions.FormatBonus(kind, after);
-                row.deltaValue.text = after == before ? "±0"
-                    : EquipmentDropOptions.FormatBonus(kind, after - before, asDifference: true);
+                row.deltaValue.text = after == before ? "±0%"
+                    : EquipmentDropOptions.FormatBonus(kind, after - before);
                 SetDifferenceColor(row, after - before);
                 visible++;
             }
@@ -392,10 +392,10 @@ namespace MixMaster.UI
 
         private static string FormatDelta(double delta, InventoryStat stat)
         {
-            if (Math.Abs(delta) < DifferenceEpsilon) return "±0";
+            if (Math.Abs(delta) < DifferenceEpsilon) return IsRate(stat) ? "±0%" : "±0";
             string sign = delta > 0d ? "+" : "";
             if (IsRate(stat))
-                return sign + (delta * 100d).ToString("0.##") + "pt";
+                return sign + (delta * 100d).ToString("0.##") + "%";
             if (stat == InventoryStat.CriticalMultiplier)
                 return sign + delta.ToString("0.##");
             return sign + delta.ToString(IsInteger(stat) ? "N0" : "0.##");

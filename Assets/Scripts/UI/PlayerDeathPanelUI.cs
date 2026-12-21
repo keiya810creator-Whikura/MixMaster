@@ -29,6 +29,8 @@ namespace MixMaster.UI
         private Action onAdReturn;
         private Coroutine noticeRoutine;
         private int continuesRemaining;
+        private bool adSkip;
+        private long projectedGoldLoss;
 
         internal bool IsDecisionVisible => isActiveAndEnabled && decision != null && decision.activeInHierarchy;
 
@@ -81,7 +83,11 @@ namespace MixMaster.UI
             if (adReturnButton != null) adReturnButton.onClick.RemoveListener(OnAdReturnClicked);
         }
 
-        private void OnReturnClicked() => onReturn?.Invoke();
+        private void OnReturnClicked()
+        {
+            if (!RewardedAdManager.CanSkip)
+                onReturn?.Invoke();
+        }
         private void OnAdReviveClicked() => onAdRevive?.Invoke();
         private void OnAdReturnClicked() => onAdReturn?.Invoke();
 
@@ -100,15 +106,33 @@ namespace MixMaster.UI
             onAdRevive = adRevive;
             onAdReturn = adReturn;
             continuesRemaining = remainingContinues;
-            string reviveLabel = RewardedAdManager.CanSkip ? "その場で復活" : "広告を見て復活";
-            SetLabel(adReviveButton, $"{reviveLabel}\n（残り{continuesRemaining}回）");
-            SetLabel(adReturnButton, RewardedAdManager.CanSkip ? "ペナルティなしで街へ帰還" : "広告を見て街へ帰還\n（ペナルティなし）");
-            ShowProjectedLoss(lostGold);
+            projectedGoldLoss = lostGold;
+            RefreshAdOptions(force: true);
             ShowStatus(string.Empty);
             decision.SetActive(true);
             if (EventSystem.current != null)
-                EventSystem.current.SetSelectedGameObject(returnButton.gameObject);
+                EventSystem.current.SetSelectedGameObject(
+                    adSkip ? adReturnButton.gameObject : returnButton.gameObject);
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.PlayerDeath, decision.transform);
+        }
+
+        internal void RefreshAdOptions(bool force = false)
+        {
+            bool canSkip = RewardedAdManager.CanSkip;
+            if (!force && adSkip == canSkip) return;
+
+            adSkip = canSkip;
+            var events = EventSystem.current;
+            bool selectedPenaltyReturn = events != null &&
+                events.currentSelectedGameObject == returnButton.gameObject;
+            returnButton.gameObject.SetActive(!canSkip);
+            if (canSkip && selectedPenaltyReturn)
+                events.SetSelectedGameObject(adReturnButton.gameObject);
+
+            string reviveLabel = canSkip ? "その場で復活" : "広告を見て復活";
+            SetLabel(adReviveButton, $"{reviveLabel}\n（残り{continuesRemaining}回）");
+            SetLabel(adReturnButton, canSkip ? "ペナルティなしで街へ帰還" : "広告を見て街へ帰還\n（ペナルティなし）");
+            ShowProjectedLoss(projectedGoldLoss);
         }
 
         private static void SetLabel(Button button, string text)
@@ -119,6 +143,12 @@ namespace MixMaster.UI
 
         internal void ShowProjectedLoss(long lostGold)
         {
+            projectedGoldLoss = lostGold;
+            if (RewardedAdManager.CanSkip)
+            {
+                lossText.text = "所持金を失わずに街へ帰還できます。";
+                return;
+            }
             decimal percent = RegionDeliveryRules.ReturnGoldLossPercent(
                 RegionDeliveryManager.Has(DeliveryBonus.ReturnGoldProtection));
             lossText.text = $"街へ帰還すると所持金の{percent}％\n（{lostGold:N0} G）を失います。";

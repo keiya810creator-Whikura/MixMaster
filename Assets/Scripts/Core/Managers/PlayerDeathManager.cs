@@ -80,7 +80,11 @@ namespace MixMaster.Core
                 save?.SaveGame();
             }
 
-            if (panel != null && panel.IsDecisionVisible) return;
+            if (panel != null && panel.IsDecisionVisible)
+            {
+                panel.RefreshAdOptions();
+                return;
+            }
             var body = FindFirstObjectByType<PlayerController>();
             if (body == null) return;
             panel = PlayerDeathPanelUI.FindOrCreate(body.gameObject.scene);
@@ -107,7 +111,7 @@ namespace MixMaster.Core
 
         private void ReturnWithPenalty()
         {
-            if (!adPending) ReturnToTown(true);
+            if (!adPending && !RewardedAdManager.CanSkip) ReturnToTown(true);
         }
 
         private void ReviveWithAd()
@@ -120,6 +124,11 @@ namespace MixMaster.Core
         private void WatchAd(System.Action reward)
         {
             if (!awaitingReturn || returning || adPending || player.CurrentHp > 0L) return;
+            if (RewardedAdManager.CanSkip)
+            {
+                reward();
+                return;
+            }
             var ads = RewardedAdManager.Instance;
             if (ads == null)
             {

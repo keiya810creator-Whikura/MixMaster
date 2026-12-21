@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using MixMaster.Combat;
 using MixMaster.Core;
 
@@ -12,6 +13,10 @@ namespace MixMaster.UI
     /// <summary>Read-only definitions: browsing never applies growth or equipment.</summary>
     public static class EncyclopediaContent
     {
+        // Some saved/imported skill descriptions predate the percent display convention.
+        private static readonly Regex LegacyPercentagePoints = new Regex(
+            @"(属性耐性|会心率|ドロップ率|配合成功率|ファームの経験値(?:獲得|受取|配分)率)(が?\s*[+＋−-]?\s*[0-9０-９]+(?:[.．][0-9０-９]+)?)\s*ポイント");
+
         public static string Name(string displayName, string id) =>
             string.IsNullOrWhiteSpace(displayName) ? id ?? "未登録" : displayName;
 
@@ -216,7 +221,7 @@ namespace MixMaster.UI
             }
 
             if (!string.IsNullOrWhiteSpace(skill.description))
-                text.Append('\n').Append(skill.description.Trim());
+                text.Append('\n').Append(LegacyPercentagePoints.Replace(skill.description.Trim(), "$1$2%"));
 
             double enhancementMultiplier = SkillEnhancementRules.Multiplier(enhancementRank);
             if (enhancementRank > 0)
@@ -427,16 +432,16 @@ namespace MixMaster.UI
                 double amount = SkillEnhancementRules.PassiveAmount(passive, enhancementMultiplier);
                 (string unit, string note, bool partyBonus) = passive.type switch
                 {
-                    SkillPassiveType.CriticalRate => ("ポイント", null, false),
-                    SkillPassiveType.MaterialDrop => ("ポイント", "装備した本人がとどめを刺した際の素材に適用", false),
-                    SkillPassiveType.EquipmentDrop => ("ポイント", "ダンジョンの通常敵から装備が落ちる確率に加算", true),
-                    SkillPassiveType.BreedingChance => ("ポイント", "配合の成功率に加算（上限100%）", true),
+                    SkillPassiveType.CriticalRate => ("%", null, false),
+                    SkillPassiveType.MaterialDrop => ("%", "装備した本人がとどめを刺した際の素材に適用", false),
+                    SkillPassiveType.EquipmentDrop => ("%", "ダンジョンの通常敵から装備が落ちる確率に加算", true),
+                    SkillPassiveType.BreedingChance => ("%", "配合の成功率に加算（上限100%）", true),
                     SkillPassiveType.WeaponCount => ("個", "ダンジョンのボスから確定入手できる装備を追加", true),
                     SkillPassiveType.TitleRolls => ("回", "モンスター捕獲時、称号が付くまでの抽選機会を追加", true),
                     SkillPassiveType.RespawnSpeed => ("%", "敵の再出現間隔を 1 ÷（1 ＋ 補正率）倍に短縮", true),
                     SkillPassiveType.DungeonMaterials => ("%", "ダンジョンクリア報酬の固有素材を増量", true),
                     SkillPassiveType.RaidDamage => ("%", "装備した本人がレイドボスに与えるダメージを増加", false),
-                    SkillPassiveType.FarmExperience => ("ポイント", $"アクティブなファームへの経験値配分率に加算（例 10% → {Number(Math.Min(100d, 10d + amount))}%、上限100%）", true),
+                    SkillPassiveType.FarmExperience => ("%", $"アクティブなファームへの経験値配分率に加算（例 10% → {Number(Math.Min(100d, 10d + amount))}%、上限100%）", true),
                     SkillPassiveType.DefeatGold => ("%", "敵討伐時に得られるゴールドを増量", true),
                     SkillPassiveType.DefeatExperience => ("%", "敵討伐時に得られる経験値を増量", true),
                     SkillPassiveType.HealingPower => ("%", "装備した本人が使うHP回復スキルの回復量を増加", false),

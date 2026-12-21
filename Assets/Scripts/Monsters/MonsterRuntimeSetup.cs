@@ -103,20 +103,22 @@ namespace MixMaster.Monsters
             DungeonEnemyRole role = defeatedEnemy != null ? defeatedEnemy.DungeonRole : DungeonEnemyRole.None;
             bool strongFieldEnemy = RegionDeliveryManager.IsField && defeatedEnemy != null && defeatedEnemy.IsBoss;
 
-            // Award exactly once from the enemy death event, regardless of
-            // the killing attacker. The reward follows monster sale pricing:
-            // numeric ID x enemy level, doubled for titled enemies.
+            // Share the base reward for gold and EXP: numeric ID x appearance
+            // stage, independent of the enemy's rolled combat level.
             string monsterId = monsterDefinition.monsterId ?? string.Empty;
             int suffix = monsterId.LastIndexOf('_');
             string numberText = suffix >= 0
                 ? monsterId.Substring(suffix + 1) : monsterId;
-            if (long.TryParse(numberText,
+            bool hasMonsterNumber = long.TryParse(numberText,
                     System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture,
-                    out long monsterNumber) && monsterNumber > 0L)
+                    out long monsterNumber) && monsterNumber > 0L;
+            long baseReward = hasMonsterNumber
+                ? LongMath.SaturatingMultiply(monsterNumber, Mathf.Max(1, monsterDefinition.appearanceStage))
+                : 0L;
+            if (baseReward > 0L)
             {
-                long goldReward = LongMath.SaturatingMultiply(
-                    monsterNumber, Mathf.Max(1, level));
+                long goldReward = baseReward;
                 if (title != null)
                     goldReward = LongMath.SaturatingMultiply(goldReward, 2L);
 
@@ -151,13 +153,11 @@ namespace MixMaster.Monsters
                 killerMonsters.AddPersonalKill(killer.ownedMonsterUniqueId);
             }
 
-            if (monsterDefinition.experienceReward <= 0L)
+            // Keep zero-EXP species excluded. Positive legacy CSV values no longer set the base amount.
+            if (monsterDefinition.experienceReward <= 0L || baseReward <= 0L)
                 return;
 
-            // The base reward is independent of which character landed the final hit.
-            long reward = LongMath.SaturatingMultiply(
-                monsterDefinition.experienceReward, Mathf.Max(1, level));
-            reward = SkillPassiveRules.Increase(reward,
+            long reward = SkillPassiveRules.Increase(baseReward,
                 SkillProgressionManager.PartyBonus(SkillPassiveType.DefeatExperience) +
                 EquipmentDropOptions.PartyBonus(EquipmentOptionKind.Experience));
             reward = SkillPassiveRules.Increase(reward,
