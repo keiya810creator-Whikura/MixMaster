@@ -17,6 +17,7 @@ namespace MixMaster.Core
     {
         public const float RecordSeconds = 180f;
         public const double Efficiency = 0.5d;
+        public const double MinimumAwaySeconds = 60d;
         public const double MaxUnclaimedSeconds = 6d * 60d * 60d;
         public const double TreasureRewardSeconds = 30d * 60d;
 
@@ -24,6 +25,20 @@ namespace MixMaster.Core
         {
             if (double.IsNaN(pendingSeconds) || pendingSeconds < 0d) pendingSeconds = 0d;
             return Math.Max(0d, MaxUnclaimedSeconds - pendingSeconds);
+        }
+
+        // The minimum applies to each actual offline interval, before
+        // clipping to the remaining capacity. Previously earned rewards stay intact.
+        internal static double EligibleAwaySeconds(double elapsedSeconds, double pendingSeconds)
+        {
+            if (double.IsNaN(elapsedSeconds) || elapsedSeconds < MinimumAwaySeconds) return 0d;
+            return Math.Min(elapsedSeconds, RemainingCapacity(pendingSeconds));
+        }
+
+        internal static double ReminderDelay(double pendingSeconds)
+        {
+            double remaining = RemainingCapacity(pendingSeconds);
+            return remaining > 0d ? Math.Max(MinimumAwaySeconds, remaining) : 0d;
         }
 
         public static OfflineRewardReport CopyReport(OfflineRewardReport source)

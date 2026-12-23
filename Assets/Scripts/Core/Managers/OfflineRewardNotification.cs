@@ -1,10 +1,9 @@
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
 using System;
 using System.Collections;
 using UnityEngine;
-#if UNITY_IOS
+#if UNITY_IOS && !UNITY_EDITOR
 using Unity.Notifications.iOS;
-#else
+#elif UNITY_ANDROID && !UNITY_EDITOR
 using Unity.Notifications.Android;
 #endif
 
@@ -15,91 +14,159 @@ namespace MixMaster.Core
     {
         private const string OptInKey = "mixmaster_offline_full_notification";
         private const string NoticeId = "mixmaster.offline.reward.full";
+        private const string TestNoticeId = "mixmaster.offline.reward.test";
         private const int AndroidNoticeId = 604940;
+        private const int AndroidTestNoticeId = 604941;
         private const string Title = "ミックステイマー";
         private const string Body = "オフライン報酬が6時間分たまりました。受け取りましょう！";
 
+#if (UNITY_IOS || UNITY_ANDROID) && !UNITY_EDITOR
+        internal const bool NativeAvailable = true;
+#else
+        internal const bool NativeAvailable = false;
+#endif
+
         internal static bool Enabled => PlayerPrefs.GetInt(OptInKey, 0) == 1;
+
+        internal static bool PermissionGranted
+        {
+            get
+            {
+                try
+                {
+#if UNITY_IOS && !UNITY_EDITOR
+                    var status = iOSNotificationCenter.GetNotificationSettings().AuthorizationStatus;
+                    return status == AuthorizationStatus.Authorized || status == AuthorizationStatus.Provisional;
+#elif UNITY_ANDROID && !UNITY_EDITOR
+                    return AndroidNotificationCenter.UserPermissionToPost == PermissionStatus.Allowed;
+#else
+                    // Editor can exercise opt-in UI and scheduling logic only.
+                    return true;
+#endif
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogWarning("[OfflineRewardNotification] 通知権限の確認に失敗: " + exception.Message);
+                    return false;
+                }
+            }
+        }
 
         internal static void Disable()
         {
             PlayerPrefs.DeleteKey(OptInKey);
             PlayerPrefs.Save();
             Cancel();
+            CancelNotice(true);
         }
 
         internal static IEnumerator RequestPermission(Action<bool> completed)
         {
-#if UNITY_IOS
-            using (var request = new AuthorizationRequest(AuthorizationOption.Alert | AuthorizationOption.Sound, false))
-            {
-                while (!request.IsFinished) yield return null;
-                FinishPermission(request.Granted, completed);
-            }
-#else
-            if (AndroidNotificationCenter.UserPermissionToPost == PermissionStatus.Allowed)
+            if (PermissionGranted)
             {
                 FinishPermission(true, completed);
                 yield break;
             }
-            var request = new PermissionRequest();
+
+#if UNITY_IOS && !UNITY_EDITOR
+            AuthorizationRequest request;
+            try { request = new AuthorizationRequest(AuthorizationOption.Alert | AuthorizationOption.Sound, false); }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[OfflineRewardNotification] " + exception.Message);
+                FinishPermission(false, completed);
+                yield break;
+            }
+            using (request)
+            {
+                while (!request.IsFinished) yield return null;
+                // iOS package 2.4.2 reports request completion before its
+                // asynchronously refreshed settings cache is necessarily ready.
+                double deadline = Time.realtimeSinceStartupAsDouble + 2d;
+                while (request.Granted && !PermissionGranted &&
+                    Time.realtimeSinceStartupAsDouble < deadline)
+                    yield return new WaitForSecondsRealtime(.1f);
+                FinishPermission(request.Granted || PermissionGranted, completed);
+            }
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            PermissionRequest request;
+            try { request = new PermissionRequest(); }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("[OfflineRewardNotification] " + exception.Message);
+                FinishPermission(false, completed);
+                yield break;
+            }
             while (request.Status == PermissionStatus.RequestPending) yield return null;
-            FinishPermission(request.Status == PermissionStatus.Allowed, completed);
+            FinishPermission(request.Status == PermissionStatus.Allowed || PermissionGranted, completed);
+#else
+            FinishPermission(true, completed);
 #endif
         }
 
         private static void FinishPermission(bool allowed, Action<bool> completed)
         {
-            if (allowed)
-            {
-                PlayerPrefs.SetInt(OptInKey, 1);
-                PlayerPrefs.Save();
-            }
+            if (allowed) PlayerPrefs.SetInt(OptInKey, 1);
+            else PlayerPrefs.DeleteKey(OptInKey);
+            PlayerPrefs.Save();
             completed?.Invoke(allowed);
         }
 
-        internal static void Schedule(double seconds)
+        internal static bool Schedule(double seconds) => TrySchedule(seconds, false);
+
+        // Separate identifier: test delivery never replaces the six-hour reminder.
+        internal static bool ScheduleTest() => TrySchedule(10d, true);
+
+        private static bool TrySchedule(double seconds, bool test)
         {
-            if (!Enabled || !(seconds > 0d) || double.IsInfinity(seconds)) return;
+            if (!Enabled || !PermissionGranted || !(seconds > 0d) || double.IsInfinity(seconds))
+                return false;
+            if (test && !NativeAvailable) return false;
             try
             {
-                Cancel();
-#if UNITY_IOS
-                var status = iOSNotificationCenter.GetNotificationSettings().AuthorizationStatus;
-                if (status != AuthorizationStatus.Authorized && status != AuthorizationStatus.Provisional)
-                    return;
+                string body = test ? "通知テストです。オフライン報酬通知が利用できます。" : Body;
+#if UNITY_IOS && !UNITY_EDITOR
                 iOSNotificationCenter.ScheduleNotification(new iOSNotification
                 {
-                    Identifier = NoticeId, Title = Title, Body = Body,
-                    ShowInForeground = false,
+                    Identifier = test ? TestNoticeId : NoticeId, Title = Title, Body = body,
+                    ShowInForeground = test,
+                    ForegroundPresentationOption = PresentationOption.Alert | PresentationOption.Sound,
                     Trigger = new iOSNotificationTimeIntervalTrigger
                     {
                         TimeInterval = TimeSpan.FromSeconds(Math.Max(1, seconds)), Repeats = false
                     }
                 });
-#else
-                if (AndroidNotificationCenter.UserPermissionToPost != PermissionStatus.Allowed) return;
+#elif UNITY_ANDROID && !UNITY_EDITOR
                 AndroidNotificationCenter.RegisterNotificationChannel(
                     new AndroidNotificationChannel(NoticeId, "オフライン報酬", "オフライン報酬が上限に達したお知らせ", Importance.Default));
-                var notification = new AndroidNotification(Title, Body, DateTime.Now.AddSeconds(Math.Max(1, seconds)));
-                AndroidNotificationCenter.SendNotificationWithExplicitID(notification, NoticeId, AndroidNoticeId);
+                var notification = new AndroidNotification(Title, body, DateTime.Now.AddSeconds(Math.Max(1, seconds)));
+                AndroidNotificationCenter.SendNotificationWithExplicitID(notification, NoticeId,
+                    test ? AndroidTestNoticeId : AndroidNoticeId);
 #endif
+                Debug.Log("[OfflineRewardNotification] " + (test ? "テスト" : "報酬") +
+                    "通知を予約: " + Math.Ceiling(seconds) + "秒後" +
+                    (NativeAvailable ? "" : "（Editor確認用）"));
+                return true;
             }
             catch (Exception exception)
             {
                 Debug.LogWarning("[OfflineRewardNotification] 通知を予約できません: " + exception.Message);
+                return false;
             }
         }
 
-        internal static void Cancel()
+        internal static void Cancel() => CancelNotice(false);
+
+        private static void CancelNotice(bool test)
         {
             try
             {
-#if UNITY_IOS
-                iOSNotificationCenter.RemoveScheduledNotification(NoticeId);
-                iOSNotificationCenter.RemoveDeliveredNotification(NoticeId);
-#else
-                AndroidNotificationCenter.CancelNotification(AndroidNoticeId);
+#if UNITY_IOS && !UNITY_EDITOR
+                string id = test ? TestNoticeId : NoticeId;
+                iOSNotificationCenter.RemoveScheduledNotification(id);
+                iOSNotificationCenter.RemoveDeliveredNotification(id);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+                AndroidNotificationCenter.CancelNotification(test ? AndroidTestNoticeId : AndroidNoticeId);
 #endif
             }
             catch (Exception exception)
@@ -109,4 +176,3 @@ namespace MixMaster.Core
         }
     }
 }
-#endif

@@ -26,15 +26,15 @@ namespace MixMaster.UI
         private TMP_Text musicVolumeText, effectVolumeText;
         [SerializeField] private Button recordsButton, goalsButton, helpButton;
         private Button privacyPolicyButton, adPrivacyButton;
+        private GameObject privacyPage;
+        private TMP_Text privacyPageFeedback;
         private RewardedAdManager adPrivacyManager;
         private TMP_Text privacyFeedback;
         private string defaultPrivacyFeedback;
         private Vector2 privacyRowTopLeft, privacyRowSize;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-        private Button offlineNotificationButton;
-        private TMP_Text offlineNotificationLabel;
+        [SerializeField] private Button offlineNotificationButton, offlineNotificationTestButton;
+        private TMP_Text offlineNotificationLabel, offlineNotificationTestLabel;
         private bool notificationRequestPending;
-#endif
         private GameGuidePanelUI guide;
         private bool opened;
         [SerializeField] private Button purchaseButton;
@@ -55,9 +55,7 @@ namespace MixMaster.UI
             EnsureGuideButtons();
             EnsurePurchaseEntry();
             EnsurePrivacyEntries();
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             EnsureOfflineNotificationEntry();
-#endif
             if (recordsButton != null) recordsButton.onClick.AddListener(ShowRecords);
             if (goalsButton != null) goalsButton.onClick.AddListener(ShowGoals);
             if (helpButton != null) helpButton.onClick.AddListener(ShowHelp);
@@ -90,10 +88,10 @@ namespace MixMaster.UI
         {
             Unsubscribe();
             UnsubscribeAdPrivacy();
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             if (offlineNotificationButton != null)
                 offlineNotificationButton.onClick.RemoveListener(ToggleOfflineNotification);
-#endif
+            if (offlineNotificationTestButton != null)
+                offlineNotificationTestButton.onClick.RemoveListener(TestOfflineNotification);
             if (privacyPolicyButton != null) privacyPolicyButton.onClick.RemoveListener(ShowPrivacyPolicy);
             if (adPrivacyButton != null) adPrivacyButton.onClick.RemoveListener(ShowAdPrivacyOptions);
             if (purchaseButton != null) purchaseButton.onClick.RemoveListener(ShowPurchases);
@@ -143,9 +141,8 @@ namespace MixMaster.UI
             if (adPrivacyManager != null) adPrivacyManager.PrivacyOptionsChanged += RefreshPrivacyEntries;
             RefreshPrivacyEntries();
             if (privacyFeedback != null) privacyFeedback.text = defaultPrivacyFeedback;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             RefreshOfflineNotification();
-#endif
+            ShowNotificationStatus();
             ShowSelection(); Refresh();
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Settings, selectionRoot != null ? selectionRoot.transform : transform);
         }
@@ -241,17 +238,16 @@ namespace MixMaster.UI
             privacyRowSize = source != null ? source.sizeDelta : new Vector2(944, 112);
             privacyPolicyButton = CreatePrivacyButton("PrivacyPolicy", "プライバシーポリシー");
             privacyPolicyButton.onClick.AddListener(ShowPrivacyPolicy);
-            adPrivacyButton = CreatePrivacyButton("AdPrivacyOptions", "広告のプライバシー設定");
-            adPrivacyButton.onClick.AddListener(ShowAdPrivacyOptions);
             RefreshPrivacyEntries();
         }
 
-        private Button CreatePrivacyButton(string entryName, string caption)
+        private Button CreatePrivacyButton(string entryName, string caption, Transform parent = null)
         {
+            parent = parent != null ? parent : selectionRoot.transform;
             var template = contactButton != null ? contactButton : otherButton;
             var button = template != null
-                ? Instantiate(template, selectionRoot.transform, false)
-                : InventoryUiFactory.Button(selectionRoot.transform, entryName, caption, privacyRowTopLeft, privacyRowSize);
+                ? Instantiate(template, parent, false)
+                : InventoryUiFactory.Button(parent, entryName, caption, privacyRowTopLeft, privacyRowSize);
             button.name = entryName;
             button.onClick = new Button.ButtonClickedEvent();
             var label = button.GetComponentInChildren<TMP_Text>(true);
@@ -267,14 +263,21 @@ namespace MixMaster.UI
 
         private void RefreshPrivacyEntries()
         {
-            if (privacyPolicyButton == null || adPrivacyButton == null) return;
+            if (privacyPolicyButton == null) return;
             bool showAdOptions = adPrivacyManager != null && adPrivacyManager.IsPrivacyOptionsRequired;
-            adPrivacyButton.gameObject.SetActive(showAdOptions);
+            // Keep one privacy entry in Settings. Google UMP's consent-revision
+            // form remains accessible inside it whenever the SDK requires it.
+            var label = privacyPolicyButton.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+                label.text = showAdOptions ? "プライバシー設定" : "プライバシーポリシー";
+            if (adPrivacyButton != null)
+            {
+                adPrivacyButton.gameObject.SetActive(showAdOptions);
+                adPrivacyButton.interactable = showAdOptions;
+            }
             const float gap = 12f;
-            float contactWidth = contactButton != null
-                ? privacyRowSize.x * (showAdOptions ? .25f : .44f) : 0f;
-            float restWidth = privacyRowSize.x - (contactButton != null ? contactWidth + gap : 0f);
-            float policyWidth = showAdOptions ? (restWidth - gap) * .5f : restWidth;
+            float contactWidth = contactButton != null ? privacyRowSize.x * .44f : 0f;
+            float policyWidth = privacyRowSize.x - (contactButton != null ? contactWidth + gap : 0f);
             float x = privacyRowTopLeft.x;
             if (contactButton != null)
             {
@@ -284,10 +287,6 @@ namespace MixMaster.UI
             }
             InventoryUiFactory.TopLeft((RectTransform)privacyPolicyButton.transform,
                 new Vector2(x, privacyRowTopLeft.y), new Vector2(policyWidth, privacyRowSize.y));
-            if (showAdOptions)
-                InventoryUiFactory.TopLeft((RectTransform)adPrivacyButton.transform,
-                    new Vector2(x + policyWidth + gap, privacyRowTopLeft.y),
-                    new Vector2(restWidth - policyWidth - gap, privacyRowSize.y));
         }
 
         private void UnsubscribeAdPrivacy()
@@ -296,7 +295,31 @@ namespace MixMaster.UI
             adPrivacyManager = null;
         }
 
-        private void ShowPrivacyPolicy() => Application.OpenURL(PrivacyPolicyUrl);
+        private void ShowPrivacyPolicy()
+        {
+            if (adPrivacyManager == null || !adPrivacyManager.IsPrivacyOptionsRequired)
+            {
+                Application.OpenURL(PrivacyPolicyUrl);
+                return;
+            }
+            if (privacyPage == null)
+            {
+                privacyPage = new GameObject("PrivacyPage", typeof(RectTransform));
+                privacyPage.transform.SetParent(selectionRoot.transform.parent, false);
+                InventoryUiFactory.Stretch((RectTransform)privacyPage.transform);
+                var policy = CreatePrivacyButton("PolicyLink", "プライバシーポリシー", privacyPage.transform);
+                InventoryUiFactory.TopLeft((RectTransform)policy.transform, new Vector2(28, -250), new Vector2(944, 120));
+                policy.onClick.AddListener(() => Application.OpenURL(PrivacyPolicyUrl));
+                adPrivacyButton = CreatePrivacyButton("AdPrivacyOptions", "広告の同意設定", privacyPage.transform);
+                InventoryUiFactory.TopLeft((RectTransform)adPrivacyButton.transform, new Vector2(28, -400), new Vector2(944, 120));
+                adPrivacyButton.onClick.AddListener(ShowAdPrivacyOptions);
+                privacyPageFeedback = InventoryUiFactory.Text(privacyPage.transform, "PrivacyFeedback",
+                    "広告に関する同意を変更できます。", new Vector2(28, -550), new Vector2(944, 100), 24f);
+                if (titleText != null) privacyPageFeedback.font = titleText.font;
+            }
+            RefreshPrivacyEntries();
+            ShowPage("プライバシー", privacyPage);
+        }
 
         private void ShowAdPrivacyOptions()
         {
@@ -305,49 +328,77 @@ namespace MixMaster.UI
             if (!manager.TryShowPrivacyOptions(error =>
                 {
                     if (this == null || !opened) return;
-                    if (privacyFeedback != null) privacyFeedback.text = error ?? defaultPrivacyFeedback;
+                    if (privacyPageFeedback != null)
+                        privacyPageFeedback.text = error ?? "広告に関する同意を変更できます。";
                     RefreshPrivacyEntries();
-                }, out string message) && privacyFeedback != null)
-                privacyFeedback.text = message;
+                }, out string message) && privacyPageFeedback != null)
+                privacyPageFeedback.text = message;
         }
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         private void EnsureOfflineNotificationEntry()
         {
             if (selectionRoot == null) return;
-            offlineNotificationButton = CreatePrivacyButton("OfflineNotification", "オフライン報酬の通知");
-            // Reuse the existing shop row so the whole control stays inside the 1540px card.
+            // Authored in the current prefab for Edit/Play Mode; recover old
+            // unpacked scenes at runtime without producing duplicate controls.
+            if (offlineNotificationButton == null)
+                offlineNotificationButton = selectionRoot.transform.Find("OfflineNotification")?.GetComponent<Button>();
+            if (offlineNotificationButton == null)
+                offlineNotificationButton = CreatePrivacyButton("OfflineNotification", "オフライン報酬の通知");
+            if (offlineNotificationTestButton == null)
+                offlineNotificationTestButton = selectionRoot.transform.Find("OfflineNotificationTest")?.GetComponent<Button>();
+            if (offlineNotificationTestButton == null)
+                offlineNotificationTestButton = CreatePrivacyButton("OfflineNotificationTest", "通知テスト");
             var shop = purchaseButton != null ? purchaseButton.transform as RectTransform : null;
+            float top = shop != null ? shop.anchoredPosition.y : -1262f;
+            float height = shop != null ? shop.sizeDelta.y : 120f;
             if (shop != null)
             {
-                float top = shop.anchoredPosition.y;
-                float height = shop.sizeDelta.y;
-                InventoryUiFactory.TopLeft(shop, new Vector2(28f, top), new Vector2(430f, height));
-                InventoryUiFactory.TopLeft((RectTransform)offlineNotificationButton.transform,
-                    new Vector2(470f, top), new Vector2(502f, height));
+                InventoryUiFactory.TopLeft(shop, new Vector2(28f, top), new Vector2(340f, height));
+                FitNotificationLabel(purchaseButton, 30f);
             }
-            else
-            {
-                InventoryUiFactory.TopLeft((RectTransform)offlineNotificationButton.transform,
-                    new Vector2(28f, -1262f), new Vector2(944f, 120f));
-            }
-            offlineNotificationLabel = offlineNotificationButton.GetComponentInChildren<TMP_Text>(true);
+            InventoryUiFactory.TopLeft((RectTransform)offlineNotificationButton.transform,
+                new Vector2(shop != null ? 380f : 28f, top), new Vector2(shop != null ? 432f : 784f, height));
+            InventoryUiFactory.TopLeft((RectTransform)offlineNotificationTestButton.transform,
+                new Vector2(824f, top), new Vector2(148f, height));
+            offlineNotificationLabel = FitNotificationLabel(offlineNotificationButton, 26f);
+            offlineNotificationTestLabel = FitNotificationLabel(offlineNotificationTestButton, 24f);
             offlineNotificationButton.onClick.AddListener(ToggleOfflineNotification);
+            offlineNotificationTestButton.onClick.AddListener(TestOfflineNotification);
             RefreshOfflineNotification();
+        }
+
+        private static TMP_Text FitNotificationLabel(Button button, float maxSize)
+        {
+            var label = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
+            if (label == null) return null;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 16f;
+            label.fontSizeMax = maxSize;
+            var rect = label.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(10f, 12f);
+            rect.offsetMax = new Vector2(-10f, -12f);
+            return label;
         }
 
         private void ToggleOfflineNotification()
         {
             if (notificationRequestPending) return;
-            if (OfflineRewardNotification.Enabled)
+            if (OfflineRewardNotification.Enabled && OfflineRewardNotification.PermissionGranted)
             {
                 OfflineRewardNotification.Disable();
                 RefreshOfflineNotification();
+                if (privacyFeedback != null) privacyFeedback.text = defaultPrivacyFeedback;
                 return;
             }
 
             var manager = FindFirstObjectByType<OfflineRewardManager>();
-            if (manager == null || !manager.IsReady) return;
+            if (manager == null || !manager.IsReady)
+            {
+                if (privacyFeedback != null) privacyFeedback.text = "記録データを読み込み中です。";
+                return;
+            }
             notificationRequestPending = true;
             RefreshOfflineNotification();
             // The persistent manager owns the request so closing Settings does not abandon it.
@@ -356,19 +407,77 @@ namespace MixMaster.UI
                 if (this == null) return;
                 notificationRequestPending = false;
                 RefreshOfflineNotification(!allowed);
+                if (allowed) ShowNotificationStatus();
+                else if (privacyFeedback != null)
+                    privacyFeedback.text = "端末の設定から通知を許可してください。";
             }));
+        }
+
+        private void TestOfflineNotification()
+        {
+            bool scheduled = OfflineRewardNotification.ScheduleTest();
+            if (privacyFeedback != null)
+                privacyFeedback.text = scheduled
+                    ? "通知テストを10秒後に予約しました。"
+                    : "端末の通知許可を確認してください。";
+            RefreshOfflineNotification();
         }
 
         private void RefreshOfflineNotification(bool denied = false)
         {
             if (offlineNotificationButton == null || offlineNotificationLabel == null) return;
+            bool permission = OfflineRewardNotification.PermissionGranted;
+            bool enabled = OfflineRewardNotification.Enabled && permission;
             offlineNotificationButton.interactable = !notificationRequestPending;
             offlineNotificationLabel.text = notificationRequestPending ? "通知の許可を確認中…"
-                : OfflineRewardNotification.Enabled ? "オフライン報酬の通知：ON"
-                : denied ? "オフライン報酬の通知：OFF（端末設定で許可）"
-                : "オフライン報酬の通知：OFF";
+                : enabled ? "オフライン報酬の通知：ON"
+                : denied || OfflineRewardNotification.Enabled && !permission
+                    ? "通知：OFF（端末設定で許可）"
+                    : "オフライン報酬の通知：OFF";
+            if (!OfflineRewardNotification.NativeAvailable && !notificationRequestPending)
+                offlineNotificationLabel.text += "（Editor）";
+            if (offlineNotificationTestButton != null)
+                offlineNotificationTestButton.interactable = !notificationRequestPending &&
+                    enabled && OfflineRewardNotification.NativeAvailable;
+            if (offlineNotificationTestLabel != null)
+                offlineNotificationTestLabel.text = OfflineRewardNotification.NativeAvailable ? "通知テスト" : "実機テスト";
         }
-#endif
+
+        private void ShowNotificationStatus()
+        {
+            if (privacyFeedback == null || !OfflineRewardNotification.Enabled) return;
+            var manager = FindFirstObjectByType<OfflineRewardManager>();
+            if (!OfflineRewardNotification.PermissionGranted)
+                privacyFeedback.text = "端末の設定から通知を許可してください。";
+            else if (!OfflineRewardNotification.NativeAvailable)
+                privacyFeedback.text = "Editorでは設定のみ確認できます。通知は実機でテストしてください。";
+            else if (manager == null || !manager.IsReady ||
+                (manager.LastCompletedProfile?.gains?.Count ?? 0) == 0)
+                privacyFeedback.text = "3分間の記録を採用すると通知を予約できます。";
+            else if (manager.IsInTestMode)
+                privacyFeedback.text = "テストモードでは通常の6時間通知は予約されません。";
+            else
+            {
+                double seconds = OfflineRewardRules.ReminderDelay(manager.PendingReward?.elapsedSeconds ?? 0d);
+                privacyFeedback.text = seconds <= 0d ? "報酬が満杯です。受け取ると次回の通知を予約できます。"
+                    : $"あと{System.Math.Ceiling(seconds / 60d):N0}分のオフライン時間で通知されます。";
+            }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused || !opened) return;
+            RefreshOfflineNotification();
+            // iOS's notification authorization cache refreshes asynchronously
+            // after coming back from the device settings screen.
+            StartCoroutine(RefreshNotificationAfterFocus());
+        }
+
+        private System.Collections.IEnumerator RefreshNotificationAfterFocus()
+        {
+            yield return new WaitForSecondsRealtime(.5f);
+            if (opened) RefreshOfflineNotification();
+        }
 
         private void ShowPurchases()
         {
@@ -573,6 +682,7 @@ namespace MixMaster.UI
             if (otherSettingsRoot != null && otherSettingsRoot.activeSelf && page != otherSettingsRoot)
                 GameAudio.SaveVolume();
             if (purchasePage != null) purchasePage.SetActive(page == purchasePage);
+            if (privacyPage != null) privacyPage.SetActive(page == privacyPage);
             if (selectionRoot != null) selectionRoot.SetActive(page == selectionRoot);
             if (otherSettingsRoot != null) otherSettingsRoot.SetActive(page == otherSettingsRoot);
             if (creditsRoot != null) creditsRoot.SetActive(page == creditsRoot);

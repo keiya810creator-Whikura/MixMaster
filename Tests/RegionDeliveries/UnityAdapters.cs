@@ -192,6 +192,26 @@ namespace MixMaster.Core
         public bool IsTestMode;
         public double OfflineRewardSeconds;
     }
+    internal static class OfflineRewardNotification
+    {
+        internal static bool Allowed = true;
+        internal static int ScheduleCount;
+        internal static int CancelCount;
+        internal static double Seconds;
+        internal static bool Schedule(double seconds)
+        {
+            ScheduleCount++;
+            Seconds = seconds;
+            return Allowed;
+        }
+        internal static void Cancel() => CancelCount++;
+        internal static void Reset()
+        {
+            Allowed = true;
+            ScheduleCount = CancelCount = 0;
+            Seconds = 0;
+        }
+    }
     public sealed class RewardedAdManager
     {
         public static RewardedAdManager Instance { get; set; }
