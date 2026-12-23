@@ -27,7 +27,7 @@ internal static class RegionDeliveryChecks
             GiantFieldChecks.Run,
             AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, ChildBreedingBonuses,
             FarmXpRemainder, FarmExperienceBonus, FarmUpgradeRequiresThousandLv10Wins, RaidCounterResumes,
-            OfflinePreviewMatchesClaim, OfflineCapAcrossSessions, OfflineChestAtomic, LongOverflow, EquipmentCollectionTransfers
+            OfflinePreviewMatchesClaim, OfflineCapAcrossSessions, OfflineMinimumAway, OfflineReminderLifecycle, OfflineChestAtomic, LongOverflow, EquipmentCollectionTransfers
         };
         foreach (Action test in tests)
         {
@@ -716,6 +716,107 @@ internal static class RegionDeliveryChecks
         ReturnFromHours(9d);
         Equal(36_000d, offline.PendingReward.elapsedSeconds);
         Equal(36_000L, offline.PendingReward.gains[0].amount);
+    }
+
+    private static void OfflineMinimumAway()
+    {
+        const double cap = OfflineRewardRules.MaxUnclaimedSeconds;
+        Equal(0d, OfflineRewardRules.EligibleAwaySeconds(0d, 0d));
+        Equal(0d, OfflineRewardRules.EligibleAwaySeconds(59.999d, 0d));
+        Equal(60d, OfflineRewardRules.EligibleAwaySeconds(60d, 0d));
+        Equal(61d, OfflineRewardRules.EligibleAwaySeconds(61d, 0d));
+        Equal(0d, OfflineRewardRules.EligibleAwaySeconds(59d, cap - 15d));
+        Equal(15d, OfflineRewardRules.EligibleAwaySeconds(60d, cap - 15d));
+        Equal(0d, OfflineRewardRules.EligibleAwaySeconds(60d, cap));
+        Equal(0d, OfflineRewardRules.EligibleAwaySeconds(-60d, 0d));
+        Equal(0d, OfflineRewardRules.EligibleAwaySeconds(double.NaN, 0d));
+        Equal(60d, OfflineRewardRules.ReminderDelay(cap - 15d));
+        Equal(61d, OfflineRewardRules.ReminderDelay(cap - 61d));
+        Equal(0d, OfflineRewardRules.ReminderDelay(cap));
+
+        using var fixture = new Fixture();
+        var offline = OfflineManager(fixture, new GameManager(), OfflineSample());
+        var now = new DateTime(2026, 12, 23, 10, 0, 0, DateTimeKind.Utc);
+        void ReturnFromSeconds(double seconds)
+        {
+            typeof(OfflineRewardManager).GetField("checkpointUtc", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(offline, now.AddSeconds(-seconds));
+            typeof(OfflineRewardManager).GetMethod("AccumulateOfflineRewards", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(offline, new object[] { now });
+        }
+        ReturnFromSeconds(59d);
+        True(offline.PendingReward == null);
+        ReturnFromSeconds(60d);
+        Equal(60d, offline.PendingReward.elapsedSeconds);
+        Equal(60L, offline.PendingReward.gains.First(gain => gain.kind == OfflineGainKind.Gold).amount);
+        ReturnFromSeconds(59d);
+        Equal(60d, offline.PendingReward.elapsedSeconds);
+        Equal(60L, offline.PendingReward.gains.First(gain => gain.kind == OfflineGainKind.Gold).amount);
+        ReturnFromSeconds(61d);
+        Equal(121d, offline.PendingReward.elapsedSeconds);
+    }
+
+    private static void OfflineReminderLifecycle()
+    {
+        using var fixture = new Fixture();
+        var pending = new OfflineRewardReport { elapsedSeconds = 5d * 3600d };
+        OfflineRewardRules.AddGain(pending.gains, OfflineGainKind.Gold, null, 1L);
+        var offline = OfflineManager(fixture, new GameManager(), OfflineSample(), pending);
+        OfflineRewardNotification.Reset();
+
+        // Focus-only lifecycle path schedules. Actual pause refreshes the ID.
+        offline.SetApplicationFocused(false);
+        Equal(1, OfflineRewardNotification.ScheduleCount);
+        Equal(3600d, OfflineRewardNotification.Seconds);
+        offline.SetApplicationPaused(true);
+        Equal(2, OfflineRewardNotification.ScheduleCount);
+        offline.SetApplicationPaused(true);
+        Equal(2, OfflineRewardNotification.ScheduleCount);
+        offline.PrepareForQuit();
+        Equal(2, OfflineRewardNotification.ScheduleCount);
+        offline.SetApplicationFocused(true);
+        Equal(0, OfflineRewardNotification.CancelCount);
+        offline.SetApplicationPaused(false);
+        Equal(1, OfflineRewardNotification.CancelCount);
+
+        // Pause-only path also works, and failed first reservation retries at quit.
+        OfflineRewardNotification.Reset();
+        OfflineRewardNotification.Allowed = false;
+        offline.SetApplicationPaused(true);
+        Equal(1, OfflineRewardNotification.ScheduleCount);
+        OfflineRewardNotification.Allowed = true;
+        offline.PrepareForQuit();
+        Equal(2, OfflineRewardNotification.ScheduleCount);
+        offline.PrepareForQuit();
+        Equal(2, OfflineRewardNotification.ScheduleCount);
+        offline.SetApplicationPaused(false);
+        Equal(1, OfflineRewardNotification.CancelCount);
+        OfflineRewardNotification.Reset();
+        offline.PrepareForQuit();
+        Equal(1, OfflineRewardNotification.ScheduleCount);
+
+        // No false reminders when already full, without a record, or during ads.
+        pending.elapsedSeconds = OfflineRewardRules.MaxUnclaimedSeconds;
+        var full = OfflineManager(fixture, new GameManager(), OfflineSample(), pending);
+        OfflineRewardNotification.Reset();
+        full.SetApplicationPaused(true);
+        full.PrepareForQuit();
+        Equal(0, OfflineRewardNotification.ScheduleCount);
+        var noRecord = OfflineManager(fixture, new GameManager());
+        OfflineRewardNotification.Reset();
+        noRecord.SetApplicationFocused(false);
+        Equal(0, OfflineRewardNotification.ScheduleCount);
+        var ad = OfflineManager(fixture, new GameManager(), OfflineSample());
+        OfflineRewardNotification.Reset();
+        RewardedAdManager.Instance = new RewardedAdManager { IsShowing = true };
+        try
+        {
+            ad.SetApplicationFocused(false);
+            ad.SetApplicationPaused(true);
+            Equal(0, OfflineRewardNotification.ScheduleCount);
+        }
+        finally { RewardedAdManager.Instance = null; }
+        OfflineRewardNotification.Reset();
     }
 
     private static void OfflineChestAtomic()

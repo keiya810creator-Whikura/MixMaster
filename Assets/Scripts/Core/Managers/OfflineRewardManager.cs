@@ -12,6 +12,7 @@ namespace MixMaster.Core
         private double recordingStartedAt;
         private DateTime checkpointUtc;
         private bool paused, focused = true, subscribed, applyingRewards, awayForAd;
+        private bool reminderScheduled;
         private GameManager game;
         private PlayerManager player;
         private MonsterManager monsters;
@@ -28,7 +29,7 @@ namespace MixMaster.Core
         public OfflineRecordProfile PendingProfile { get; private set; }
         public OfflineRewardReport PendingReward { get; private set; }
         internal OfflineRewardReport ClaimableReward => IsInTestMode ? pendingTestReward : PendingReward;
-        private bool IsInTestMode => testMode != null && testMode.IsTestMode;
+        internal bool IsInTestMode => testMode != null && testMode.IsTestMode;
         public event Action Changed;
         public event Action RecordingCompleted;
         public double RemainingSeconds => IsRecording
@@ -115,9 +116,8 @@ namespace MixMaster.Core
             IsReady = game != null && player != null && materials != null && save != null;
             if (!IsReady) return;
             AccumulateOfflineRewards(DateTime.UtcNow);
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             OfflineRewardNotification.Cancel();
-#endif
+            reminderScheduled = false;
             Changed?.Invoke();
         }
 
@@ -228,15 +228,18 @@ namespace MixMaster.Core
             bool enteredBackground = value && !paused;
             paused = value;
             HandleActivityTransition(wasAway);
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            // Refresh the same notification ID at actual suspension, since
+            // focus loss can precede it on mobile devices.
             if (enteredBackground) ScheduleReminder();
-#endif
         }
         public void SetApplicationFocused(bool value)
         {
             bool wasAway = IsAway;
             focused = value;
             HandleActivityTransition(wasAway);
+            // Some mobile lifecycle paths report loss of focus first (or only).
+            // Do not rely on a single OnApplicationPause callback.
+            if (!wasAway && IsAway) ScheduleReminder();
         }
         private void HandleActivityTransition(bool wasAway)
         {
@@ -257,9 +260,11 @@ namespace MixMaster.Core
                 checkpointUtc = DateTime.UtcNow;
             }
             else AccumulateOfflineRewards(DateTime.UtcNow);
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-            if (!IsAway) OfflineRewardNotification.Cancel();
-#endif
+            if (!IsAway)
+            {
+                OfflineRewardNotification.Cancel();
+                reminderScheduled = false;
+            }
             // Panels must also close while away when there are no gains or
             // active recording to publish a resource/recording change.
             Changed?.Invoke();
@@ -268,20 +273,18 @@ namespace MixMaster.Core
         public void PrepareForQuit()
         {
             if (!TryFinishRecording()) CancelRecording();
-            if (!IsAway)
-            {
-                checkpointUtc = DateTime.UtcNow;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-                ScheduleReminder();
-#endif
-            }
+            if (!IsAway) checkpointUtc = DateTime.UtcNow;
+            // If neither lifecycle callback successfully reserved a notice,
+            // a quit callback gets one last opportunity. Do not postpone an
+            // existing notice when the suspended app is terminated.
+            if (!reminderScheduled) ScheduleReminder();
         }
 
         private void AccumulateOfflineRewards(DateTime now)
         {
             if (!IsReady || applyingRewards) return;
-            double seconds = Math.Min(Math.Max(0d, (now - checkpointUtc).TotalSeconds),
-                OfflineRewardRules.RemainingCapacity(PendingReward?.elapsedSeconds ?? 0d));
+            double seconds = OfflineRewardRules.EligibleAwaySeconds(
+                (now - checkpointUtc).TotalSeconds, PendingReward?.elapsedSeconds ?? 0d);
             checkpointUtc = now;
             List<OfflineGainRecord> calculated = CalculateOfflineGains(seconds);
             if (calculated.Count > 0)
@@ -296,16 +299,15 @@ namespace MixMaster.Core
             SaveProgress();
         }
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         private void ScheduleReminder()
         {
             if (!IsReady || IsInTestMode || awayForAd || RewardedAdManager.Instance?.IsShowing == true ||
                 (LastCompletedProfile?.gains?.Count ?? 0) == 0) return;
 
-            double seconds = OfflineRewardRules.RemainingCapacity(PendingReward?.elapsedSeconds ?? 0d);
-            if (seconds > 0d) OfflineRewardNotification.Schedule(seconds);
+            double seconds = OfflineRewardRules.ReminderDelay(PendingReward?.elapsedSeconds ?? 0d);
+            if (seconds > 0d)
+                reminderScheduled |= OfflineRewardNotification.Schedule(seconds);
         }
-#endif
 
         private void PrepareTestReward()
         {
