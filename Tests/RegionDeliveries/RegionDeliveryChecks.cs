@@ -23,7 +23,7 @@ internal static class RegionDeliveryChecks
             CatalogAndBonusIds, RegionalMaterials, MixedDonation, InvalidRequests,
             InventoryCapAndInstallments, ExactThresholdAndRepeat, DraftEntryAllAndClear, SaveFailureAndRetry,
             OldSaveRoundTrip, DuplicateAndInvalidSaveEntries, ReentrantSave, RefreshEffectiveStats,
-            FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing, RelativeEquipmentDropChance,
+            FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing, RelativeEquipmentDropChance, EquipmentCriticalChance,
             GiantFieldChecks.Run,
             AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, ChildBreedingBonuses,
             FarmXpRemainder, FarmExperienceBonus, FarmUpgradeRequiresThousandLv10Wins, RaidCounterResumes,
@@ -36,6 +36,37 @@ internal static class RegionDeliveryChecks
         }
         Console.WriteLine(tests.Length + " tests passed.");
         return 0;
+    }
+
+    private static void EquipmentCriticalChance()
+    {
+        void Near(float expected, float actual) => True(Math.Abs(expected - actual) < 1e-5f);
+        var basis = new CharacterStats { criticalRate = 0.05f, criticalMultiplier = 1.5f,
+            moveSpeed = 2f, attackRange = 2.5f };
+        var iv = new MonsterIndividualValues();
+        var title = new StatPercentageModifiers { criticalRate = 0.2f };
+        var item = new StatPercentageModifiers { criticalRate = 0.0795f,
+            criticalMultiplier = 0.3f, moveSpeed = 0.15f, attackRange = 0.2f,
+            resistanceBonus = new ElementResistanceSet { fire = 0.28f } };
+        Near(0.05f, StatCalculator.CalculateStats(basis, 1, iv).criticalRate);
+        Near(0.06f, StatCalculator.CalculateStats(basis, 1, iv, title).criticalRate);
+        var stats = StatCalculator.CalculateStats(basis, 1, iv, null, new[] { item });
+        Near(0.1295f, stats.criticalRate);
+        Near(1.95f, stats.criticalMultiplier);
+        Near(4.6f, stats.moveSpeed);
+        Near(3f, stats.attackRange);
+        Near(0.28f, stats.resistances.fire);
+        iv.criticalRate = 100;
+        Near(0.1695f, StatCalculator.CalculateStats(basis, 9999, iv, title, new[] { item }).criticalRate);
+        iv.criticalRate = 50;
+        var triple = StatCalculator.CalculateStats(basis, 1, iv, null, new[] { item, item, item });
+        Near(0.2885f, triple.criticalRate);
+        Near(0.8f, triple.resistances.fire);
+        basis.criticalRate = 0.98f;
+        Near(1f, StatCalculator.CalculateStats(basis, 1, iv, null, new[] { item }).criticalRate);
+        basis.criticalRate = 0.05f;
+        Near(0f, StatCalculator.CalculateStats(basis, 1, iv, null, new[] {
+            new StatPercentageModifiers { criticalRate = -0.1f } }).criticalRate);
     }
 
     private static void RelativeEquipmentDropChance()

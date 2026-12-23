@@ -28,8 +28,8 @@ namespace MixMaster.Core
         public EquipmentCategory category = EquipmentCategory.Any;
 
         [Header("Percentage Stat Modifiers")]
-        [Tooltip("Same as TitleSO: 0.20 means +20%; -0.10 means -10%. " +
-                 "Resistance and drop rate are additive rate values.")]
+        [Tooltip("0.20 means +20%. Equipment critical chance, elemental resistance " +
+                 "and drop rate are additive rate values; other stats are relative modifiers.")]
         public StatPercentageModifiers modifiers =
             new StatPercentageModifiers();
 

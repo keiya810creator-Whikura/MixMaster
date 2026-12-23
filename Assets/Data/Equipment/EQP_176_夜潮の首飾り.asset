@@ -26,14 +26,14 @@ MonoBehaviour:
     magicDefense: 0
     criticalRate: 0
     criticalMultiplier: 0
-    moveSpeed: 0.000401
+    moveSpeed: 0.001
     attackSpeed: 0.000325
     attackRange: 0
     dropRateBonus: 0.02955
     resistanceBonus:
       fire: 0
-      water: 0.000743
+      water: 0.00108638
       wind: 0
       lightning: 0
       light: 0
-      dark: 0.000373
+      dark: 0.00058688

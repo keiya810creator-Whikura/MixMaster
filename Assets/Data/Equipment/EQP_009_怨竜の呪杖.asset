@@ -25,7 +25,7 @@ MonoBehaviour:
     defense: 0
     magicDefense: 0.000152
     criticalRate: 0
-    criticalMultiplier: 0.000182
+    criticalMultiplier: 0.00062453
     moveSpeed: 0
     attackSpeed: 0
     attackRange: 0
@@ -35,5 +35,5 @@ MonoBehaviour:
       water: 0
       wind: 0
       lightning: 0
-      light: 0.00004
-      dark: 0.000101
+      light: 0.00010533
+      dark: 0.00021513

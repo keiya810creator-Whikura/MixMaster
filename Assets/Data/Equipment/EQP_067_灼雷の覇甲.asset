@@ -31,9 +31,9 @@ MonoBehaviour:
     attackRange: 0
     dropRateBonus: 0
     resistanceBonus:
-      fire: 0.000355
+      fire: 0.00055933
       water: 0
       wind: 0
-      lightning: 0.000799
+      lightning: 0.00109213
       light: 0
       dark: 0
