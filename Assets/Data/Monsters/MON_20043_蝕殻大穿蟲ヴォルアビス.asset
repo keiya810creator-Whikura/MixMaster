@@ -57,6 +57,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d3e491e0803c0e94ea7c0cd0e799d152, type: 2}
   enemySkills:
   - {fileID: 11400000, guid: d3e491e0803c0e94ea7c0cd0e799d152, type: 2}
-  appearanceStage: 1
+  appearanceStage: 54
   breedingValue: 0
   specialBreedingOnly: 0
