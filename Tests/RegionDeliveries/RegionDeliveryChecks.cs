@@ -509,7 +509,7 @@ internal static class RegionDeliveryChecks
         var monsters = new MonsterManager();
         var a = monsters.ObtainMonster("MON_001");
         var b = monsters.ObtainMonster("MON_002");
-        a.level = b.level = 20;
+        a.level = b.level = 10;
         a.skillPoints = 3;
         b.skillPoints = 7;
         var childSpecies = new MonsterSO
@@ -517,6 +517,16 @@ internal static class RegionDeliveryChecks
             monsterId = "MON_003",
             titlePool = new List<TitleSO> { new TitleSO { titleId = "title" } }
         };
+        // The minimum applies independently to both parents, including the final commit.
+        a.level = 9;
+        True(!monsters.TryCompleteBreedingAttempt(a.uniqueId, b.uniqueId, childSpecies,
+            true, false, out _, preserveParentsOnSuccess: true));
+        a.level = 10;
+        b.level = 9;
+        True(!monsters.TryCompleteBreedingAttempt(a.uniqueId, b.uniqueId, childSpecies,
+            true, false, out _, preserveParentsOnSuccess: true));
+        b.level = 10;
+
         float oldRoll = UnityEngine.Random.value;
         UnityEngine.Random.value = 0.15f;
         try

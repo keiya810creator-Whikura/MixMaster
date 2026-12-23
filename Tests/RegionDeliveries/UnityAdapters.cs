@@ -237,7 +237,7 @@ namespace MixMaster.Core
     }
     public static class BreedingManager
     {
-        public const int MinimumParentLevel = 20;
+        public const int MinimumParentLevel = 10;
         public const int FirstRaidBossId = 30_000;
         public const int FirstRaidBabyId = 30_010;
         public static bool IsRaidBoss(string id) => id.StartsWith("MON_3000", StringComparison.Ordinal);
