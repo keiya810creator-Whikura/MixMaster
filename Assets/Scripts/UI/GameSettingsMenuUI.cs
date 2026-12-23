@@ -29,10 +29,9 @@ namespace MixMaster.UI
         private GameObject privacyPage;
         private TMP_Text privacyPageFeedback;
         private RewardedAdManager adPrivacyManager;
-        private TMP_Text privacyFeedback;
-        private string defaultPrivacyFeedback;
         private Vector2 privacyRowTopLeft, privacyRowSize;
         [SerializeField] private Button offlineNotificationButton, offlineNotificationTestButton;
+        [SerializeField] private TMP_Text offlineNotificationStatus;
         private TMP_Text offlineNotificationLabel, offlineNotificationTestLabel;
         private bool notificationRequestPending;
         private GameGuidePanelUI guide;
@@ -140,9 +139,7 @@ namespace MixMaster.UI
             adPrivacyManager = RewardedAdManager.Instance;
             if (adPrivacyManager != null) adPrivacyManager.PrivacyOptionsChanged += RefreshPrivacyEntries;
             RefreshPrivacyEntries();
-            if (privacyFeedback != null) privacyFeedback.text = defaultPrivacyFeedback;
             RefreshOfflineNotification();
-            ShowNotificationStatus();
             ShowSelection(); Refresh();
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.Settings, selectionRoot != null ? selectionRoot.transform : transform);
         }
@@ -229,8 +226,6 @@ namespace MixMaster.UI
         {
             if (selectionRoot == null) return;
 
-            privacyFeedback = selectionRoot.transform.Find("Information")?.GetComponent<TMP_Text>();
-            if (privacyFeedback != null) defaultPrivacyFeedback = privacyFeedback.text;
             RectTransform source = contactButton != null ? contactButton.transform as RectTransform : null;
             // Use the existing contact row. This keeps the purchase button, safe area,
             // and lower status text in their original positions.
@@ -337,49 +332,137 @@ namespace MixMaster.UI
 
         private void EnsureOfflineNotificationEntry()
         {
-            if (selectionRoot == null) return;
-            // Authored in the current prefab for Edit/Play Mode; recover old
-            // unpacked scenes at runtime without producing duplicate controls.
-            if (offlineNotificationButton == null)
-                offlineNotificationButton = selectionRoot.transform.Find("OfflineNotification")?.GetComponent<Button>();
-            if (offlineNotificationButton == null)
-                offlineNotificationButton = CreatePrivacyButton("OfflineNotification", "オフライン報酬の通知");
-            if (offlineNotificationTestButton == null)
-                offlineNotificationTestButton = selectionRoot.transform.Find("OfflineNotificationTest")?.GetComponent<Button>();
-            if (offlineNotificationTestButton == null)
-                offlineNotificationTestButton = CreatePrivacyButton("OfflineNotificationTest", "通知テスト");
-            var shop = purchaseButton != null ? purchaseButton.transform as RectTransform : null;
-            float top = shop != null ? shop.anchoredPosition.y : -1262f;
-            float height = shop != null ? shop.sizeDelta.y : 120f;
-            if (shop != null)
+            if (otherSettingsRoot == null) return;
+            Transform parent = otherSettingsRoot.transform;
+            // Recover the buttons on older, unpacked scenes as well as the
+            // current prefab. In particular, migrate the previous shop row.
+            Button FindOrCreate(Button assigned, string name, string caption)
             {
-                InventoryUiFactory.TopLeft(shop, new Vector2(28f, top), new Vector2(340f, height));
-                FitNotificationLabel(purchaseButton, 30f);
+                // Prefer current authored children over stale scene overrides.
+                var authored = parent.Find(name)?.GetComponent<Button>();
+                var legacy = selectionRoot != null ? selectionRoot.transform.Find(name)?.GetComponent<Button>() : null;
+                var button = authored != null ? authored : assigned != null ? assigned : legacy;
+                if (legacy != null && legacy != button) legacy.gameObject.SetActive(false);
+                if (assigned != null && assigned != button) assigned.gameObject.SetActive(false);
+                if (button == null) button = CreatePrivacyButton(name, caption, parent);
+                if (button.transform.parent != parent) button.transform.SetParent(parent, false);
+                button.gameObject.SetActive(true);
+                return button;
             }
-            InventoryUiFactory.TopLeft((RectTransform)offlineNotificationButton.transform,
-                new Vector2(shop != null ? 380f : 28f, top), new Vector2(shop != null ? 432f : 784f, height));
-            InventoryUiFactory.TopLeft((RectTransform)offlineNotificationTestButton.transform,
-                new Vector2(824f, top), new Vector2(148f, height));
-            offlineNotificationLabel = FitNotificationLabel(offlineNotificationButton, 26f);
-            offlineNotificationTestLabel = FitNotificationLabel(offlineNotificationTestButton, 24f);
+            offlineNotificationButton = FindOrCreate(offlineNotificationButton, "OfflineNotification", "オフライン報酬の通知");
+            offlineNotificationTestButton = FindOrCreate(offlineNotificationTestButton, "OfflineNotificationTest", "通知テスト");
+            if (offlineNotificationStatus == null)
+                offlineNotificationStatus = parent.Find("NotificationStatus")?.GetComponent<TMP_Text>();
+            if (offlineNotificationStatus == null)
+            {
+                offlineNotificationStatus = InventoryUiFactory.Text(parent, "NotificationStatus", "通知は端末で許可すると利用できます。",
+                    new Vector2(28f, -1228f), new Vector2(944f, 50f), 24f);
+                if (titleText != null) offlineNotificationStatus.font = titleText.font;
+            }
+            ConfigureOfflineNotificationLayout(parent, purchaseButton, otherButton,
+                offlineNotificationButton, offlineNotificationTestButton, offlineNotificationStatus);
+            offlineNotificationLabel = offlineNotificationButton.GetComponentInChildren<TMP_Text>(true);
+            offlineNotificationTestLabel = offlineNotificationTestButton.GetComponentInChildren<TMP_Text>(true);
             offlineNotificationButton.onClick.AddListener(ToggleOfflineNotification);
             offlineNotificationTestButton.onClick.AddListener(TestOfflineNotification);
             RefreshOfflineNotification();
         }
 
-        private static TMP_Text FitNotificationLabel(Button button, float maxSize)
+        // Also called by the explicit editor placement tool for old unpacked scenes.
+        public static void ConfigureOfflineNotificationLayout(Transform parent, Button shop, Button normalButton,
+            Button notification, Button test, TMP_Text status)
         {
-            var label = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
-            if (label == null) return null;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 16f;
-            label.fontSizeMax = maxSize;
-            var rect = label.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = new Vector2(10f, 12f);
-            rect.offsetMax = new Vector2(-10f, -12f);
-            return label;
+            if (parent == null) return;
+            // Restore the original, centered shop button only if it was
+            // resized by the previous notification-in-shop implementation.
+            if (shop != null && shop.transform is RectTransform shopRect &&
+                Mathf.Approximately(shopRect.sizeDelta.x, 340f) &&
+                Mathf.Approximately(shopRect.anchoredPosition.x, 28f))
+            {
+                InventoryUiFactory.TopLeft(shopRect, new Vector2(140f, shopRect.anchoredPosition.y),
+                    new Vector2(720f, shopRect.sizeDelta.y));
+                var shopLabel = shop.GetComponentInChildren<TMP_Text>(true);
+                if (shopLabel != null)
+                {
+                    shopLabel.enableAutoSizing = true;
+                    shopLabel.fontSizeMin = 24f;
+                    shopLabel.fontSizeMax = 36f;
+                    shopLabel.rectTransform.offsetMin = new Vector2(64f, 18f);
+                    shopLabel.rectTransform.offsetMax = new Vector2(-64f, -18f);
+                }
+            }
+
+            // Make room above the existing BGM/SE controls, without moving
+            // their sliders or the saved-settings status underneath them.
+            string[] rows = { "MaterialLog", "DamageText", "HealingText", "BuffText", "DebuffText", "SkillEffects", "AttackRange" };
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (!(parent.Find(rows[i]) is RectTransform row)) continue;
+                InventoryUiFactory.TopLeft(row, new Vector2(28f, -204f - 130f * i), new Vector2(944f, 120f));
+                if (row.Find("Label") is RectTransform label)
+                    InventoryUiFactory.TopLeft(label, new Vector2(24f, -8f), new Vector2(792f, 48f));
+                if (row.Find("Description") is RectTransform description)
+                    InventoryUiFactory.TopLeft(description, new Vector2(24f, -62f), new Vector2(792f, 44f));
+                if (row.Find("Checkbox") is RectTransform check)
+                    InventoryUiFactory.TopLeft(check, new Vector2(848f, -32f), new Vector2(56f, 56f));
+            }
+
+            void Place(Button button, float x, float width)
+            {
+                if (button == null) return;
+                if (button.transform.parent != parent) button.transform.SetParent(parent, false);
+                InventoryUiFactory.TopLeft((RectTransform)button.transform, new Vector2(x, -1120f), new Vector2(width, 104f));
+                Image image = button.GetComponent<Image>();
+                Image template = normalButton != null ? normalButton.GetComponent<Image>() : null;
+                if (image != null)
+                {
+                    image.sprite = template != null ? template.sprite : null;
+                    image.overrideSprite = null;
+                    image.type = template != null ? template.type : Image.Type.Simple;
+                    image.color = template != null ? template.color : new Color(.21f, .32f, .42f);
+                    image.material = template != null ? template.material : null;
+                    image.preserveAspect = false;
+                    button.targetGraphic = image;
+                }
+                if (normalButton != null)
+                {
+                    button.transition = normalButton.transition;
+                    button.colors = normalButton.colors;
+                    button.spriteState = normalButton.spriteState;
+                }
+                var label = button.GetComponentInChildren<TMP_Text>(true);
+                var templateLabel = normalButton != null ? normalButton.GetComponentInChildren<TMP_Text>(true) : null;
+                if (label == null) return;
+                if (templateLabel != null)
+                {
+                    label.font = templateLabel.font;
+                    label.fontSharedMaterial = templateLabel.fontSharedMaterial;
+                    label.color = templateLabel.color;
+                    label.fontStyle = templateLabel.fontStyle;
+                }
+                else
+                {
+                    label.color = Color.white;
+                    label.fontStyle = FontStyles.Normal;
+                }
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 18f;
+                label.fontSizeMax = 28f;
+                var rect = label.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = new Vector2(10f, 12f);
+                rect.offsetMax = new Vector2(-10f, -12f);
+            }
+            Place(notification, 28f, 650f);
+            Place(test, 690f, 282f);
+            if (status != null)
+            {
+                InventoryUiFactory.TopLeft(status.rectTransform, new Vector2(28f, -1228f), new Vector2(944f, 50f));
+                status.enableAutoSizing = true;
+                status.fontSizeMin = 16f;
+                status.fontSizeMax = 24f;
+            }
         }
 
         private void ToggleOfflineNotification()
@@ -389,14 +472,14 @@ namespace MixMaster.UI
             {
                 OfflineRewardNotification.Disable();
                 RefreshOfflineNotification();
-                if (privacyFeedback != null) privacyFeedback.text = defaultPrivacyFeedback;
+                if (offlineNotificationStatus != null) offlineNotificationStatus.text = "通知は端末で許可すると利用できます。";
                 return;
             }
 
             var manager = FindFirstObjectByType<OfflineRewardManager>();
             if (manager == null || !manager.IsReady)
             {
-                if (privacyFeedback != null) privacyFeedback.text = "記録データを読み込み中です。";
+                if (offlineNotificationStatus != null) offlineNotificationStatus.text = "記録データを読み込み中です。";
                 return;
             }
             notificationRequestPending = true;
@@ -408,16 +491,16 @@ namespace MixMaster.UI
                 notificationRequestPending = false;
                 RefreshOfflineNotification(!allowed);
                 if (allowed) ShowNotificationStatus();
-                else if (privacyFeedback != null)
-                    privacyFeedback.text = "端末の設定から通知を許可してください。";
+                else if (offlineNotificationStatus != null)
+                    offlineNotificationStatus.text = "端末の設定から通知を許可してください。";
             }));
         }
 
         private void TestOfflineNotification()
         {
             bool scheduled = OfflineRewardNotification.ScheduleTest();
-            if (privacyFeedback != null)
-                privacyFeedback.text = scheduled
+            if (offlineNotificationStatus != null)
+                offlineNotificationStatus.text = scheduled
                     ? "通知テストを10秒後に予約しました。"
                     : "端末の通知許可を確認してください。";
             RefreshOfflineNotification();
@@ -445,21 +528,26 @@ namespace MixMaster.UI
 
         private void ShowNotificationStatus()
         {
-            if (privacyFeedback == null || !OfflineRewardNotification.Enabled) return;
+            if (offlineNotificationStatus == null) return;
+            if (!OfflineRewardNotification.Enabled)
+            {
+                offlineNotificationStatus.text = "通知は端末で許可すると利用できます。";
+                return;
+            }
             var manager = FindFirstObjectByType<OfflineRewardManager>();
             if (!OfflineRewardNotification.PermissionGranted)
-                privacyFeedback.text = "端末の設定から通知を許可してください。";
+                offlineNotificationStatus.text = "端末の設定から通知を許可してください。";
             else if (!OfflineRewardNotification.NativeAvailable)
-                privacyFeedback.text = "Editorでは設定のみ確認できます。通知は実機でテストしてください。";
+                offlineNotificationStatus.text = "Editorでは設定のみ確認できます。通知は実機でテストしてください。";
             else if (manager == null || !manager.IsReady ||
                 (manager.LastCompletedProfile?.gains?.Count ?? 0) == 0)
-                privacyFeedback.text = "3分間の記録を採用すると通知を予約できます。";
+                offlineNotificationStatus.text = "3分間の記録を採用すると通知を予約できます。";
             else if (manager.IsInTestMode)
-                privacyFeedback.text = "テストモードでは通常の6時間通知は予約されません。";
+                offlineNotificationStatus.text = "テストモードでは通常の6時間通知は予約されません。";
             else
             {
                 double seconds = OfflineRewardRules.ReminderDelay(manager.PendingReward?.elapsedSeconds ?? 0d);
-                privacyFeedback.text = seconds <= 0d ? "報酬が満杯です。受け取ると次回の通知を予約できます。"
+                offlineNotificationStatus.text = seconds <= 0d ? "報酬が満杯です。受け取ると次回の通知を予約できます。"
                     : $"あと{System.Math.Ceiling(seconds / 60d):N0}分のオフライン時間で通知されます。";
             }
         }
@@ -584,6 +672,8 @@ namespace MixMaster.UI
             EnsureVolumeSliders();
             ShowPage("その他設定", otherSettingsRoot);
             Refresh();
+            RefreshOfflineNotification();
+            ShowNotificationStatus();
             if (musicVolumeSlider == null || effectVolumeSlider == null) return;
             musicVolumeSlider.SetValueWithoutNotify(GameAudio.MusicVolume);
             effectVolumeSlider.SetValueWithoutNotify(GameAudio.EffectVolume);
