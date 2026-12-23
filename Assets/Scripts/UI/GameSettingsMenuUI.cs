@@ -12,6 +12,8 @@ namespace MixMaster.UI
         public const string ResourcePath = "UI/Settings/GameSettingsMenu";
         private const string ContactUrl = "https://x.com/Fireball_srash";
         private const string PrivacyPolicyUrl = "https://keiya810creator-whikura.github.io/MixMaster/privacy/";
+        private const string DiscordUrl = "https://discord.gg/zBPrH2SU";
+        private const string WikiUrl = "https://keiya810creator-whikura.github.io/MixMaster/wiki/";
         private const string MusicCredit = "楽曲提供：魔王魂　様";
 
         [SerializeField] private GameObject selectionRoot, otherSettingsRoot;
@@ -32,6 +34,7 @@ namespace MixMaster.UI
         private Vector2 privacyRowTopLeft, privacyRowSize;
         [SerializeField] private Button offlineNotificationButton;
         [SerializeField] private TMP_Text offlineNotificationStatus;
+        [SerializeField] private Button discordCommunityButton, strategyWikiButton;
         private TMP_Text offlineNotificationLabel;
         private bool notificationRequestPending;
         private GameGuidePanelUI guide;
@@ -55,6 +58,7 @@ namespace MixMaster.UI
             EnsurePurchaseEntry();
             EnsurePrivacyEntries();
             EnsureOfflineNotificationEntry();
+            EnsureCommunityEntries();
             if (recordsButton != null) recordsButton.onClick.AddListener(ShowRecords);
             if (goalsButton != null) goalsButton.onClick.AddListener(ShowGoals);
             if (helpButton != null) helpButton.onClick.AddListener(ShowHelp);
@@ -89,6 +93,8 @@ namespace MixMaster.UI
             UnsubscribeAdPrivacy();
             if (offlineNotificationButton != null)
                 offlineNotificationButton.onClick.RemoveListener(ToggleOfflineNotification);
+            if (discordCommunityButton != null) discordCommunityButton.onClick.RemoveListener(OpenDiscordCommunity);
+            if (strategyWikiButton != null) strategyWikiButton.onClick.RemoveListener(OpenStrategyWiki);
             if (privacyPolicyButton != null) privacyPolicyButton.onClick.RemoveListener(ShowPrivacyPolicy);
             if (adPrivacyButton != null) adPrivacyButton.onClick.RemoveListener(ShowAdPrivacyOptions);
             if (purchaseButton != null) purchaseButton.onClick.RemoveListener(ShowPurchases);
@@ -364,7 +370,7 @@ namespace MixMaster.UI
             if (offlineNotificationStatus == null)
             {
                 offlineNotificationStatus = InventoryUiFactory.Text(parent, "NotificationStatus", "通知は端末で許可すると利用できます。",
-                    new Vector2(28f, -1228f), new Vector2(944f, 50f), 24f);
+                    new Vector2(28f, -1108f), new Vector2(944f, 50f), 24f);
                 if (titleText != null) offlineNotificationStatus.font = titleText.font;
             }
             ConfigureOfflineNotificationLayout(parent, purchaseButton, otherButton,
@@ -373,6 +379,75 @@ namespace MixMaster.UI
             offlineNotificationButton.onClick.AddListener(ToggleOfflineNotification);
             RefreshOfflineNotification();
         }
+
+        // The authored resource prefab exposes the two buttons in Edit Mode.
+        // Older unpacked menus get equivalent standard buttons at runtime.
+        private void EnsureCommunityEntries()
+        {
+            if (otherSettingsRoot == null) return;
+            Transform parent = otherSettingsRoot.transform;
+
+            Button FindOrCreate(Button assigned, string name, string caption)
+            {
+                var authored = parent.Find(name)?.GetComponent<Button>();
+                var button = authored != null ? authored : assigned;
+                if (assigned != null && assigned != button) assigned.gameObject.SetActive(false);
+                if (button == null)
+                    button = CreatePrivacyButton(name, caption, parent);
+                if (button.transform.parent != parent) button.transform.SetParent(parent, false);
+                button.gameObject.SetActive(true);
+                return button;
+            }
+
+            discordCommunityButton = FindOrCreate(discordCommunityButton, "DiscordCommunity", "Discord 公式コミュニティ");
+            strategyWikiButton = FindOrCreate(strategyWikiButton, "StrategyWiki", "公式攻略Wiki");
+
+            ConfigureCommunityButton(discordCommunityButton, "Discord 公式コミュニティ",
+                28f, new Color32(88, 101, 242, 255), Color.white);
+            ConfigureCommunityButton(strategyWikiButton, "公式攻略Wiki",
+                512f, new Color32(230, 179, 77, 255), new Color32(28, 34, 48, 255));
+
+            discordCommunityButton.onClick.RemoveListener(OpenDiscordCommunity);
+            discordCommunityButton.onClick.AddListener(OpenDiscordCommunity);
+            strategyWikiButton.onClick.RemoveListener(OpenStrategyWiki);
+            strategyWikiButton.onClick.AddListener(OpenStrategyWiki);
+        }
+
+        private static void ConfigureCommunityButton(Button button, string caption, float x, Color background, Color foreground)
+        {
+            if (button == null) return;
+            InventoryUiFactory.TopLeft((RectTransform)button.transform, new Vector2(x, -1310f), new Vector2(460f, 96f));
+            var image = button.GetComponent<Image>();
+            if (image != null)
+            {
+                // Retain the standard Settings button shape, not the Shop artwork.
+                image.sprite = null;
+                image.overrideSprite = null;
+                image.type = Image.Type.Simple;
+                image.material = null;
+                image.color = background;
+                button.targetGraphic = image;
+            }
+            button.transition = Selectable.Transition.ColorTint;
+            button.colors = ColorBlock.defaultColorBlock;
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            if (label == null) return;
+            label.text = caption;
+            label.color = foreground;
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 18f;
+            label.fontSizeMax = 28f;
+            label.fontStyle = FontStyles.Bold;
+            label.raycastTarget = false;
+            var rect = label.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(10f, 8f);
+            rect.offsetMax = new Vector2(-10f, -8f);
+        }
+
+        private void OpenDiscordCommunity() => Application.OpenURL(DiscordUrl);
+        private void OpenStrategyWiki() => Application.OpenURL(WikiUrl);
 
         // Also called by the explicit editor placement tool for old unpacked scenes.
         public static void ConfigureOfflineNotificationLayout(Transform parent, Button shop, Button normalButton,
@@ -398,26 +473,26 @@ namespace MixMaster.UI
                 }
             }
 
-            // Make room above the existing BGM/SE controls, without moving
-            // their sliders or the saved-settings status underneath them.
+            // Compact the toggle rows to fit notification, audio and both external links
+            // above the existing bottom navigation without overlapping controls.
             string[] rows = { "MaterialLog", "DamageText", "HealingText", "BuffText", "DebuffText", "SkillEffects", "AttackRange" };
             for (int i = 0; i < rows.Length; i++)
             {
                 if (!(parent.Find(rows[i]) is RectTransform row)) continue;
-                InventoryUiFactory.TopLeft(row, new Vector2(28f, -204f - 130f * i), new Vector2(944f, 120f));
+                InventoryUiFactory.TopLeft(row, new Vector2(28f, -204f - 113f * i), new Vector2(944f, 105f));
                 if (row.Find("Label") is RectTransform label)
-                    InventoryUiFactory.TopLeft(label, new Vector2(24f, -8f), new Vector2(792f, 48f));
+                    InventoryUiFactory.TopLeft(label, new Vector2(24f, -6f), new Vector2(792f, 42f));
                 if (row.Find("Description") is RectTransform description)
-                    InventoryUiFactory.TopLeft(description, new Vector2(24f, -62f), new Vector2(792f, 44f));
+                    InventoryUiFactory.TopLeft(description, new Vector2(24f, -52f), new Vector2(792f, 42f));
                 if (row.Find("Checkbox") is RectTransform check)
-                    InventoryUiFactory.TopLeft(check, new Vector2(848f, -32f), new Vector2(56f, 56f));
+                    InventoryUiFactory.TopLeft(check, new Vector2(848f, -25f), new Vector2(56f, 56f));
             }
 
             void Place(Button button, float x, float width)
             {
                 if (button == null) return;
                 if (button.transform.parent != parent) button.transform.SetParent(parent, false);
-                InventoryUiFactory.TopLeft((RectTransform)button.transform, new Vector2(x, -1120f), new Vector2(width, 104f));
+                InventoryUiFactory.TopLeft((RectTransform)button.transform, new Vector2(x, -1000f), new Vector2(width, 104f));
                 Image image = button.GetComponent<Image>();
                 Image template = normalButton != null ? normalButton.GetComponent<Image>() : null;
                 if (image != null)
@@ -463,7 +538,7 @@ namespace MixMaster.UI
             Place(notification, 28f, 944f);
             if (status != null)
             {
-                InventoryUiFactory.TopLeft(status.rectTransform, new Vector2(28f, -1228f), new Vector2(944f, 50f));
+                InventoryUiFactory.TopLeft(status.rectTransform, new Vector2(28f, -1108f), new Vector2(944f, 50f));
                 status.enableAutoSizing = true;
                 status.fontSizeMin = 16f;
                 status.fontSizeMax = 24f;
@@ -699,19 +774,19 @@ namespace MixMaster.UI
             });
 
             if (saveStatusText != null)
-                InventoryUiFactory.TopLeft(saveStatusText.rectTransform, new Vector2(28f, -1390f), new Vector2(944f, 34f));
+                InventoryUiFactory.TopLeft(saveStatusText.rectTransform, new Vector2(28f, -1262f), new Vector2(944f, 34f));
         }
 
         private Slider CreateVolumeSlider(Transform parent, string name, float x, out TMP_Text label)
         {
             label = InventoryUiFactory.Text(parent, name + "Label", string.Empty,
-                new Vector2(x, -1290f), new Vector2(460f, 34f), 25f);
+                new Vector2(x, -1168f), new Vector2(460f, 34f), 25f);
             if (titleText != null) label.font = titleText.font;
 
             var root = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Slider));
             root.transform.SetParent(parent, false);
             var track = root.GetComponent<Image>();
-            InventoryUiFactory.TopLeft(track.rectTransform, new Vector2(x, -1330f), new Vector2(460f, 46f));
+            InventoryUiFactory.TopLeft(track.rectTransform, new Vector2(x, -1208f), new Vector2(460f, 46f));
             track.color = new Color(.11f, .15f, .21f);
 
             var fillArea = new GameObject("TrackArea", typeof(RectTransform));
