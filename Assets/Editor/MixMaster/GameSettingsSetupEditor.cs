@@ -36,44 +36,42 @@ namespace MixMaster.EditorTools
             if (sourceMenu == null) return;
             var target = new SerializedObject(menu);
             var source = new SerializedObject(sourceMenu);
-            if (target.FindProperty("selectionRoot").objectReferenceValue is not GameObject selection)
+            if (target.FindProperty("otherSettingsRoot").objectReferenceValue is not GameObject other)
                 return;
-
-            var shop = target.FindProperty("purchaseButton").objectReferenceValue as Button;
-            float top = shop != null ? ((RectTransform)shop.transform).anchoredPosition.y : -1262f;
-            float height = shop != null ? ((RectTransform)shop.transform).sizeDelta.y : 120f;
-
-            void SetRect(Button button, float x, float width)
-            {
-                var rect = (RectTransform)button.transform;
-                Undo.RecordObject(rect, "通知ボタンの配置");
-                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-                rect.anchoredPosition = new Vector2(x, top);
-                rect.sizeDelta = new Vector2(width, height);
-                PrefabUtility.RecordPrefabInstancePropertyModifications(rect);
-                var label = button.GetComponentInChildren<TMP_Text>(true);
-                if (label == null) return;
-                Undo.RecordObject(label.rectTransform, "通知ボタンの文字配置");
-                label.rectTransform.anchorMin = Vector2.zero;
-                label.rectTransform.anchorMax = Vector2.one;
-                label.rectTransform.offsetMin = new Vector2(10f, 12f);
-                label.rectTransform.offsetMax = new Vector2(-10f, -12f);
-                PrefabUtility.RecordPrefabInstancePropertyModifications(label.rectTransform);
-            }
+            var selection = target.FindProperty("selectionRoot").objectReferenceValue as GameObject;
 
             Button Bind(string propertyName, string objectName)
             {
                 var property = target.FindProperty(propertyName);
-                var button = property.objectReferenceValue as Button ??
-                    selection.transform.Find(objectName)?.GetComponent<Button>();
+                var assigned = property.objectReferenceValue as Button;
+                var authored = other.transform.Find(objectName)?.GetComponent<Button>();
+                var legacy = selection != null ? selection.transform.Find(objectName)?.GetComponent<Button>() : null;
+                var button = authored != null ? authored : assigned != null ? assigned : legacy;
+                void HideDuplicate(Button duplicate)
+                {
+                    if (duplicate == null || duplicate == button) return;
+                    Undo.RecordObject(duplicate.gameObject, "旧通知ボタンを非表示");
+                    duplicate.gameObject.SetActive(false);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(duplicate.gameObject);
+                }
+                HideDuplicate(legacy);
+                HideDuplicate(assigned);
                 if (button == null)
                 {
                     var template = source.FindProperty(propertyName).objectReferenceValue as Button;
                     if (template == null) return null;
-                    var instance = Object.Instantiate(template.gameObject, selection.transform, false);
+                    var instance = Object.Instantiate(template.gameObject, other.transform, false);
                     instance.name = objectName;
                     Undo.RegisterCreatedObjectUndo(instance, "通知ボタンを配置");
                     button = instance.GetComponent<Button>();
+                }
+                if (button.transform.parent != other.transform)
+                    Undo.SetTransformParent(button.transform, other.transform, "通知ボタンをその他設定へ移動");
+                if (!button.gameObject.activeSelf)
+                {
+                    Undo.RecordObject(button.gameObject, "通知ボタンを表示");
+                    button.gameObject.SetActive(true);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(button.gameObject);
                 }
                 property.objectReferenceValue = button;
                 return button;
@@ -81,9 +79,30 @@ namespace MixMaster.EditorTools
 
             var notification = Bind("offlineNotificationButton", "OfflineNotification");
             var test = Bind("offlineNotificationTestButton", "OfflineNotificationTest");
-            if (shop != null) SetRect(shop, 28f, 340f);
-            if (notification != null) SetRect(notification, shop != null ? 380f : 28f, shop != null ? 432f : 784f);
-            if (test != null) SetRect(test, 824f, 148f);
+            var statusProperty = target.FindProperty("offlineNotificationStatus");
+            var status = statusProperty.objectReferenceValue as TMP_Text ??
+                other.transform.Find("NotificationStatus")?.GetComponent<TMP_Text>();
+            if (status == null && source.FindProperty("offlineNotificationStatus").objectReferenceValue is TMP_Text templateStatus)
+            {
+                var instance = Object.Instantiate(templateStatus.gameObject, other.transform, false);
+                instance.name = "NotificationStatus";
+                Undo.RegisterCreatedObjectUndo(instance, "通知状態の表示を配置");
+                status = instance.GetComponent<TMP_Text>();
+            }
+            statusProperty.objectReferenceValue = status;
+            var shop = target.FindProperty("purchaseButton").objectReferenceValue as Button;
+            var normal = target.FindProperty("otherButton").objectReferenceValue as Button;
+
+            // Record the layout and styling changes as one undoable editor operation.
+            var affected = new System.Collections.Generic.List<Object>();
+            affected.AddRange(other.GetComponentsInChildren<Component>(true));
+            if (shop != null) affected.AddRange(shop.GetComponentsInChildren<Component>(true));
+            affected.RemoveAll(obj => obj == null);
+            Undo.RecordObjects(affected.ToArray(), "その他設定に通知設定を配置");
+            GameSettingsMenuUI.ConfigureOfflineNotificationLayout(other.transform, shop, normal, notification, test, status);
+            foreach (Object obj in affected)
+                if (obj != null && PrefabUtility.IsPartOfPrefabInstance(obj))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(obj);
             target.ApplyModifiedProperties();
         }
 
