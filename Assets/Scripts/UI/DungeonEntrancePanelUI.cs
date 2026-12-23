@@ -76,6 +76,7 @@ namespace MixMaster.UI
                 return;
             ExpandLegacyCard();
             EnsureResearchRow();
+            ResizeUpgradeButtons();
             HoldToUpgradeButton.Attach(
                 upgradeButton, TryUpgradeTitleRate, SaveUpgradeProgress);
             challengeButton.onClick.AddListener(Challenge);
@@ -93,6 +94,38 @@ namespace MixMaster.UI
                     altar != null ? altar.GetDungeonUpgradeLevel(currentMapId, type) : 0));
             }
             buttonsWired = true;
+        }
+
+        private void ResizeUpgradeButtons()
+        {
+            // The title-rate button spans the card width. Grow its height
+            // into the existing gap above the upgrade list.
+            if (upgradeButton.transform is RectTransform titleRect)
+                titleRect.sizeDelta = new Vector2(titleRect.sizeDelta.x,
+                    Mathf.Max(titleRect.sizeDelta.y, 72f));
+
+            foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
+            {
+                if (row?.upgradeButton == null ||
+                    !(row.upgradeButton.transform is RectTransform buttonRect))
+                    continue;
+
+                // Row buttons are right/top anchored; keep the right edge
+                // and grow left/down without touching the applied-level controls.
+                buttonRect.sizeDelta = new Vector2(Mathf.Max(buttonRect.sizeDelta.x, 180f),
+                    Mathf.Max(buttonRect.sizeDelta.y, 62f));
+
+                // Give the cost label the remaining width, including on narrow screens.
+                if (row.cost != null && row.cost.transform.parent == buttonRect.parent)
+                {
+                    RectTransform cost = row.cost.rectTransform;
+                    cost.anchorMin = new Vector2(0f, cost.anchorMin.y);
+                    cost.anchorMax = new Vector2(1f, cost.anchorMax.y);
+                    cost.offsetMin = new Vector2(12f, cost.offsetMin.y);
+                    cost.offsetMax = new Vector2(-Mathf.Max(204f, buttonRect.sizeDelta.x + 24f),
+                        cost.offsetMax.y);
+                }
+            }
         }
 
         private void ExpandLegacyCard()

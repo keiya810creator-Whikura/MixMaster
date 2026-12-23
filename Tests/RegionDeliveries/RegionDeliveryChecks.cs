@@ -23,7 +23,7 @@ internal static class RegionDeliveryChecks
             CatalogAndBonusIds, RegionalMaterials, MixedDonation, InvalidRequests,
             InventoryCapAndInstallments, ExactThresholdAndRepeat, DraftEntryAllAndClear, SaveFailureAndRetry,
             OldSaveRoundTrip, DuplicateAndInvalidSaveEntries, ReentrantSave, RefreshEffectiveStats,
-            FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing,
+            FlatMaterialBonuses, DamageRolesAndStacking, UpgradePricing, RelativeEquipmentDropChance,
             GiantFieldChecks.Run,
             AltarChances, FieldRespawnSkipsStrongEnemies, DeathPenalty, ChildBreedingBonuses,
             FarmXpRemainder, FarmExperienceBonus, FarmUpgradeRequiresThousandLv10Wins, RaidCounterResumes,
@@ -36,6 +36,27 @@ internal static class RegionDeliveryChecks
         }
         Console.WriteLine(tests.Length + " tests passed.");
         return 0;
+    }
+
+    private static void RelativeEquipmentDropChance()
+    {
+        const double basis = 0.0005d;
+        void Near(double expected, double bonus) =>
+            True(Math.Abs(expected - DungeonUpgradeBalance.NormalEquipmentChance(basis, bonus)) < 1e-12);
+
+        Near(basis, 0d);
+        Near(0.000503d, 0.6d);
+        Near(0.000601d, 20.2d);
+        Near(0.000904d, 20.2d * 4d);
+        Near(0.001d, 100d);
+        Near(0d, -100d);
+        Near(0d, -1000d);
+        Near(basis, double.NaN);
+        Near(1d, double.MaxValue);
+        Near(1d, double.PositiveInfinity);
+        Equal(0d, DungeonUpgradeBalance.NormalEquipmentChance(0d, double.PositiveInfinity));
+        Equal(0d, DungeonUpgradeBalance.NormalEquipmentChance(double.NaN, 50d));
+        Equal(1d, DungeonUpgradeBalance.NormalEquipmentChance(1d, 10d));
     }
 
     private static void EquipmentCollectionTransfers()

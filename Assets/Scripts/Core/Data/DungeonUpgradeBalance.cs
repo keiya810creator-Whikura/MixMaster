@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace MixMaster.Core
@@ -17,6 +18,17 @@ namespace MixMaster.Core
 
     public static class DungeonUpgradeBalance
     {
+        // EquipmentDrop passives increase the base chance relatively, not in
+        // percentage points. Sum the party bonuses before applying this multiplier.
+        internal static double NormalEquipmentChance(double baseChance, double partyBonusPercent)
+        {
+            if (double.IsNaN(baseChance) || baseChance <= 0d) return 0d;
+            if (double.IsNaN(partyBonusPercent)) partyBonusPercent = 0d;
+            double multiplier = Math.Max(0d, 1d + partyBonusPercent / 100d);
+            if (multiplier <= 0d) return 0d;
+            return Math.Min(1d, Math.Min(1d, baseChance) * multiplier);
+        }
+
         public static readonly DungeonUpgradeType[] All =
         {
             DungeonUpgradeType.MidBossEquipment,
