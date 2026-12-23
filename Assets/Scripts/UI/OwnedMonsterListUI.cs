@@ -84,7 +84,7 @@ namespace MixMaster.UI
         {
             var options = new List<string>(InventoryProtectionIcons.CombinedStatFilterLabels)
             {
-                "称号有り", "称号なし", "Lv20以上", "Lv20未満"
+                "称号有り", "称号なし", $"Lv{BreedingManager.MinimumParentLevel}以上", $"Lv{BreedingManager.MinimumParentLevel}未満"
             };
             return options.ToArray();
         }
@@ -94,8 +94,8 @@ namespace MixMaster.UI
             bool titled = !string.IsNullOrWhiteSpace(record.titleId);
             if (filter == MonsterFilterOptions.Length - 4) return titled;
             if (filter == MonsterFilterOptions.Length - 3) return !titled;
-            if (filter == MonsterFilterOptions.Length - 2) return record.level >= 20;
-            if (filter == MonsterFilterOptions.Length - 1) return record.level < 20;
+            if (filter == MonsterFilterOptions.Length - 2) return record.level >= BreedingManager.MinimumParentLevel;
+            if (filter == MonsterFilterOptions.Length - 1) return record.level < BreedingManager.MinimumParentLevel;
             return InventoryProtectionIcons.MatchesCombinedStatFilter(
                 filter, record.isFavorite, record.isLocked);
         }

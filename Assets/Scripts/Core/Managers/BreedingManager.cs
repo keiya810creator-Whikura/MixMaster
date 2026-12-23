@@ -40,7 +40,7 @@ namespace MixMaster.Core
         [Header("Breeding")]
         [SerializeField] private int averageCorrection;
 
-        public const int MinimumParentLevel = 20;
+        public const int MinimumParentLevel = 10;
         public const int BaseSuccessPercent = 80;
         public const int BonusPercentPerStep = 2;
         public const int RewardedAdBonusPercent = 15;
