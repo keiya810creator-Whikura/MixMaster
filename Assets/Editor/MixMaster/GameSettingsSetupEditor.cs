@@ -18,6 +18,7 @@ namespace MixMaster.EditorTools
             {
                 BindPurchaseButton(existing, prefab);
                 BindNotificationButtons(existing, prefab);
+                BindCommunityButtons(existing, prefab);
                 Selection.activeGameObject = existing.gameObject;
                 return;
             }
@@ -113,6 +114,59 @@ namespace MixMaster.EditorTools
             affected.RemoveAll(obj => obj == null);
             Undo.RecordObjects(affected.ToArray(), "その他設定に通知設定を配置");
             GameSettingsMenuUI.ConfigureOfflineNotificationLayout(other.transform, shop, normal, notification, status);
+            foreach (Object obj in affected)
+                if (obj != null && PrefabUtility.IsPartOfPrefabInstance(obj))
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(obj);
+            target.ApplyModifiedProperties();
+        }
+
+        private static void BindCommunityButtons(GameSettingsMenuUI menu, GameObject prefab)
+        {
+            var sourceMenu = prefab != null ? prefab.GetComponent<GameSettingsMenuUI>() : null;
+            if (sourceMenu == null) return;
+            var target = new SerializedObject(menu);
+            var source = new SerializedObject(sourceMenu);
+            if (target.FindProperty("selectionRoot").objectReferenceValue is not GameObject selection)
+                return;
+            var other = target.FindProperty("otherSettingsRoot").objectReferenceValue as GameObject;
+
+            void Bind(string propertyName, string objectName)
+            {
+                var property = target.FindProperty(propertyName);
+                var assigned = property.objectReferenceValue as Button;
+                var authored = selection.transform.Find(objectName)?.GetComponent<Button>();
+                var legacy = other != null ? other.transform.Find(objectName)?.GetComponent<Button>() : null;
+                var button = authored != null ? authored : assigned != null ? assigned : legacy;
+                foreach (Button duplicate in new[] { assigned, legacy })
+                {
+                    if (duplicate == null || duplicate == button || !duplicate.gameObject.activeSelf) continue;
+                    Undo.RecordObject(duplicate.gameObject, "旧コミュニティボタンを非表示");
+                    duplicate.gameObject.SetActive(false);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(duplicate.gameObject);
+                }
+                if (button == null)
+                {
+                    if (source.FindProperty(propertyName).objectReferenceValue is not Button template) return;
+                    var instance = Object.Instantiate(template.gameObject, selection.transform, false);
+                    instance.name = objectName;
+                    Undo.RegisterCreatedObjectUndo(instance, "コミュニティボタンを配置");
+                    button = instance.GetComponent<Button>();
+                }
+                if (button.transform.parent != selection.transform)
+                    Undo.SetTransformParent(button.transform, selection.transform, "コミュニティボタンを設定トップへ移動");
+                Undo.RecordObject(button.gameObject, "コミュニティボタンを表示");
+                button.gameObject.SetActive(true);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(button.gameObject);
+                property.objectReferenceValue = button;
+            }
+
+            Bind("discordCommunityButton", "DiscordCommunity");
+            Bind("strategyWikiButton", "StrategyWiki");
+            var affected = new System.Collections.Generic.List<Object>();
+            affected.AddRange(selection.GetComponentsInChildren<Component>(true));
+            affected.RemoveAll(obj => obj == null);
+            Undo.RecordObjects(affected.ToArray(), "設定トップを整列");
+            GameSettingsMenuUI.ConfigureSelectionLayout(selection.transform);
             foreach (Object obj in affected)
                 if (obj != null && PrefabUtility.IsPartOfPrefabInstance(obj))
                     PrefabUtility.RecordPrefabInstancePropertyModifications(obj);
