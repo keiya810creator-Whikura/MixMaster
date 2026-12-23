@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using MixMaster.Core;
 using MixMaster.World;
@@ -48,6 +49,26 @@ namespace MixMaster.UI
         [SerializeField] private Button materialBMinusButton;
         [SerializeField] private TMP_Text selectionHeader;
         private Toggle recipeOnlyToggle;
+        [SerializeField] private Toggle newMonsterToggle;
+        private TMP_Text newMonsterToggleLabel;
+        private Coroutine discoverySearch;
+        private readonly BreedingDiscoveryPriority<OwnedMonsterRecord> discovery =
+            new BreedingDiscoveryPriority<OwnedMonsterRecord>();
+        private readonly Dictionary<OwnedMonsterRecord, string> discoveryTypes =
+            new Dictionary<OwnedMonsterRecord, string>();
+        private readonly Dictionary<(string, string), string> discoveryChildren =
+            new Dictionary<(string, string), string>();
+        private Color parentABackground, parentBBackground;
+        private bool parentColorsCaptured;
+        private static readonly Color[] DiscoveryColors =
+        {
+            new Color(0.16f, 0.44f, 0.31f),
+            new Color(0.24f, 0.37f, 0.54f),
+            new Color(0.43f, 0.28f, 0.43f),
+            new Color(0.46f, 0.36f, 0.16f),
+            new Color(0.19f, 0.43f, 0.47f),
+            new Color(0.48f, 0.25f, 0.22f)
+        };
         [SerializeField] private Toggle individualValuesToggle;
         [SerializeField] private TMP_Dropdown sortDropdown;
         [SerializeField] private TMP_Dropdown statFilterDropdown;
@@ -118,7 +139,15 @@ namespace MixMaster.UI
         private void OnDisable()
         {
             confirmationVersion++;
-            if (monsterManager != null) monsterManager.MonsterLeveledUp -= HandleParentLevelUp;
+            CancelDiscoverySearch();
+            discoveryChildren.Clear();
+            discoveryTypes.Clear();
+            discovery.Clear();
+            if (monsterManager != null)
+            {
+                monsterManager.MonsterLeveledUp -= HandleParentLevelUp;
+                monsterManager.AcquisitionHistoryChanged -= HandleAcquisitionChanged;
+            }
         }
 
         /// <summary>
@@ -158,9 +187,15 @@ namespace MixMaster.UI
         {
             WireButtons();
             EnsureRecipeFilter();
+            EnsureNewMonsterToggle();
             if (recipeOnlyToggle != null) recipeOnlyToggle.SetIsOnWithoutNotify(false);
+            if (newMonsterToggle != null) newMonsterToggle.SetIsOnWithoutNotify(false);
             EnsureReferences();
-            if (monsterManager != null) monsterManager.MonsterLeveledUp += HandleParentLevelUp;
+            if (monsterManager != null)
+            {
+                monsterManager.MonsterLeveledUp += HandleParentLevelUp;
+                monsterManager.AcquisitionHistoryChanged += HandleAcquisitionChanged;
+            }
             parentAUniqueId = null;
             parentBUniqueId = null;
             previewChild = null;
@@ -190,6 +225,31 @@ namespace MixMaster.UI
                 "RecipeOnlyToggle", "レシピ候補のみ", 185f);
             recipeOnlyToggle.onValueChanged.AddListener(_ => HandleFilterChanged(0));
         }
+
+        private void EnsureNewMonsterToggle()
+        {
+            if (newMonsterToggle == null && selectionHeader != null)
+            {
+                Transform header = selectionHeader.transform.parent;
+                newMonsterToggle = header.Find("NewMonsterToggle")?.GetComponent<Toggle>();
+                if (newMonsterToggle == null)
+                    newMonsterToggle = CreateIndividualValuesToggle(header,
+                        "NewMonsterToggle", "新モンスター", 185f);
+            }
+            if (newMonsterToggle == null) return;
+            newMonsterToggle.onValueChanged.RemoveListener(HandleNewMonsterToggle);
+            newMonsterToggle.onValueChanged.AddListener(HandleNewMonsterToggle);
+            newMonsterToggleLabel = newMonsterToggle.GetComponentInChildren<TMP_Text>(true);
+        }
+
+        private void HandleNewMonsterToggle(bool enabled) => HandleFilterChanged(0);
+
+        private void HandleAcquisitionChanged()
+        {
+            if (NewMonsterMode && isActiveAndEnabled) RefreshAll();
+        }
+
+        private bool NewMonsterMode => newMonsterToggle != null && newMonsterToggle.isOn;
 
         private OwnedMonsterRecord SingleSelectedParent()
         {
@@ -456,6 +516,7 @@ namespace MixMaster.UI
             materialStepsA = 0;
             materialStepsB = 0;
             InvalidatePreview();
+            if (NewMonsterMode) page = 0;
             RefreshAll();
             if (listScroll != null)
                 listScroll.verticalNormalizedPosition = 1f;
@@ -830,7 +891,7 @@ namespace MixMaster.UI
                 parentBDetailButton.interactable = b != null;
             if (selectionHeader != null)
                 selectionHeader.text = (selectingParent == 0 ? "親A" : "親B") +
-                    "を選択（各個体をタップ）";
+                    (newMonsterToggle != null ? "を選択" : "を選択（各個体をタップ）");
             if (previewButton != null)
                 previewButton.interactable =
                     !string.IsNullOrEmpty(parentAUniqueId) &&
@@ -844,13 +905,20 @@ namespace MixMaster.UI
                 recipeOnlyToggle.gameObject.SetActive(available);
                 if (!available) recipeOnlyToggle.SetIsOnWithoutNotify(false);
             }
+            CancelDiscoverySearch();
+            discoveryTypes.Clear();
+            discovery.Clear();
+            RestoreParentColors();
             BuildCandidateSnapshot();
+            if (NewMonsterMode && breedingManager != null && monsterManager != null)
+                discoverySearch = StartCoroutine(PrioritizeNewMonsters());
             RefreshCandidateRows();
         }
 
         private void HandleParentLevelUp(OwnedMonsterRecord monster)
         {
-            if (monster.uniqueId == parentAUniqueId || monster.uniqueId == parentBUniqueId)
+            if (monster.uniqueId == parentAUniqueId || monster.uniqueId == parentBUniqueId ||
+                (NewMonsterMode && monster.level == MinimumParentLevel))
                 RefreshAll();
         }
 
@@ -1040,6 +1108,153 @@ namespace MixMaster.UI
                 Mathf.Max(0, (candidates.Count - 1) / PageSize));
         }
 
+        private bool IsEligibleForDiscovery(OwnedMonsterRecord record) =>
+            record != null && !string.IsNullOrEmpty(record.monsterId) &&
+            record.level >= MinimumParentLevel &&
+            !monsterManager.IsProtectedFromConsumption(record) &&
+            !BreedingManager.IsRaidBoss(record.monsterId);
+
+        private string DiscoveryType(OwnedMonsterRecord record)
+        {
+            if (discoveryTypes.TryGetValue(record, out string key)) return key;
+            // Only a same-species raid-baby pair depends on individual ancestry.
+            // Separate fully qualified babies from ordinary copies.
+            bool lineage = BreedingManager.IsRaidBaby(record.monsterId);
+            for (int i = 0; lineage && i < 2; i++)
+                lineage = string.Equals(record.GetAncestor(i)?.monsterId, record.monsterId,
+                    StringComparison.OrdinalIgnoreCase);
+            key = record.monsterId.ToUpperInvariant() + (lineage ? ":LINEAGE" : "");
+            discoveryTypes.Add(record, key);
+            return key;
+        }
+
+        private bool ProducesUnacquiredMonster(OwnedMonsterRecord a, OwnedMonsterRecord b)
+        {
+            if (!IsEligibleForDiscovery(a) || !IsEligibleForDiscovery(b) ||
+                a.uniqueId == b.uniqueId ||
+                monsterManager.FindOwnedMonster(a.uniqueId) != a ||
+                monsterManager.FindOwnedMonster(b.uniqueId) != b) return false;
+            string first = DiscoveryType(a), second = DiscoveryType(b);
+            if (string.CompareOrdinal(first, second) > 0)
+                (first, second) = (second, first);
+            var key = (first, second);
+            if (!discoveryChildren.TryGetValue(key, out string childId))
+            {
+                childId = breedingManager.TryPreviewOwned(a.uniqueId, b.uniqueId,
+                    out MonsterSO child, out _, out _) ? child.monsterId : null;
+                // Cache only successful deterministic predictions, with a
+                // bound to avoid excessive memory use on late-game inventories.
+                if (childId != null && discoveryChildren.Count < 32768)
+                    discoveryChildren[key] = childId;
+            }
+            // Acquisition history is deliberately evaluated live, not cached.
+            return !string.IsNullOrEmpty(childId) && !monsterManager.HasAcquiredMonster(childId);
+        }
+
+        private void CancelDiscoverySearch()
+        {
+            if (discoverySearch != null)
+            {
+                StopCoroutine(discoverySearch);
+                discoverySearch = null;
+            }
+            if (newMonsterToggleLabel != null) newMonsterToggleLabel.text = "新モンスター";
+        }
+
+        private bool HasUnacquiredSpecies()
+        {
+            if (monsterCatalog == null || monsterCatalog.Monsters == null) return true;
+            foreach (MonsterSO species in monsterCatalog.Monsters)
+                if (species != null && !string.IsNullOrEmpty(species.monsterId) &&
+                    !monsterManager.HasAcquiredMonster(species.monsterId))
+                    return true;
+            return false;
+        }
+
+        private IEnumerator PrioritizeNewMonsters()
+        {
+            var eligible = candidates.FindAll(IsEligibleForDiscovery);
+            // When replacing/selecting either slot, match the fixed opposite
+            // parent (also when both slots have already been selected).
+            string fixedId = selectingParent == 0 ? parentBUniqueId : parentAUniqueId;
+            OwnedMonsterRecord fixedParent = monsterManager.FindOwnedMonster(fixedId);
+            if (newMonsterToggleLabel != null) newMonsterToggleLabel.text = "検索中…";
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var plan = new BreedingDiscoveryPriority<OwnedMonsterRecord>();
+            if (fixedParent != null)
+            {
+                if (IsEligibleForDiscovery(fixedParent))
+                    foreach (OwnedMonsterRecord candidate in eligible)
+                    {
+                        if (ProducesUnacquiredMonster(fixedParent, candidate))
+                            plan.SetPartner(candidate);
+                        if (timer.ElapsedMilliseconds >= 6)
+                        {
+                            yield return null;
+                            timer.Restart();
+                        }
+                    }
+            }
+            else if (HasUnacquiredSpecies())
+            {
+                // Group by result-affecting species/lineage rather than trying
+                // every individual pair. Slice expensive searches across frames.
+                foreach (int _ in plan.Scan(eligible, DiscoveryType, ProducesUnacquiredMonster))
+                {
+                    if (timer.ElapsedMilliseconds >= 6)
+                    {
+                        yield return null;
+                        timer.Restart();
+                    }
+                }
+            }
+
+            // Publish atomically, so paging never observes an incomplete plan.
+            discovery.CopyFrom(plan);
+            discovery.Promote(candidates);
+            page = 0;
+            ApplyDiscoveryParentColors(fixedParent);
+            if (newMonsterToggleLabel != null) newMonsterToggleLabel.text = "新モンスター";
+            RefreshCandidateRows();
+            if (listScroll != null) listScroll.verticalNormalizedPosition = 1f;
+            discoverySearch = null;
+        }
+
+        private void RestoreParentColors()
+        {
+            Image a = parentAButton != null ? parentAButton.GetComponent<Image>() : null;
+            Image b = parentBButton != null ? parentBButton.GetComponent<Image>() : null;
+            if (!parentColorsCaptured && a != null && b != null)
+            {
+                parentABackground = a.color;
+                parentBBackground = b.color;
+                parentColorsCaptured = true;
+            }
+            if (parentColorsCaptured)
+            {
+                if (a != null) a.color = parentABackground;
+                if (b != null) b.color = parentBBackground;
+            }
+        }
+
+        private void ApplyDiscoveryParentColors(OwnedMonsterRecord fixedParent)
+        {
+            if (!IsEligibleForDiscovery(fixedParent)) return;
+            Button fixedButton = selectingParent == 0 ? parentBButton : parentAButton;
+            Button otherButton = selectingParent == 0 ? parentAButton : parentBButton;
+            Image fixedImage = fixedButton != null ? fixedButton.GetComponent<Image>() : null;
+            if (fixedImage != null && discovery.Matches.Count > 0) fixedImage.color = DiscoveryColors[0];
+            OwnedMonsterRecord other = monsterManager.FindOwnedMonster(
+                selectingParent == 0 ? parentAUniqueId : parentBUniqueId);
+            if (other != null && IsEligibleForDiscovery(other) &&
+                ProducesUnacquiredMonster(fixedParent, other))
+            {
+                if (fixedImage != null) fixedImage.color = DiscoveryColors[0];
+                Image otherImage = otherButton != null ? otherButton.GetComponent<Image>() : null;
+                if (otherImage != null) otherImage.color = DiscoveryColors[0];
+            }
+        }
+
         private static (string label, string color, Color background) GetRecipeVisuals(
             BreedingRecipeKind kind)
         {
@@ -1125,6 +1340,11 @@ namespace MixMaster.UI
                 string header = titlePrefix + name + " Lv." + levelLabel + status;
                 if (hasRecipe)
                     header += "\n" + FormatRecipeKind(recipeKind);
+                bool newCandidate = discovery.Matches.TryGetValue(record, out int pairNumber);
+                if (newCandidate)
+                    header += pairNumber == BreedingDiscoveryPriority<OwnedMonsterRecord>.SharedPartner
+                        ? "\n<color=#FFE24A>NEW候補（相手は選択後）</color>"
+                        : $"\n<color=#FFE24A>NEW候補 #{pairNumber}</color>";
                 string sortMetric = sortedStat == InventoryStat.All
                     ? string.Empty
                     : InventorySortVisuals.SortMetricLine(sortedStat,
@@ -1155,6 +1375,8 @@ namespace MixMaster.UI
                     rowHeight += 32f;
                 if (hasRecipe)
                     rowHeight += 32f;
+                if (newCandidate)
+                    rowHeight += 32f;
                 row.button.GetComponent<LayoutElement>().preferredHeight = rowHeight;
                 row.label.GetComponent<LayoutElement>().preferredHeight =
                     rowHeight - 18f;
@@ -1162,9 +1384,13 @@ namespace MixMaster.UI
                     ? (species.icon != null ? species.icon : species.sprite) : null);
                 row.button.interactable =
                     !tooLow && !protectedMonster && !sameAsOtherParent && !raidBoss;
-                row.button.GetComponent<Image>().color = selected
-                    ? new Color(0.24f, 0.47f, 0.37f, 1f)
-                    : GetRecipeVisuals(recipeKind).background;
+                row.button.GetComponent<Image>().color = newCandidate
+                    ? pairNumber == BreedingDiscoveryPriority<OwnedMonsterRecord>.SharedPartner
+                        ? new Color(0.32f, 0.35f, 0.26f)
+                        : DiscoveryColors[(pairNumber - 1) % DiscoveryColors.Length]
+                    : selected
+                        ? new Color(0.24f, 0.47f, 0.37f, 1f)
+                        : GetRecipeVisuals(recipeKind).background;
                 string capturedId = record.uniqueId;
                 row.button.onClick.RemoveAllListeners();
                 row.button.onClick.AddListener(() => SelectCandidate(capturedId));
@@ -1330,6 +1556,8 @@ namespace MixMaster.UI
             panel.selectionHeader.alignment = TextAlignmentOptions.MidlineLeft;
             panel.individualValuesToggle = CreateIndividualValuesToggle(
                 selectionBar.transform);
+            panel.newMonsterToggle = CreateIndividualValuesToggle(selectionBar.transform,
+                "NewMonsterToggle", "新モンスター", 185f);
 
             // TMP dropdown templates are pre-generated by the editor baker,
             // using the same definitions as the owned monster inventory.

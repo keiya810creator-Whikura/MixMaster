@@ -17,6 +17,21 @@ namespace MixMaster.UI
         private static readonly Regex LegacyPercentagePoints = new Regex(
             @"(属性耐性|会心率|ドロップ率|配合成功率|ファームの経験値(?:獲得|受取|配分)率)(が?\s*[+＋−-]?\s*[0-9０-９]+(?:[.．][0-9０-９]+)?)\s*ポイント");
 
+        // Preserve old imported data and describe the new relative drop bonus at
+        // display time (including unique-skill descriptions written in points).
+        private static readonly Regex LegacyEquipmentDropPoints = new Regex(
+            @"装備ドロップ率が\s*([0-9０-９]+(?:[.．][0-9０-９]+)?)\s*ポイント上がる");
+        private static readonly Regex EquipmentDropPercent = new Regex(
+            @"装備ドロップ率([+＋]\s*[0-9０-９]+(?:[.．][0-9０-９]+)?[%％])");
+
+        private static string DisplaySkillDescription(string description)
+        {
+            string text = LegacyEquipmentDropPoints.Replace(description.Trim(),
+                "装備ドロップ率が基礎確率に対して$1%増える");
+            text = EquipmentDropPercent.Replace(text, "装備ドロップ率（基礎確率に対する補正）$1");
+            return LegacyPercentagePoints.Replace(text, "$1$2%");
+        }
+
         public static string Name(string displayName, string id) =>
             string.IsNullOrWhiteSpace(displayName) ? id ?? "未登録" : displayName;
 
@@ -221,7 +236,7 @@ namespace MixMaster.UI
             }
 
             if (!string.IsNullOrWhiteSpace(skill.description))
-                text.Append('\n').Append(LegacyPercentagePoints.Replace(skill.description.Trim(), "$1$2%"));
+                text.Append('\n').Append(DisplaySkillDescription(skill.description));
 
             double enhancementMultiplier = SkillEnhancementRules.Multiplier(enhancementRank);
             if (enhancementRank > 0)
@@ -434,7 +449,7 @@ namespace MixMaster.UI
                 {
                     SkillPassiveType.CriticalRate => ("%", null, false),
                     SkillPassiveType.MaterialDrop => ("%", "装備した本人がとどめを刺した際の素材に適用", false),
-                    SkillPassiveType.EquipmentDrop => ("%", "ダンジョンの通常敵から装備が落ちる確率に加算", true),
+                    SkillPassiveType.EquipmentDrop => ("%", "ダンジョンの通常敵から装備が落ちる基礎確率に（1＋合計補正率÷100）を掛ける（上限100%）", true),
                     SkillPassiveType.BreedingChance => ("%", "配合の成功率に加算（上限100%）", true),
                     SkillPassiveType.WeaponCount => ("個", "ダンジョンのボスから確定入手できる装備を追加", true),
                     SkillPassiveType.TitleRolls => ("回", "モンスター捕獲時、称号が付くまでの抽選機会を追加", true),

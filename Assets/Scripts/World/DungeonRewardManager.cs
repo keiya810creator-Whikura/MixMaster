@@ -282,7 +282,9 @@ namespace MixMaster.World
                 !dungeon.IsDungeonActive)
                 return;
 
-            if (UnityEngine.Random.value >= Mathf.Clamp01(normalEquipmentDropChance+(float)(SkillProgressionManager.PartyBonus(SkillPassiveType.EquipmentDrop)/100)))
+            double chance = DungeonUpgradeBalance.NormalEquipmentChance(normalEquipmentDropChance,
+                SkillProgressionManager.PartyBonus(SkillPassiveType.EquipmentDrop));
+            if (chance < 1d && UnityEngine.Random.value >= chance)
                 return;
 
             EquipmentSO reward = RollEquipmentDefinition();
