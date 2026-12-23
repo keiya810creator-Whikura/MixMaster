@@ -30,9 +30,9 @@ namespace MixMaster.UI
         private TMP_Text privacyPageFeedback;
         private RewardedAdManager adPrivacyManager;
         private Vector2 privacyRowTopLeft, privacyRowSize;
-        [SerializeField] private Button offlineNotificationButton, offlineNotificationTestButton;
+        [SerializeField] private Button offlineNotificationButton;
         [SerializeField] private TMP_Text offlineNotificationStatus;
-        private TMP_Text offlineNotificationLabel, offlineNotificationTestLabel;
+        private TMP_Text offlineNotificationLabel;
         private bool notificationRequestPending;
         private GameGuidePanelUI guide;
         private bool opened;
@@ -89,8 +89,6 @@ namespace MixMaster.UI
             UnsubscribeAdPrivacy();
             if (offlineNotificationButton != null)
                 offlineNotificationButton.onClick.RemoveListener(ToggleOfflineNotification);
-            if (offlineNotificationTestButton != null)
-                offlineNotificationTestButton.onClick.RemoveListener(TestOfflineNotification);
             if (privacyPolicyButton != null) privacyPolicyButton.onClick.RemoveListener(ShowPrivacyPolicy);
             if (adPrivacyButton != null) adPrivacyButton.onClick.RemoveListener(ShowAdPrivacyOptions);
             if (purchaseButton != null) purchaseButton.onClick.RemoveListener(ShowPurchases);
@@ -350,7 +348,17 @@ namespace MixMaster.UI
                 return button;
             }
             offlineNotificationButton = FindOrCreate(offlineNotificationButton, "OfflineNotification", "オフライン報酬の通知");
-            offlineNotificationTestButton = FindOrCreate(offlineNotificationTestButton, "OfflineNotificationTest", "通知テスト");
+            // Do not expose the temporary test button in release UI. Old
+            // unpacked settings objects can still contain the previous node.
+            foreach (Transform page in new[] { parent, selectionRoot != null ? selectionRoot.transform : null })
+            {
+                if (page == null) continue;
+                for (int i = 0; i < page.childCount; i++)
+                {
+                    Transform child = page.GetChild(i);
+                    if (child.name == "OfflineNotificationTest") child.gameObject.SetActive(false);
+                }
+            }
             if (offlineNotificationStatus == null)
                 offlineNotificationStatus = parent.Find("NotificationStatus")?.GetComponent<TMP_Text>();
             if (offlineNotificationStatus == null)
@@ -360,17 +368,15 @@ namespace MixMaster.UI
                 if (titleText != null) offlineNotificationStatus.font = titleText.font;
             }
             ConfigureOfflineNotificationLayout(parent, purchaseButton, otherButton,
-                offlineNotificationButton, offlineNotificationTestButton, offlineNotificationStatus);
+                offlineNotificationButton, offlineNotificationStatus);
             offlineNotificationLabel = offlineNotificationButton.GetComponentInChildren<TMP_Text>(true);
-            offlineNotificationTestLabel = offlineNotificationTestButton.GetComponentInChildren<TMP_Text>(true);
             offlineNotificationButton.onClick.AddListener(ToggleOfflineNotification);
-            offlineNotificationTestButton.onClick.AddListener(TestOfflineNotification);
             RefreshOfflineNotification();
         }
 
         // Also called by the explicit editor placement tool for old unpacked scenes.
         public static void ConfigureOfflineNotificationLayout(Transform parent, Button shop, Button normalButton,
-            Button notification, Button test, TMP_Text status)
+            Button notification, TMP_Text status)
         {
             if (parent == null) return;
             // Restore the original, centered shop button only if it was
@@ -454,8 +460,7 @@ namespace MixMaster.UI
                 rect.offsetMin = new Vector2(10f, 12f);
                 rect.offsetMax = new Vector2(-10f, -12f);
             }
-            Place(notification, 28f, 650f);
-            Place(test, 690f, 282f);
+            Place(notification, 28f, 944f);
             if (status != null)
             {
                 InventoryUiFactory.TopLeft(status.rectTransform, new Vector2(28f, -1228f), new Vector2(944f, 50f));
@@ -496,16 +501,6 @@ namespace MixMaster.UI
             }));
         }
 
-        private void TestOfflineNotification()
-        {
-            bool scheduled = OfflineRewardNotification.ScheduleTest();
-            if (offlineNotificationStatus != null)
-                offlineNotificationStatus.text = scheduled
-                    ? "通知テストを10秒後に予約しました。"
-                    : "端末の通知許可を確認してください。";
-            RefreshOfflineNotification();
-        }
-
         private void RefreshOfflineNotification(bool denied = false)
         {
             if (offlineNotificationButton == null || offlineNotificationLabel == null) return;
@@ -519,11 +514,6 @@ namespace MixMaster.UI
                     : "オフライン報酬の通知：OFF";
             if (!OfflineRewardNotification.NativeAvailable && !notificationRequestPending)
                 offlineNotificationLabel.text += "（Editor）";
-            if (offlineNotificationTestButton != null)
-                offlineNotificationTestButton.interactable = !notificationRequestPending &&
-                    enabled && OfflineRewardNotification.NativeAvailable;
-            if (offlineNotificationTestLabel != null)
-                offlineNotificationTestLabel.text = OfflineRewardNotification.NativeAvailable ? "通知テスト" : "実機テスト";
         }
 
         private void ShowNotificationStatus()
@@ -538,7 +528,7 @@ namespace MixMaster.UI
             if (!OfflineRewardNotification.PermissionGranted)
                 offlineNotificationStatus.text = "端末の設定から通知を許可してください。";
             else if (!OfflineRewardNotification.NativeAvailable)
-                offlineNotificationStatus.text = "Editorでは設定のみ確認できます。通知は実機でテストしてください。";
+                offlineNotificationStatus.text = "Editorでは設定のみ確認できます。端末通知は実機でのみ配信されます。";
             else if (manager == null || !manager.IsReady ||
                 (manager.LastCompletedProfile?.gains?.Count ?? 0) == 0)
                 offlineNotificationStatus.text = "3分間の記録を採用すると通知を予約できます。";

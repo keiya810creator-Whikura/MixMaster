@@ -78,7 +78,20 @@ namespace MixMaster.EditorTools
             }
 
             var notification = Bind("offlineNotificationButton", "OfflineNotification");
-            var test = Bind("offlineNotificationTestButton", "OfflineNotificationTest");
+            // Older unpacked settings instances may still have the removed
+            // temporary test button. Hide it without deleting scene objects.
+            foreach (Transform page in new[] { other.transform, selection != null ? selection.transform : null })
+            {
+                if (page == null) continue;
+                for (int i = 0; i < page.childCount; i++)
+                {
+                    Transform child = page.GetChild(i);
+                    if (child.name != "OfflineNotificationTest" || !child.gameObject.activeSelf) continue;
+                    Undo.RecordObject(child.gameObject, "通知テストボタンを非表示");
+                    child.gameObject.SetActive(false);
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(child.gameObject);
+                }
+            }
             var statusProperty = target.FindProperty("offlineNotificationStatus");
             var status = statusProperty.objectReferenceValue as TMP_Text ??
                 other.transform.Find("NotificationStatus")?.GetComponent<TMP_Text>();
@@ -99,7 +112,7 @@ namespace MixMaster.EditorTools
             if (shop != null) affected.AddRange(shop.GetComponentsInChildren<Component>(true));
             affected.RemoveAll(obj => obj == null);
             Undo.RecordObjects(affected.ToArray(), "その他設定に通知設定を配置");
-            GameSettingsMenuUI.ConfigureOfflineNotificationLayout(other.transform, shop, normal, notification, test, status);
+            GameSettingsMenuUI.ConfigureOfflineNotificationLayout(other.transform, shop, normal, notification, status);
             foreach (Object obj in affected)
                 if (obj != null && PrefabUtility.IsPartOfPrefabInstance(obj))
                     PrefabUtility.RecordPrefabInstancePropertyModifications(obj);
