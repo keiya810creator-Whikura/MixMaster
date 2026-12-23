@@ -14,6 +14,7 @@ namespace MixMaster.UI
         private const string PrivacyPolicyUrl = "https://keiya810creator-whikura.github.io/MixMaster/privacy/";
         private const string DiscordUrl = "https://discord.gg/zBPrH2SU";
         private const string WikiUrl = "https://keiya810creator-whikura.github.io/MixMaster/wiki/";
+        private const float CommunityRowY = -1250f;
         private const string MusicCredit = "楽曲提供：魔王魂　様";
 
         [SerializeField] private GameObject selectionRoot, otherSettingsRoot;
@@ -56,6 +57,7 @@ namespace MixMaster.UI
             PrepareLegacySelection();
             EnsureGuideButtons();
             EnsurePurchaseEntry();
+            ConfigureSelectionLayout(selectionRoot != null ? selectionRoot.transform : null);
             EnsurePrivacyEntries();
             EnsureOfflineNotificationEntry();
             EnsureCommunityEntries();
@@ -200,9 +202,27 @@ namespace MixMaster.UI
             if (recordsButton == null) recordsButton = Create("Records", "プレイ記録・配合履歴");
             if (goalsButton == null) goalsButton = Create("Goals", "目標リスト");
             if (helpButton == null) helpButton = Create("Help", "ヘルプ");
-            var buttons = new[] { otherButton, recordsButton, goalsButton, helpButton, creditsButton, contactButton };
-            for (int i = 0; i < buttons.Length; i++) if (buttons[i] != null)
-                InventoryUiFactory.TopLeft((RectTransform)buttons[i].transform, new Vector2(28, -232 - i * 180), new Vector2(944, 112));
+        }
+
+        // Keep the primary panel layout identical in authored and older scene menus.
+        // Leave the bottom information row and the shared Back button unchanged.
+        public static void ConfigureSelectionLayout(Transform parent)
+        {
+            if (parent == null) return;
+            void Place(string name, float x, float y, float width, float height)
+            {
+                if (parent.Find(name) is RectTransform rect)
+                    InventoryUiFactory.TopLeft(rect, new Vector2(x, y), new Vector2(width, height));
+            }
+
+            string[] rows = { "Other", "Records", "Goals", "Help", "Credits", "Contact" };
+            for (int i = 0; i < rows.Length; i++)
+                Place(rows[i], 28f, -232f - i * 150f, 944f, 112f);
+            RestoreLegacyShopButton(parent.Find("Purchases")?.GetComponent<Button>());
+            Place("Purchases", 140f, -1112f, 720f, 120f);
+            Place("DiscordCommunity", 28f, CommunityRowY, 460f, 96f);
+            Place("StrategyWiki", 512f, CommunityRowY, 460f, 96f);
+            Place("Information", 28f, -1396f, 944f, 100f);
         }
 
         private void EnsurePurchaseEntry()
@@ -231,9 +251,8 @@ namespace MixMaster.UI
             if (selectionRoot == null) return;
 
             RectTransform source = contactButton != null ? contactButton.transform as RectTransform : null;
-            // Use the existing contact row. This keeps the purchase button, safe area,
-            // and lower status text in their original positions.
-            privacyRowTopLeft = source != null ? source.anchoredPosition : new Vector2(28, -1132);
+            // Use the compact primary-panel contact row without touching the shop.
+            privacyRowTopLeft = source != null ? source.anchoredPosition : new Vector2(28, -982);
             privacyRowSize = source != null ? source.sizeDelta : new Vector2(944, 112);
             privacyPolicyButton = CreatePrivacyButton("PrivacyPolicy", "プライバシーポリシー");
             privacyPolicyButton.onClick.AddListener(ShowPrivacyPolicy);
@@ -384,13 +403,15 @@ namespace MixMaster.UI
         // Older unpacked menus get equivalent standard buttons at runtime.
         private void EnsureCommunityEntries()
         {
-            if (otherSettingsRoot == null) return;
-            Transform parent = otherSettingsRoot.transform;
+            if (selectionRoot == null) return;
+            Transform parent = selectionRoot.transform;
 
             Button FindOrCreate(Button assigned, string name, string caption)
             {
                 var authored = parent.Find(name)?.GetComponent<Button>();
-                var button = authored != null ? authored : assigned;
+                var legacy = otherSettingsRoot != null ? otherSettingsRoot.transform.Find(name)?.GetComponent<Button>() : null;
+                var button = authored != null ? authored : assigned != null ? assigned : legacy;
+                if (legacy != null && legacy != button) legacy.gameObject.SetActive(false);
                 if (assigned != null && assigned != button) assigned.gameObject.SetActive(false);
                 if (button == null)
                     button = CreatePrivacyButton(name, caption, parent);
@@ -416,7 +437,7 @@ namespace MixMaster.UI
         private static void ConfigureCommunityButton(Button button, string caption, float x, Color background, Color foreground)
         {
             if (button == null) return;
-            InventoryUiFactory.TopLeft((RectTransform)button.transform, new Vector2(x, -1310f), new Vector2(460f, 96f));
+            InventoryUiFactory.TopLeft((RectTransform)button.transform, new Vector2(x, CommunityRowY), new Vector2(460f, 96f));
             var image = button.GetComponent<Image>();
             if (image != null)
             {
@@ -449,11 +470,8 @@ namespace MixMaster.UI
         private void OpenDiscordCommunity() => Application.OpenURL(DiscordUrl);
         private void OpenStrategyWiki() => Application.OpenURL(WikiUrl);
 
-        // Also called by the explicit editor placement tool for old unpacked scenes.
-        public static void ConfigureOfflineNotificationLayout(Transform parent, Button shop, Button normalButton,
-            Button notification, TMP_Text status)
+        private static void RestoreLegacyShopButton(Button shop)
         {
-            if (parent == null) return;
             // Restore the original, centered shop button only if it was
             // resized by the previous notification-in-shop implementation.
             if (shop != null && shop.transform is RectTransform shopRect &&
@@ -473,8 +491,15 @@ namespace MixMaster.UI
                 }
             }
 
-            // Compact the toggle rows to fit notification, audio and both external links
-            // above the existing bottom navigation without overlapping controls.
+        }
+
+        // Also called by the explicit editor placement tool for old unpacked scenes.
+        public static void ConfigureOfflineNotificationLayout(Transform parent, Button shop, Button normalButton,
+            Button notification, TMP_Text status)
+        {
+            if (parent == null) return;
+            RestoreLegacyShopButton(shop);
+            // Keep notification and audio above the bottom navigation.
             string[] rows = { "MaterialLog", "DamageText", "HealingText", "BuffText", "DebuffText", "SkillEffects", "AttackRange" };
             for (int i = 0; i < rows.Length; i++)
             {
