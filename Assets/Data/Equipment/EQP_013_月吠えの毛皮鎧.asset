@@ -33,7 +33,7 @@ MonoBehaviour:
     resistanceBonus:
       fire: 0
       water: 0
-      wind: 0.000457
+      wind: 0.00068173
       lightning: 0
       light: 0
-      dark: 0.000203
+      dark: 0.00037693

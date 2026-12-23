@@ -137,12 +137,14 @@ namespace MixMaster.Core
                 equipment.magicDefense,
                 minimum: 0L);
 
+            // Equipment critical chance is an absolute bonus; individual values
+            // and titles retain the original multiplicative calculation.
             result.criticalRate = Mathf.Clamp01(
                 CalculateFloat(
                     baseStats.criticalRate,
                     individualValues.criticalRate,
                     GetPercent(titleModifiers, x => x.criticalRate),
-                    equipment.criticalRate));
+                    0f) + equipment.criticalRate);
 
             result.criticalMultiplier = Mathf.Max(
                 1f,

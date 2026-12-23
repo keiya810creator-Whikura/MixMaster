@@ -55,6 +55,8 @@ namespace MixMaster.Core
         public float magic;
         public float defense;
         public float magicDefense;
+        // Equipment critical rate is added directly to the calculated chance.
+        // Titles keep their relative multiplier; other modifiers are unchanged.
         public float criticalRate;
         public float criticalMultiplier;
         public float moveSpeed;

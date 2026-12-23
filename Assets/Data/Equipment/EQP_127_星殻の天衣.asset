@@ -35,5 +35,5 @@ MonoBehaviour:
       water: 0
       wind: 0
       lightning: 0
-      light: 0.001258
-      dark: 0.000559
+      light: 0.00164293
+      dark: 0.00080413
