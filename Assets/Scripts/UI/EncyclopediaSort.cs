@@ -49,6 +49,21 @@ namespace MixMaster.UI
             });
         }
 
+        public static void Titles(List<TitleSO> definitions, int option, bool ascending)
+        {
+            if (definitions == null) return;
+            option = Normalize(option);
+            definitions.Sort((a, b) =>
+            {
+                if (a == null || b == null) return a == null ? (b == null ? 0 : 1) : -1;
+                int order = option == 0 ? EncyclopediaContent.CompareIds(a.titleId, b.titleId)
+                    : option == 1 ? Names.Compare(EncyclopediaContent.Name(a.displayName, a.titleId), EncyclopediaContent.Name(b.displayName, b.titleId))
+                    : InventoryStatFilter.GetValue(a.modifiers, (InventoryStat)(option - 1))
+                        .CompareTo(InventoryStatFilter.GetValue(b.modifiers, (InventoryStat)(option - 1)));
+                return Ordered(order, ascending, a.titleId, b.titleId);
+            });
+        }
+
         private static int Ordered(int order, bool ascending, string a, string b) => order == 0
             ? EncyclopediaContent.CompareIds(a, b) : ascending ? Math.Sign(order) : -Math.Sign(order);
 

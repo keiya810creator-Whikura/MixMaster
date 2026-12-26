@@ -82,6 +82,8 @@ namespace MixMaster.Core
         public bool monsterAutoSellUntitled;
         public int monsterAutoSellIvThreshold = 90;
         public int monsterAutoSellRequiredStats = 1;
+        public List<string> monsterAutoSellSpeciesIds = new List<string>();
+        public List<string> monsterAutoSellTitleIds = new List<string>();
 
         public OfflineRecordProfile offlineProfile;
         public OfflineRecordProfile offlinePendingProfile;
