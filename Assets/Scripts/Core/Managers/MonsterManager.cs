@@ -18,6 +18,8 @@ namespace MixMaster.Core
 
         public bool AutoSellEnabled { get; private set; }
         public bool AutoSellUntitled { get; private set; }
+        public bool AutoSellSkipConfirmation { get; private set; }
+        public void SetAutoSellSkipConfirmation(bool enabled) => AutoSellSkipConfirmation = enabled;
         public int AutoSellIvThreshold { get; private set; } = 90;
         public int AutoSellRequiredStats { get; private set; } = 1;
 

@@ -208,30 +208,35 @@ namespace MixMaster.UI
             string id = titleRule ? titles[index].titleId : monsters[index].monsterId;
             bool before = titleRule ? monsterAcquisitions.IsAutoSellTitle(id) : monsterAcquisitions.IsAutoSellMonster(id);
             if (before) { ApplyAutoSellRule(id, titleRule, false); return; }
+            if (monsterAcquisitions.AutoSellSkipConfirmation)
+            { ApplyAutoSellRule(id, titleRule, true); return; }
 
             // A deliberate confirmation protects valuable future catches. No
             // currently owned individual is ever sold by changing this setting.
             string name = titleRule ? EncyclopediaContent.Name(titles[index].displayName, id) :
                 EncyclopediaContent.Name(monsters[index].displayName, id);
             if (autoSellConfirmation == null) autoSellConfirmation = InventoryBulkSaleDialog.Ensure(transform);
-            autoSellConfirmation.Show(name + (titleRule ? " の称号を持つ個体" : " の個体") +
+            autoSellConfirmation.ShowWithSkip(name + (titleRule ? " の称号を持つ個体" : " の個体") +
                 "を自動売却に指定しますか？\n自動売却ON時、新規入手分は個体値に関係なく売却されます。\n所持済みの個体には影響しません。",
-                () => ApplyAutoSellRule(id, titleRule, true), "売却対象に指定");
+                skip => ApplyAutoSellRule(id, titleRule, true, skip), "売却対象に指定");
         }
 
-        private void ApplyAutoSellRule(string id, bool titleRule, bool desired)
+        private void ApplyAutoSellRule(string id, bool titleRule, bool desired, bool skipConfirmation = false)
         {
             if (monsterAcquisitions == null) return;
             bool before = titleRule ? monsterAcquisitions.IsAutoSellTitle(id) : monsterAcquisitions.IsAutoSellMonster(id);
             bool changed = titleRule ? monsterAcquisitions.SetAutoSellTitle(id, desired) :
                 monsterAcquisitions.SetAutoSellMonster(id, desired);
             if (!changed) return;
+            bool previousSkip = monsterAcquisitions.AutoSellSkipConfirmation;
+            if (desired && skipConfirmation) monsterAcquisitions.SetAutoSellSkipConfirmation(true);
             // A failed save must not leave an unpersisted forced-sale rule active.
             var save = FindFirstObjectByType<SaveManager>();
             if (save == null || !save.SaveGame())
             {
                 if (titleRule) monsterAcquisitions.SetAutoSellTitle(id, before);
                 else monsterAcquisitions.SetAutoSellMonster(id, before);
+                monsterAcquisitions.SetAutoSellSkipConfirmation(previousSkip);
                 autoSellFeedback = "保存できませんでした";
             }
             else autoSellFeedback = before ? "売却指定を解除" : "売却指定を登録";
