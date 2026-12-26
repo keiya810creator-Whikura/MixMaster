@@ -171,6 +171,19 @@ namespace MixMaster.Monsters
                 body.linearVelocity = Vector2.zero;
         }
 
+        internal void SnapToTrail(PlayerTrailRecorder trail)
+        {
+            if (!followPlayer || trail == null || playerTrail != trail || body == null) return;
+            Vector2 target = trail.GetPositionBehind(TrailDistance);
+            body.position = target;
+            body.linearVelocity = Vector2.zero;
+            body.angularVelocity = 0f;
+            Vector3 position = transform.position;
+            transform.position = new Vector3(target.x, target.y, position.z);
+            ResetFollowMovement();
+            UpdateMovementVisual(Vector2.zero);
+        }
+
         private void ResetFollowMovement()
         {
             followVelocity = Vector2.zero;

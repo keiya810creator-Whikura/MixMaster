@@ -55,6 +55,7 @@ namespace MixMaster.UI
         private RectTransform accessAnchor;
         private Button accessButton;
         private TMP_Text accessButtonLabel;
+        private VillageFacilityShortcuts villageShortcuts;
 
         public bool IsOpen { get; private set; }
         public MapBuildingType? CurrentBuilding { get; private set; }
@@ -117,10 +118,15 @@ namespace MixMaster.UI
             CloseAllInternal(false);
         }
 
-        private void OnDisable() => HideAccessButton();
+        private void OnDisable()
+        {
+            HideAccessButton();
+            villageShortcuts?.Hide();
+        }
 
         private void OnDestroy()
         {
+            villageShortcuts?.Dispose();
             if (fallbackAccessCanvas != null) Destroy(fallbackAccessCanvas.gameObject);
             else if (accessAnchor != null) Destroy(accessAnchor.gameObject);
             if (IsOpen) CloseAllInternal(false);
@@ -225,6 +231,8 @@ namespace MixMaster.UI
 
         private void LateUpdate()
         {
+            villageShortcuts ??= new VillageFacilityShortcuts(this);
+            villageShortcuts.Tick();
             AccessContact contact = FindNearestAccess();
             // Facilities and treasure keep their usual interaction precedence.
             EnemyHealth giant = contact == null ? challengeGiant : null;
@@ -351,16 +359,58 @@ namespace MixMaster.UI
             PlayerAutoAttack actor = contact.player.GetComponent<PlayerAutoAttack>();
             if (actor != null && !actor.IsAlive) return;
 
+            OpenBuildingAccess(contact.building, contact.player);
+        }
+
+        private void OpenBuildingAccess(MapBuildingAccess building, PlayerController player)
+        {
             HideAccessButton();
-            cachedPlayer = contact.player;
-            if (contact.building.BuildingType == MapBuildingType.TeleportCircle)
-                OpenTeleport(contact.player, contact.building.GetComponentInParent<TilemapMapRoot>());
-            else if (contact.building.BuildingType == MapBuildingType.RaidReception)
-                OpenRaid(contact.building.GetComponent<RaidReception>());
-            else if (contact.building.BuildingType == MapBuildingType.FieldTreasure)
-                FindFirstObjectByType<FieldTreasureManager>()?.OpenChest(contact.building);
+            cachedPlayer = player;
+            if (building.BuildingType == MapBuildingType.TeleportCircle)
+                OpenTeleport(player, building.GetComponentInParent<TilemapMapRoot>());
+            else if (building.BuildingType == MapBuildingType.RaidReception)
+                OpenRaid(building.GetComponent<RaidReception>());
+            else if (building.BuildingType == MapBuildingType.FieldTreasure)
+                FindFirstObjectByType<FieldTreasureManager>()?.OpenChest(building);
             else
-                Open(contact.building.BuildingType);
+                Open(building.BuildingType);
+        }
+
+        internal bool OpenVillageShortcut(TilemapMapRoot village, MapBuildingAccess building, PlayerController player)
+        {
+            if (IsOpen || MapBuildingAccess.AccessSuppressed ||
+                !VillageFacilityShortcuts.CanTravel(village, player, building) ||
+                !VillageFacilityShortcuts.TryArrival(village, building, player, out Vector3 arrival))
+                return false;
+
+            // Use the normal facility route. Opening is synchronous; keep the
+            // player in place if a scene's facility panel is missing/inactive.
+            // The move and camera snap occur before the next rendered frame.
+            OpenBuildingAccess(building, player);
+            if (!IsOpen || CurrentBuilding != building.BuildingType) return false;
+
+            MapBuildingAccess.SuppressOpenFor(.25f);
+            HideAccessButton();
+            villageShortcuts?.Hide();
+            var body = player.GetComponent<Rigidbody2D>();
+            if (body != null)
+            {
+                body.linearVelocity = Vector2.zero;
+                body.angularVelocity = 0f;
+                body.position = arrival;
+            }
+            player.transform.position = arrival;
+            player.FaceDirection((Vector2)(building.transform.position - arrival));
+            var trail = player.GetComponent<PlayerTrailRecorder>();
+            if (trail != null)
+            {
+                trail.ResetTrail();
+                FindFirstObjectByType<MixMaster.Monsters.PartyFieldSpawner>()?.SnapPartyToTrail(trail);
+            }
+            Physics2D.SyncTransforms();
+            FindFirstObjectByType<MixMaster.CameraSystem.CameraFollow2D>()?.SetTarget(player.transform, true);
+            GameAudio.Play(SoundCue.Teleport);
+            return true;
         }
 
         public void OpenTeleport(PlayerController player, TilemapMapRoot village)
