@@ -425,7 +425,9 @@ namespace MixMaster.Core
 
             earnedGold = GetEquipmentSaleGold(record);
             inventory.Remove(record);
+            long beforeGold = game.Gold;
             game.AddGold(earnedGold);
+            earnedGold = game.Gold - beforeGold;
             InventoryChanged?.Invoke();
             return true;
         }
@@ -461,7 +463,9 @@ namespace MixMaster.Core
             if (sold.Count == 0) return 0;
             foreach (EquipmentRecord record in sold)
                 inventory.Remove(record);
+            long beforeGold = game.Gold;
             game.AddGold(earnedGold);
+            earnedGold = game.Gold - beforeGold;
             InventoryChanged?.Invoke(); // once rather than once per row
             return sold.Count;
         }
@@ -769,6 +773,14 @@ namespace MixMaster.Core
             }
             return changed;
         }
+
+        // Monster sales clear slot ownership silently before the sale is
+        // committed, then refresh equipment listeners once for the whole batch.
+        internal bool ClearMonsterEquipmentForSale(OwnedMonsterRecord monster) =>
+            monster != null && ClearEquippedSlots(monster.equippedItemUniqueIds);
+
+        internal void NotifyMonsterSaleEquipmentChanged() =>
+            NotifyPresetEquipmentChanged();
 
         internal void NotifyPresetEquipmentChanged()
         {

@@ -65,6 +65,7 @@ namespace MixMaster.UI
         private bool partySubscribed;
 
         private OwnedMonsterRecord selectedRecord;
+        private string pendingSaleId;
         private MonsterCatalogSO catalog;
         private bool showIndividualValues;
         private bool readOnlyMode;
@@ -100,8 +101,7 @@ namespace MixMaster.UI
                 attackRangeToggle.gameObject.SetActive(!enabled);
             if (favoriteButton != null)
                 favoriteButton.transform.parent.gameObject.SetActive(!enabled);
-            if (sellConfirmOverlay != null && enabled)
-                sellConfirmOverlay.SetActive(false);
+            if (enabled) CloseSellConfirmation();
             RefreshPartyControls();
             RefreshProtectionControls();
         }
@@ -120,7 +120,7 @@ namespace MixMaster.UI
                 farmButton.onClick.AddListener(ToggleFarmRegistration);
                 compareButton.onClick.AddListener(OpenComparison);
                 renameButton.onClick.AddListener(OpenNicknameEditor);
-                cancelSellButton.onClick.AddListener(() => sellConfirmOverlay.SetActive(false));
+                cancelSellButton.onClick.AddListener(CloseSellConfirmation);
                 confirmSellButton.onClick.AddListener(ConfirmSale);
                 familyCloseButton.onClick.AddListener(CloseFamilyTree);
                 nicknameCancelButton.onClick.AddListener(() => nicknamePanel.gameObject.SetActive(false));
@@ -171,6 +171,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            CloseSellConfirmation();
             if(skillManager!=null)skillManager.Changed-=Refresh;
             UnsubscribeParty();
             UnsubscribeEquipment();
@@ -214,6 +215,7 @@ namespace MixMaster.UI
             if (record == null)
                 return;
 
+            CloseSellConfirmation();
             CloseFamilyTree();
             CloseComparison();
             if (nicknamePanel != null) nicknamePanel.gameObject.SetActive(false);
@@ -240,10 +242,16 @@ namespace MixMaster.UI
             MenuTutorialPanelUI.ShowOnce(readOnlyMode ? MenuTutorialId.MonsterPreview : MenuTutorialId.MonsterDetail, transform);
         }
 
-        public void Hide()
+        private void CloseSellConfirmation()
         {
+            pendingSaleId = null;
             if (sellConfirmOverlay != null)
                 sellConfirmOverlay.SetActive(false);
+        }
+
+        public void Hide()
+        {
+            CloseSellConfirmation();
             if (gameObject.activeSelf)
                 gameObject.SetActive(false);
         }
@@ -1304,7 +1312,7 @@ namespace MixMaster.UI
             confirmSellButton.GetComponent<Image>().color =
                 new Color(0.52f, 0.22f, 0.21f, 1f);
 
-            cancel.onClick.AddListener(() => overlay.SetActive(false));
+            cancel.onClick.AddListener(CloseSellConfirmation);
             confirmSellButton.onClick.AddListener(ConfirmSale);
             sellConfirmOverlay = overlay;
             overlay.SetActive(false);
@@ -1396,14 +1404,23 @@ namespace MixMaster.UI
                         selectedRecord).ToString("N0") + " G\n" +
                     "※売却した仲間は戻せません。装備品は残ります。";
             }
+            pendingSaleId = selectedRecord.uniqueId;
             sellConfirmOverlay.SetActive(true);
             sellConfirmOverlay.transform.SetAsLastSibling();
         }
 
         private void ConfirmSale()
         {
-            if (readOnlyMode || monsterManager == null || selectedRecord == null) return;
-            string id = selectedRecord.uniqueId;
+            // A detail panel can be reused/reopened. Never sell a different
+            // selection from the one shown in this confirmation.
+            if (readOnlyMode || monsterManager == null || selectedRecord == null ||
+                string.IsNullOrEmpty(pendingSaleId) || selectedRecord.uniqueId != pendingSaleId ||
+                sellConfirmOverlay == null || !sellConfirmOverlay.activeInHierarchy)
+            {
+                CloseSellConfirmation();
+                return;
+            }
+            string id = pendingSaleId;
             if (!monsterManager.TrySellMonster(id, out long goldEarned))
             {
                 if (saleConfirmText != null)
@@ -1413,8 +1430,10 @@ namespace MixMaster.UI
                 return;
             }
 
-            if (sellConfirmOverlay != null)
-                sellConfirmOverlay.SetActive(false);
+            CloseSellConfirmation();
+            // Manual sales should survive an immediate app exit, just like bulk sales.
+            if (FindFirstObjectByType<SaveManager>()?.SaveGame() != true)
+                Debug.LogWarning("[MonsterSale] 売却結果を保存できませんでした。", this);
             // MonsterSold also hides this panel and rebuilds the inventory.
             selectedRecord = null;
             Hide();
