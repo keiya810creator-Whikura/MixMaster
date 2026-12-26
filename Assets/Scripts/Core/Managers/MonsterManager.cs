@@ -544,16 +544,24 @@ namespace MixMaster.Core
             if (toSell.Count == 0)
                 return 0;
 
-            // All equipped items remain owned in EquipmentManager.
-            // Clearing removed monsters' slot IDs directly avoids repeated
-            // EquipmentChanged events and 500 unnecessary UI rebuilds.
+            // Complete the whole sale before publishing notifications. Loose
+            // equipment remains owned and farm/gear UI refreshes once.
+            EquipmentManager equipment = GetComponent<EquipmentManager>() ??
+                FindFirstObjectByType<EquipmentManager>();
+            bool equipmentChanged = false, farmChanged = false;
             foreach (OwnedMonsterRecord record in toSell)
             {
-                record.equippedItemUniqueIds?.Clear();
-                RemoveOwnedMonster(record);
+                if (equipment != null)
+                    equipmentChanged |= equipment.ClearMonsterEquipmentForSale(record);
+                else record.equippedItemUniqueIds?.Clear();
+                farmChanged |= RemoveOwnedMonster(record, notifyFarm: false);
             }
 
+            long beforeGold = game.Gold;
             game.AddGold(earnedGold);
+            earnedGold = game.Gold - beforeGold;
+            if (equipmentChanged) equipment.NotifyMonsterSaleEquipmentChanged();
+            if (farmChanged) FarmChanged?.Invoke();
             MonstersBulkSold?.Invoke();
             return toSell.Count;
         }
@@ -568,15 +576,21 @@ namespace MixMaster.Core
                 FindFirstObjectByType<GameManager>();
             if (game == null) return false;
 
-            // Equipment never disappears when selling its owner.
+            // Return gear without notifying listeners until ownership and gold
+            // are both updated; an automatic sale must not be paid twice.
             EquipmentManager equipment = GetComponent<EquipmentManager>() ??
                 FindFirstObjectByType<EquipmentManager>();
-            if (equipment != null)
-                equipment.UnequipAllFromMonster(record);
+            bool equipmentChanged = equipment != null &&
+                equipment.ClearMonsterEquipmentForSale(record);
+            if (equipment == null) record.equippedItemUniqueIds?.Clear();
 
             goldGained = GetMonsterSaleGold(record);
-            RemoveOwnedMonster(record);
+            bool farmChanged = RemoveOwnedMonster(record, notifyFarm: false);
+            long beforeGold = game.Gold;
             game.AddGold(goldGained);
+            goldGained = game.Gold - beforeGold;
+            if (equipmentChanged) equipment.NotifyMonsterSaleEquipmentChanged();
+            if (farmChanged) FarmChanged?.Invoke();
             MonsterSold?.Invoke(uniqueId);
             return true;
         }
@@ -956,17 +970,18 @@ namespace MixMaster.Core
             ownedById.Add(record.uniqueId, record);
         }
 
-        private void RemoveOwnedMonster(OwnedMonsterRecord record)
+        private bool RemoveOwnedMonster(OwnedMonsterRecord record, bool notifyFarm = true)
         {
             ownedMonsters.Remove(record);
             ownedById.Remove(record.uniqueId);
-            if (record.farmStartLevel > 0 && farms[record.farmPresetIndex].Remove(record))
-            {
-                record.farmStartLevel = 0;
-                record.farmExperienceRemainder = 0;
-                record.farmExperienceThousandths = 0;
-                FarmChanged?.Invoke();
-            }
+            if (record.farmStartLevel <= 0 || !farms[record.farmPresetIndex].Remove(record))
+                return false;
+
+            record.farmStartLevel = 0;
+            record.farmExperienceRemainder = 0;
+            record.farmExperienceThousandths = 0;
+            if (notifyFarm) FarmChanged?.Invoke();
+            return true;
         }
 
         public bool SetMonsterCombatBehavior(

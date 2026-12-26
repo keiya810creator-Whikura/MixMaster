@@ -1197,9 +1197,13 @@ namespace MixMaster.UI
                 () =>
                 {
                     if (!manager.TrySellEquipment(id, out long earned)) return;
+                    bool saved = FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
+                    if (!saved)
+                        Debug.LogWarning("[EquipmentSale] 売却結果を保存できませんでした。", this);
                     if (inspectedId == id) inspectedId = null;
                     if (detailText != null)
-                        detailText.text = "売却しました: " + earned.ToString("N0") + " G";
+                        detailText.text = "売却しました: " + earned.ToString("N0") + " G" +
+                            (!saved ? "\nセーブに失敗しました。保存状況を確認してください。" : "");
                     RefreshActionControls();
                 });
         }
@@ -1234,11 +1238,12 @@ namespace MixMaster.UI
                         {
                             if (manager == null) return;
                             int sold = manager.SellEquipmentBatch(ids, out long earned);
-                            if (sold > 0) FindFirstObjectByType<SaveManager>()?.SaveGame();
+                            bool saved = sold == 0 || FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
                             RefreshBulkMarks();
                             bulkPanel.ShowText("売却結果",
                                 $"{sold:N0}個を売却しました。獲得 {earned:N0} G" +
-                                (sold < ids.Count ? "\n保護された装備や所持一覧にない装備は売却対象から外れました。" : ""));
+                                (sold < ids.Count ? "\n保護された装備や所持一覧にない装備は売却対象から外れました。" : "") +
+                                (!saved ? "\nセーブに失敗しました。保存状況を確認してください。" : ""));
                         });
                 }, "操作へ戻る", OpenBulkMenu);
         }

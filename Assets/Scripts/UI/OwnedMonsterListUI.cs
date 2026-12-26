@@ -1090,10 +1090,11 @@ namespace MixMaster.UI
                         {
                             int sold = monsterManager.SellMonstersBatch(ids, out long received);
                             bulkSelected.RemoveWhere(id => monsterManager.FindOwnedMonster(id) == null);
-                            FindFirstObjectByType<SaveManager>()?.SaveGame();
+                            bool saved = sold == 0 || FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
                             Rebuild();
                             bulkPanel.ShowText("売却結果", $"{sold}体を売却しました。獲得 {received:N0} G\n" +
-                                (sold < ids.Count ? "保護状態が変わった個体や所持一覧にない個体は売却対象から外れました。" : ""));
+                                (sold < ids.Count ? "保護状態が変わった個体や所持一覧にない個体は売却対象から外れました。" : "") +
+                                (!saved ? "\nセーブに失敗しました。保存状況を確認してください。" : ""));
                         });
                 }, "操作へ戻る", OpenBulkMenu);
         }
