@@ -20,6 +20,7 @@ namespace MixMaster.UI
         [SerializeField] private EncyclopediaPanelUI titlePrefab;
         [SerializeField] private Button rewardsButton;
         private ProgressionPanelUI rewardPanel;
+        private Button restoreConfirmationButton;
 
         private void Awake()
         {
@@ -27,8 +28,12 @@ namespace MixMaster.UI
             if (equipmentButton != null) equipmentButton.onClick.AddListener(ShowEquipment);
             if (closeButton != null) closeButton.onClick.AddListener(Close);
             if (rewardsButton == null && selectionRoot != null)
-                rewardsButton = InventoryUiFactory.Button(selectionRoot.transform, "CollectionRewards", "図鑑達成報酬",
-                    new Vector2(60, -410), new Vector2(700, 60));
+            {
+                rewardsButton = selectionRoot.transform.Find("CollectionRewards")?.GetComponent<Button>();
+                if (rewardsButton == null)
+                    rewardsButton = InventoryUiFactory.Button(selectionRoot.transform, "CollectionRewards", "図鑑達成報酬",
+                        Vector2.zero, new Vector2(700, 72));
+            }
             if (rewardsButton != null)
             {
                 rewardsButton.onClick.AddListener(ShowRewards);
@@ -37,6 +42,8 @@ namespace MixMaster.UI
             }
             EnsureTitleButton();
             if (titleButton != null) titleButton.onClick.AddListener(ShowTitles);
+            EnsureRestoreConfirmationButton();
+            LayoutSelection();
             if (selectionRoot != null) selectionRoot.SetActive(false);
         }
 
@@ -51,10 +58,75 @@ namespace MixMaster.UI
             var label = titleButton.GetComponentInChildren<TMP_Text>(true);
             var source = equipmentButton != null ? equipmentButton.GetComponentInChildren<TMP_Text>(true) : null;
             if (label != null && source != null) label.font = source.font;
-            if (selectionRoot.transform is RectTransform card)
-                card.sizeDelta = new Vector2(card.sizeDelta.x, Mathf.Max(card.sizeDelta.y, 720f));
-            if (rewardsButton != null && rewardsButton.transform is RectTransform rewards)
-                InventoryUiFactory.TopLeft(rewards, new Vector2(60, -540), new Vector2(700, 60));
+
+        }
+
+        private void EnsureRestoreConfirmationButton()
+        {
+            if (selectionRoot == null || restoreConfirmationButton != null) return;
+            restoreConfirmationButton = InventoryUiFactory.Button(selectionRoot.transform,
+                "RestoreAutoSellConfirmation", "売却指定の確認を再表示", Vector2.zero, new Vector2(700, 72));
+            var label = restoreConfirmationButton.GetComponentInChildren<TMP_Text>(true);
+            var source = equipmentButton != null ? equipmentButton.GetComponentInChildren<TMP_Text>(true) : null;
+            if (label != null && source != null) label.font = source.font;
+            restoreConfirmationButton.onClick.AddListener(RestoreAutoSellConfirmation);
+            restoreConfirmationButton.gameObject.SetActive(false);
+        }
+
+        // Also normalize existing scene instances, including those with either
+        // button serialized and the other generated at runtime.
+        private void LayoutSelection()
+        {
+            if (selectionRoot == null) return;
+            var card = selectionRoot.transform as RectTransform;
+            if (card != null && card.anchorMin == card.anchorMax)
+                card.sizeDelta = new Vector2(820f, 820f);
+            Place(selectionRoot.transform.Find("Title") as RectTransform, .05f, .87f, .95f, .97f);
+            Place(monsterButton, .075f, .73f, .925f, .84f);
+            Place(equipmentButton, .075f, .60f, .925f, .71f);
+            Place(titleButton, .075f, .47f, .925f, .58f);
+            Place(rewardsButton, .075f, .34f, .925f, .45f);
+            Place(restoreConfirmationButton, .075f, .21f, .925f, .32f);
+            Place(closeButton, .33f, .055f, .67f, .165f);
+        }
+
+        private static void Place(Button button, float x0, float y0, float x1, float y1)
+        {
+            if (button != null) Place(button.transform as RectTransform, x0, y0, x1, y1);
+        }
+
+        private static void Place(RectTransform rect, float x0, float y0, float x1, float y1)
+        {
+            if (rect == null) return;
+            rect.anchorMin = new Vector2(x0, y0);
+            rect.anchorMax = new Vector2(x1, y1);
+            rect.pivot = new Vector2(.5f, .5f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+        }
+
+        private void RefreshRestoreConfirmation()
+        {
+            if (restoreConfirmationButton == null) return;
+            var manager = FindFirstObjectByType<MonsterManager>();
+            restoreConfirmationButton.gameObject.SetActive(manager != null && manager.AutoSellSkipConfirmation);
+            var label = restoreConfirmationButton.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) label.text = "売却指定の確認を再表示";
+        }
+
+        private void RestoreAutoSellConfirmation()
+        {
+            var manager = FindFirstObjectByType<MonsterManager>();
+            if (manager == null || !manager.AutoSellSkipConfirmation) return;
+            manager.SetAutoSellSkipConfirmation(false);
+            var save = FindFirstObjectByType<SaveManager>();
+            if (save == null || !save.SaveGame())
+            {
+                manager.SetAutoSellSkipConfirmation(true);
+                var label = restoreConfirmationButton.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.text = "保存失敗・もう一度タップ";
+                return;
+            }
+            RefreshRestoreConfirmation();
         }
 
         private void OnDestroy()
@@ -64,6 +136,7 @@ namespace MixMaster.UI
             if (titleButton != null) titleButton.onClick.RemoveListener(ShowTitles);
             if (rewardsButton != null) rewardsButton.onClick.RemoveListener(ShowRewards);
             if (closeButton != null) closeButton.onClick.RemoveListener(Close);
+            if (restoreConfirmationButton != null) restoreConfirmationButton.onClick.RemoveListener(RestoreAutoSellConfirmation);
         }
 
         private void Start()
@@ -105,6 +178,8 @@ namespace MixMaster.UI
             if (equipment != null) equipment.Hide();
             if (titles != null) titles.Hide();
             if (selectionRoot != null) { selectionRoot.SetActive(true); selectionRoot.transform.SetAsLastSibling(); }
+            LayoutSelection();
+            RefreshRestoreConfirmation();
         }
 
         public void ShowMonsters()
