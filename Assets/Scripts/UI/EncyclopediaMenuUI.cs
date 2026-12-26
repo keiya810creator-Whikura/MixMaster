@@ -15,7 +15,9 @@ namespace MixMaster.UI
         [SerializeField] private Transform panelRoot;
         [SerializeField] private Button monsterButton, equipmentButton, closeButton;
         [SerializeField] private EncyclopediaPanelUI monsterPrefab, equipmentPrefab;
-        private EncyclopediaPanelUI monsters, equipment;
+        private EncyclopediaPanelUI monsters, equipment, titles;
+        [SerializeField] private Button titleButton;
+        [SerializeField] private EncyclopediaPanelUI titlePrefab;
         [SerializeField] private Button rewardsButton;
         private ProgressionPanelUI rewardPanel;
 
@@ -33,13 +35,34 @@ namespace MixMaster.UI
                 var source = equipmentButton != null ? equipmentButton.GetComponentInChildren<TMP_Text>(true) : null;
                 if (source != null) rewardsButton.GetComponentInChildren<TMP_Text>(true).font = source.font;
             }
+            EnsureTitleButton();
+            if (titleButton != null) titleButton.onClick.AddListener(ShowTitles);
             if (selectionRoot != null) selectionRoot.SetActive(false);
+        }
+
+        private void EnsureTitleButton()
+        {
+            if (titleButton != null || selectionRoot == null) return;
+            titleButton = selectionRoot.transform.Find("Titles")?.GetComponent<Button>();
+            if (titleButton != null) return;
+            // Compatibility with older scene instances of the selection panel.
+            titleButton = InventoryUiFactory.Button(selectionRoot.transform, "Titles", "称号図鑑",
+                new Vector2(60, -412), new Vector2(700, 96));
+            var label = titleButton.GetComponentInChildren<TMP_Text>(true);
+            var source = equipmentButton != null ? equipmentButton.GetComponentInChildren<TMP_Text>(true) : null;
+            if (label != null && source != null) label.font = source.font;
+            if (selectionRoot.transform is RectTransform card)
+                card.sizeDelta = new Vector2(card.sizeDelta.x, Mathf.Max(card.sizeDelta.y, 720f));
+            if (rewardsButton != null && rewardsButton.transform is RectTransform rewards)
+                InventoryUiFactory.TopLeft(rewards, new Vector2(60, -540), new Vector2(700, 60));
         }
 
         private void OnDestroy()
         {
             if (monsterButton != null) monsterButton.onClick.RemoveListener(ShowMonsters);
             if (equipmentButton != null) equipmentButton.onClick.RemoveListener(ShowEquipment);
+            if (titleButton != null) titleButton.onClick.RemoveListener(ShowTitles);
+            if (rewardsButton != null) rewardsButton.onClick.RemoveListener(ShowRewards);
             if (closeButton != null) closeButton.onClick.RemoveListener(Close);
         }
 
@@ -47,7 +70,7 @@ namespace MixMaster.UI
         {
             // A manually placed prefab starts closed; a button may have
             // already opened it in the same frame, so preserve that state.
-            if (selectionRoot != null && !selectionRoot.activeSelf && monsters == null && equipment == null)
+            if (selectionRoot != null && !selectionRoot.activeSelf && monsters == null && equipment == null && titles == null)
                 gameObject.SetActive(false);
         }
 
@@ -80,6 +103,7 @@ namespace MixMaster.UI
         {
             if (monsters != null) monsters.Hide();
             if (equipment != null) equipment.Hide();
+            if (titles != null) titles.Hide();
             if (selectionRoot != null) { selectionRoot.SetActive(true); selectionRoot.transform.SetAsLastSibling(); }
         }
 
@@ -99,6 +123,18 @@ namespace MixMaster.UI
             ShowPanel(equipment);
         }
 
+        public void ShowTitles()
+        {
+            if (titles == null) titles = FindPlacedPanel(EncyclopediaKind.Title);
+            if (titles == null)
+            {
+                var source = titlePrefab != null ? titlePrefab :
+                    Resources.Load<EncyclopediaPanelUI>("UI/Encyclopedia/TitleEncyclopedia");
+                if (source != null) titles = Instantiate(source, panelRoot != null ? panelRoot : transform, false);
+            }
+            ShowPanel(titles);
+        }
+
         private static EncyclopediaPanelUI FindPlacedPanel(EncyclopediaKind kind)
         {
             foreach (var panel in FindObjectsByType<EncyclopediaPanelUI>(FindObjectsInactive.Include, FindObjectsSortMode.None))
@@ -111,6 +147,7 @@ namespace MixMaster.UI
             if (panel == null) return;
             if (monsters != null && monsters != panel) monsters.Hide();
             if (equipment != null && equipment != panel) equipment.Hide();
+            if (titles != null && titles != panel) titles.Hide();
             if (selectionRoot != null) selectionRoot.SetActive(false);
             panel.Open(ShowSelection);
         }
@@ -153,6 +190,7 @@ namespace MixMaster.UI
             if (rewardPanel != null) rewardPanel.Close();
             if (monsters != null) monsters.Hide();
             if (equipment != null) equipment.Hide();
+            if (titles != null) titles.Hide();
             if (selectionRoot != null) selectionRoot.SetActive(false);
             gameObject.SetActive(false);
         }

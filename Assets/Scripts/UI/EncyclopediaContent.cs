@@ -8,7 +8,7 @@ using MixMaster.Core;
 
 namespace MixMaster.UI
 {
-    public enum EncyclopediaKind { Monster, Equipment }
+    public enum EncyclopediaKind { Monster, Equipment, Title }
 
     /// <summary>Read-only definitions: browsing never applies growth or equipment.</summary>
     public static class EncyclopediaContent
@@ -112,6 +112,26 @@ namespace MixMaster.UI
                     (!string.IsNullOrWhiteSpace(equipment.equipmentId) && string.Equals(
                         candidate.equipmentId, equipment.equipmentId, StringComparison.OrdinalIgnoreCase)))) return true;
             return false;
+        }
+
+        public static List<TitleSO> AllTitles(MonsterCatalogSO catalog) =>
+            Definitions(catalog != null ? catalog.Titles : null, x => x.titleId);
+
+        public static string TitleSources(TitleSO title, MonsterCatalogSO catalog)
+        {
+            var names = new List<string>();
+            if (title != null && catalog != null && catalog.Monsters != null)
+                foreach (var monster in catalog.Monsters)
+                {
+                    if (monster == null || monster.titlePool == null) continue;
+                    foreach (var candidate in monster.titlePool)
+                        if (candidate != null && string.Equals(candidate.titleId, title.titleId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            names.Add(Name(monster.displayName, monster.monsterId));
+                            break;
+                        }
+                }
+            return names.Count > 0 ? string.Join("・", names) : "未登録";
         }
 
         public static List<TitleSO> Titles(MonsterSO monster) =>
