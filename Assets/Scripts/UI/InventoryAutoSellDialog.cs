@@ -163,6 +163,8 @@ namespace MixMaster.UI
             if (monsterMode && monsters != null)
             {
                 heading.text = "モンスター自動売却設定";
+                var enabledLabel = enabledToggle.GetComponentInChildren<TMP_Text>(true);
+                if (enabledLabel != null) enabledLabel.text = "通常の自動売却を利用する";
                 enabledToggle.SetIsOnWithoutNotify(monsters.AutoSellEnabled);
                 untitledRow.SetActive(true);
                 untitledToggle.SetIsOnWithoutNotify(monsters.AutoSellUntitled);
@@ -174,12 +176,14 @@ namespace MixMaster.UI
                     " 以上のステータスが";
                 noticeText.text = monsters.AutoSellRequiredStats +
                     " か所以上ある個体を残します。\n" +
-                    $"称号なしON・図鑑の売却指定（種族{monsters.AutoSellMonsterCount}／称号{monsters.AutoSellTitleCount}）を優先。\n" +
-                    "※ 自動売却ON・新規入手のみ。編成・お気に入り・ロックは保護。";
+                    $"称号なしONは個体値より優先。図鑑指定（種族{monsters.AutoSellMonsterCount}／称号{monsters.AutoSellTitleCount}）は通常設定より優先し、OFFでも売却。\n" +
+                    "※ 新規入手のみ。編成・お気に入り・ロック、確定入手などは保護。";
             }
             else if (!monsterMode && equipment != null)
             {
                 heading.text = "装備自動売却設定";
+                var enabledLabel = enabledToggle.GetComponentInChildren<TMP_Text>(true);
+                if (enabledLabel != null) enabledLabel.text = "自動売却を利用する";
                 enabledToggle.SetIsOnWithoutNotify(equipment.AutoSellEnabled);
                 untitledRow.SetActive(false);
                 requiredCountRow.SetActive(true);

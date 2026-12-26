@@ -75,13 +75,13 @@ namespace MixMaster.Core
 
         private bool ShouldAutoSell(OwnedMonsterRecord monster)
         {
-            if (!AutoSellEnabled || monster == null)
-                return false;
+            if (monster == null) return false;
 
-            // Explicit targets override the normal keep criteria, but not the
-            // master switch, bypass flags, or the validated sale operation.
+            // Encyclopedia targets are independent of the ordinary auto-sale
+            // switch. The acquisition bypass and validated sale still apply.
             if (IsAutoSellMonster(monster.monsterId) || IsAutoSellTitle(monster.titleId))
                 return true;
+            if (!AutoSellEnabled) return false;
 
             if (AutoSellUntitled &&
                 string.IsNullOrWhiteSpace(monster.titleId))

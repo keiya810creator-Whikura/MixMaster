@@ -217,7 +217,7 @@ namespace MixMaster.UI
                 EncyclopediaContent.Name(monsters[index].displayName, id);
             if (autoSellConfirmation == null) autoSellConfirmation = InventoryBulkSaleDialog.Ensure(transform);
             autoSellConfirmation.ShowWithSkip(name + (titleRule ? " の称号を持つ個体" : " の個体") +
-                "を自動売却に指定しますか？\n自動売却ON時、新規入手分は個体値に関係なく売却されます。\n所持済みの個体には影響しません。",
+                "を自動売却に指定しますか？\n通常の自動売却より優先され、OFFでも新規入手分は個体値に関係なく売却されます。\n所持済み・配合・確定入手などの保護対象には影響しません。",
                 skip => ApplyAutoSellRule(id, titleRule, true, skip), "売却対象に指定");
         }
 
@@ -273,10 +273,10 @@ namespace MixMaster.UI
             if (monsterAcquisitions != null)
             {
                 int marked = kind == EncyclopediaKind.Title ? monsterAcquisitions.AutoSellTitleCount : monsterAcquisitions.AutoSellMonsterCount;
-                countText += $"　売却指定{marked}　自動売却{(monsterAcquisitions.AutoSellEnabled ? "ON" : "OFF")}";
+                countText += $"　売却指定{marked}　通常自動売却{(monsterAcquisitions.AutoSellEnabled ? "ON" : "OFF")}";
                 if (!string.IsNullOrEmpty(autoSellFeedback)) countText += "　" + autoSellFeedback;
                 // Keep the instructions visible even after confirming or removing a rule.
-                countText += "\n長押しで自動売却対象にする（再長押しで解除）";
+                countText += "\n長押しで自動売却対象にする（再長押しで解除）／通常自動売却より優先・OFFでも有効";
                 progressText.enableAutoSizing = true;
                 progressText.fontSizeMin = 17f;
                 progressText.fontSizeMax = 22f;
