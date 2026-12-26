@@ -77,6 +77,8 @@ namespace MixMaster.Core
         public bool equipmentAutoSellEnabled;
         public int equipmentAutoSellKeepLevel = 50;
         public int equipmentAutoSellKeepOptionCount;
+        public bool equipmentAutoSellSkipConfirmation;
+        public List<string> equipmentAutoSellIds = new List<string>();
 
         public bool monsterAutoSellEnabled;
         public bool monsterAutoSellUntitled;

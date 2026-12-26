@@ -356,6 +356,8 @@ namespace MixMaster.Core
                 data.equipmentAutoSellEnabled = equipment.AutoSellEnabled;
                 data.equipmentAutoSellKeepLevel = equipment.AutoSellKeepLevel;
                 data.equipmentAutoSellKeepOptionCount = equipment.AutoSellKeepOptionCount;
+                data.equipmentAutoSellSkipConfirmation = equipment.AutoSellSkipConfirmation;
+                data.equipmentAutoSellIds = equipment.CaptureAutoSellEquipment();
             }
 
             if (offline != null)
@@ -517,10 +519,14 @@ namespace MixMaster.Core
             // Restore rules after the inventory and guaranteed starter gear.
             // This prevents loading a save from auto-selling older records.
             if (equipment != null)
+            {
                 equipment.SetAutoSellSettings(
                     data.version >= 7 && data.equipmentAutoSellEnabled,
                     data.version >= 7 ? data.equipmentAutoSellKeepLevel : 50,
                     data.equipmentAutoSellKeepOptionCount);
+                equipment.SetAutoSellSkipConfirmation(data.equipmentAutoSellSkipConfirmation);
+                equipment.RestoreAutoSellEquipment(data.equipmentAutoSellIds);
+            }
             if (monster != null)
             {
                 monster.SetAutoSellSettings(
