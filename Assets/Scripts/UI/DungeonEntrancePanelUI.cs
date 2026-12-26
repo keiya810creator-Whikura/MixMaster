@@ -77,6 +77,9 @@ namespace MixMaster.UI
             ExpandLegacyCard();
             EnsureResearchRow();
             ResizeUpgradeButtons();
+            var titleUpgradeLabel = upgradeButton.GetComponentInChildren<TMP_Text>(true);
+            if (titleUpgradeLabel != null)
+                titleUpgradeLabel.text = "ダンジョン素材を投入して強化（長押しで連続レベルアップ）";
             HoldToUpgradeButton.Attach(
                 upgradeButton, TryUpgradeTitleRate, SaveUpgradeProgress);
             challengeButton.onClick.AddListener(Challenge);
@@ -315,7 +318,7 @@ namespace MixMaster.UI
             if (noticeText != null)
                 noticeText.text = dungeonMaterial == null
                     ? "このマップのMapSOとダンジョン素材を設定してください。"
-                    : "強化はこのマップ専用です。他のマップには影響しません。";
+                    : "強化ボタンは長押しで連続レベルアップ\n強化はこのマップ専用です。他のマップには影響しません。";
 
             foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
             {

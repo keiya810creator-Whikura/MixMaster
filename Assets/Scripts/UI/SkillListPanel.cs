@@ -78,8 +78,13 @@ namespace MixMaster.UI
                 refilter();
             });
 
+            var holdHint = Label(shell, "HoldUpgradeHint", "＋1・＋10：長押しで連続レベルアップ", 23);
+            holdHint.color = new Color(.75f, .88f, 1f, 1f);
+            holdHint.alignment = TextAlignmentOptions.Center;
+            Place(holdHint.rectTransform, new Vector2(0, 1), Vector2.one, 24, -183, -24, -142);
+
             var view = CreateImage(shell, "ScrollView", new Color(.025f, .045f, .072f, 1f));
-            Place(view, Vector2.zero, Vector2.one, 24, 66, -24, -148);
+            Place(view, Vector2.zero, Vector2.one, 24, 66, -24, -190);
             view.gameObject.AddComponent<RectMask2D>();
             scroll = view.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = view;
