@@ -216,14 +216,30 @@ namespace MixMaster.UI
             return ApplyOwnerPassives(baseStats);
         }
 
+        // The runtime's SkillActor.Execute reads the owner's Attack, Magic or MaxHp
+        // and adds flatPower. A zero multiplier / None does not depend on a stat.
+        private static SkillPowerSource PowerDependency(SkillSO skill) =>
+            skill.powerMultiplier > 0f && (skill.powerSource is SkillPowerSource.Attack or
+                SkillPowerSource.Magic or SkillPowerSource.MaxHp)
+                ? skill.powerSource : SkillPowerSource.None;
+
+        private static string PowerDependencyLabel(SkillPowerSource source) => source switch
+        {
+            SkillPowerSource.Attack => "攻撃力依存",
+            SkillPowerSource.Magic => "魔力依存",
+            SkillPowerSource.MaxHp => "使用者の最大HP依存",
+            _ => "固定値（ステータス非依存）"
+        };
+
         public static long? SkillPowerPreview(SkillSO skill, CharacterStats ownerStats, int enhancementRank)
         {
             if (skill == null || skill.category != SkillCategory.Active || skill.effect == SkillBaseEffect.None) return null;
-            if (skill.powerSource == SkillPowerSource.None || !(skill.powerMultiplier > 0f))
+            SkillPowerSource dependency = PowerDependency(skill);
+            if (dependency == SkillPowerSource.None)
                 return SkillEnhancementRules.Power(skill, 0L, 1f, enhancementRank);
             if (ownerStats == null) return null;
 
-            long stat = skill.powerSource switch
+            long stat = dependency switch
             {
                 SkillPowerSource.Attack => ownerStats.attack,
                 SkillPowerSource.Magic => ownerStats.magic,
@@ -297,6 +313,8 @@ namespace MixMaster.UI
 
             if (skill.effect == SkillBaseEffect.None) return;
 
+            text.Append(skill.effect == SkillBaseEffect.Heal ? "\n回復量タイプ　" : "\n威力タイプ　")
+                .Append(PowerDependencyLabel(PowerDependency(skill)));
             text.Append(skill.effect == SkillBaseEffect.Heal ? "\n基礎回復量 " : "\n基礎威力 ");
             long? preview = SkillPowerPreview(skill, ownerStats, enhancementRank);
             if (preview.HasValue)
@@ -307,7 +325,7 @@ namespace MixMaster.UI
             {
                 // Encyclopedia entries have no owner. Show the enhanced formula, not an invented power number.
                 double multiplier = SkillEnhancementRules.Multiplier(enhancementRank);
-                text.Append(Label((int)skill.powerSource, "固定値", "攻撃力", "魔法攻撃力", "最大HP"))
+                text.Append(Label((int)PowerDependency(skill), "固定値", "攻撃力", "魔力", "使用者の最大HP"))
                     .Append(" × ").Append(Number(skill.powerMultiplier * multiplier));
                 if (skill.flatPower > 0)
                     text.Append(" ＋ ").Append(Number(skill.flatPower * multiplier));
