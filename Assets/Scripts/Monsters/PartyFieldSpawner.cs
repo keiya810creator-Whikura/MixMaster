@@ -270,6 +270,18 @@ namespace MixMaster.Monsters
             }
         }
 
+        // Move only existing field-party actors; unlike RefreshParty this
+        // preserves HP, skill cooldowns, equipment, and the actor instances.
+        internal void SnapPartyToTrail(PlayerTrailRecorder trail)
+        {
+            foreach (var actor in activeActors)
+            {
+                if (actor == null || !actor.activeInHierarchy) continue;
+                if (actor.GetComponent<PartyMemberCombat>()?.IsAlive != true) continue;
+                actor.GetComponent<MonsterTrailFollower>()?.SnapToTrail(trail);
+            }
+        }
+
         public void RefreshParty()
         {
             EnsureEquipmentSubscription();
