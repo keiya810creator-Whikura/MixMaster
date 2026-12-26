@@ -209,6 +209,28 @@ namespace MixMaster.Core
 
         public bool SetFarmRegistration(string uniqueId, bool registered)
         {
+            if (!ApplyFarmRegistration(uniqueId, registered)) return false;
+            FarmChanged?.Invoke();
+            return true;
+        }
+
+        // Use the same rules as individual registration, but notify listeners only
+        // after all selected records have been processed.
+        public int SetFarmRegistrationBatch(IEnumerable<string> uniqueIds, bool registered)
+        {
+            if (uniqueIds == null) return 0;
+            int changed = 0;
+            foreach (string id in uniqueIds)
+            {
+                if (registered && FarmMonsters.Count >= MaxFarmSize) break;
+                if (ApplyFarmRegistration(id, registered)) changed++;
+            }
+            if (changed > 0) FarmChanged?.Invoke();
+            return changed;
+        }
+
+        private bool ApplyFarmRegistration(string uniqueId, bool registered)
+        {
             OwnedMonsterRecord monster = FindOwnedMonster(uniqueId);
             if (monster == null || registered == (monster.farmStartLevel > 0))
                 return false;
@@ -229,7 +251,6 @@ namespace MixMaster.Core
             monster.farmExperienceRemainder = 0;
             monster.farmExperienceThousandths = 0;
             monster.acknowledgedFarmTarget = 0;
-            FarmChanged?.Invoke();
             return true;
         }
 
