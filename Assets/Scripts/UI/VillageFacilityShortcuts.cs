@@ -28,7 +28,10 @@ namespace MixMaster.UI
             "消耗品屋", "配合屋", "鍛冶屋", "納品屋", "転生の祭壇", "転移魔方陣"
         };
         private const float Size = 112f;
-        private const float Gap = 9f;
+        private const float Gap = 8f;
+        private const float CaptionHeight = 25f;
+        private const float CaptionToButton = 3f;
+        private const float RowHeight = CaptionHeight + CaptionToButton + Size;
 
         private readonly MapBuildingUIRouter router;
         private readonly MapBuildingAccess[] buildings = new MapBuildingAccess[Types.Length];
@@ -37,7 +40,8 @@ namespace MixMaster.UI
         private readonly TMP_Text[] labels = new TMP_Text[Types.Length];
         private TilemapMapRoot village;
         private PlayerController player;
-        private RectTransform root, host;
+        private RectTransform root, host, minimapPanel, minimapToggle;
+        private readonly Vector3[] corners = new Vector3[4];
         private float nextLookup;
         private string boundMapId;
 
@@ -93,7 +97,7 @@ namespace MixMaster.UI
                 if (Time.unscaledTime < nextLookup)
                 {
                     if (!ValidVillage(village) || !ValidPlayer(player) || root == null) Hide();
-                    else if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
+                    else ShowFitted();
                     return;
                 }
                 nextLookup = Time.unscaledTime + .65f;
@@ -113,7 +117,7 @@ namespace MixMaster.UI
                 BindBuildings();
             }
 
-            if (root != null && !root.gameObject.activeSelf) root.gameObject.SetActive(true);
+            ShowFitted();
         }
 
         private bool MissingBuilding()
@@ -162,13 +166,43 @@ namespace MixMaster.UI
             float footerHeight = !fieldHud && host.Find("Bottom") is RectTransform footerRect
                 ? footerRect.rect.height : (!fieldHud ? 200f : 0f);
             root.anchoredPosition = new Vector2(14f, 12f + footerHeight);
-            root.sizeDelta = new Vector2(Size, Types.Length * Size + (Types.Length - 1) * Gap);
+            root.sizeDelta = new Vector2(Size, Types.Length * RowHeight + (Types.Length - 1) * Gap);
+            var fontSource = host.GetComponentInChildren<TMP_Text>(true);
+            var minimap = host.GetComponentInChildren<MinimapHUD>(true);
+            if (minimap != null)
+            {
+                minimapPanel = minimap.transform.Find("MapPanel") as RectTransform;
+                minimapToggle = minimap.transform.Find("Toggle") as RectTransform;
+            }
 
             for (int i = 0; i < Types.Length; i++)
             {
                 int slot = i;
+                float top = -i * (RowHeight + Gap);
+                // The caption is outside the square button; it never covers
+                // the facility's sprite and does not intercept joystick taps.
+                var captionObject = new GameObject(Types[i] + "Name", typeof(RectTransform), typeof(Image));
+                captionObject.layer = root.gameObject.layer;
+                captionObject.transform.SetParent(root, false);
+                var captionRect = (RectTransform)captionObject.transform;
+                InventoryUiFactory.TopLeft(captionRect, new Vector2(0f, top), new Vector2(Size, CaptionHeight));
+                var captionBackground = captionObject.GetComponent<Image>();
+                captionBackground.color = new Color(.08f, .14f, .20f, .85f);
+                captionBackground.raycastTarget = false;
+                var caption = InventoryUiFactory.Text(captionRect, "Label", Names[i], Vector2.zero,
+                    new Vector2(Size, CaptionHeight), 21f);
+                caption.gameObject.layer = captionObject.layer;
+                InventoryUiFactory.Stretch(caption.rectTransform);
+                caption.rectTransform.offsetMin = new Vector2(2f, 0f);
+                caption.rectTransform.offsetMax = new Vector2(-2f, 0f);
+                caption.alignment = TextAlignmentOptions.Center;
+                caption.fontSizeMin = 16f;
+                caption.fontSizeMax = 21f;
+                caption.raycastTarget = false;
+                if (fontSource != null && fontSource.font != null) caption.font = fontSource.font;
+
                 var button = buttons[i] = InventoryUiFactory.Button(root, Types[i].ToString(), Names[i],
-                    new Vector2(0f, -i * (Size + Gap)), new Vector2(Size, Size));
+                    new Vector2(0f, top - CaptionHeight - CaptionToButton), new Vector2(Size, Size));
                 button.gameObject.layer = root.gameObject.layer;
                 var background = button.GetComponent<Image>();
                 background.color = new Color(.17f, .25f, .36f, .96f);
@@ -177,6 +211,7 @@ namespace MixMaster.UI
                 label.fontSize = label.fontSizeMax = 20f;
                 label.fontSizeMin = 14f;
                 label.raycastTarget = false;
+                if (fontSource != null && fontSource.font != null) label.font = fontSource.font;
 
                 var iconObject = new GameObject("FacilitySprite", typeof(RectTransform), typeof(Image));
                 iconObject.layer = button.gameObject.layer;
@@ -190,6 +225,41 @@ namespace MixMaster.UI
                 image.raycastTarget = false;
                 button.onClick.AddListener(() => Click(slot));
             }
+        }
+
+        private void ShowFitted()
+        {
+            if (root == null || host == null) return;
+            // Some shorter portrait screens leave less room below the open
+            // minimap. Fit the whole column (including names and button gaps)
+            // within the actual unobstructed area instead of covering the map.
+            float left = host.rect.xMin + root.anchoredPosition.x;
+            float right = left + Size;
+            float bottom = host.rect.yMin + root.anchoredPosition.y;
+            float top = host.rect.yMax;
+            void Limit(RectTransform obstacle)
+            {
+                if (obstacle == null || !obstacle.gameObject.activeInHierarchy) return;
+                obstacle.GetWorldCorners(corners);
+                float x0 = float.PositiveInfinity, x1 = float.NegativeInfinity;
+                float y0 = float.PositiveInfinity, y1 = float.NegativeInfinity;
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    Vector3 local = host.InverseTransformPoint(corners[i]);
+                    x0 = Mathf.Min(x0, local.x); x1 = Mathf.Max(x1, local.x);
+                    y0 = Mathf.Min(y0, local.y); y1 = Mathf.Max(y1, local.y);
+                }
+                if (x1 > left && x0 < right && y1 > bottom)
+                    top = Mathf.Min(top, y0);
+            }
+            Limit(minimapPanel);
+            Limit(minimapToggle);
+            float available = top - bottom - Gap;
+            if (available <= 0f) { Hide(); return; }
+            float scale = Mathf.Min(1f, available / root.sizeDelta.y);
+            var desired = new Vector3(scale, scale, 1f);
+            if (root.localScale != desired) root.localScale = desired;
+            if (!root.gameObject.activeSelf) root.gameObject.SetActive(true);
         }
 
         private void BindBuildings()
