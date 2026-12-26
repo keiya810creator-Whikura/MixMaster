@@ -106,17 +106,8 @@ namespace MixMaster.Monsters
 
             // Share the base reward for gold and EXP: numeric ID x appearance
             // stage, independent of the enemy's rolled combat level.
-            string monsterId = monsterDefinition.monsterId ?? string.Empty;
-            int suffix = monsterId.LastIndexOf('_');
-            string numberText = suffix >= 0
-                ? monsterId.Substring(suffix + 1) : monsterId;
-            bool hasMonsterNumber = long.TryParse(numberText,
-                    System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out long monsterNumber) && monsterNumber > 0L;
-            long baseReward = hasMonsterNumber
-                ? LongMath.SaturatingMultiply(monsterNumber, Mathf.Max(1, monsterDefinition.appearanceStage))
-                : 0L;
+            long baseReward = MonsterGoldRules.BaseDropGold(
+                monsterDefinition.monsterId, monsterDefinition.appearanceStage);
             if (baseReward > 0L)
             {
                 long goldReward = baseReward;

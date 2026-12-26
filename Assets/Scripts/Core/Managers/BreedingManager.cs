@@ -22,6 +22,7 @@ namespace MixMaster.Core
         public long ownedA;
         public long ownedB;
         public float successPercent;
+        public long insuranceGold;
     }
 
     /// <summary>
@@ -46,6 +47,12 @@ namespace MixMaster.Core
         public const int RewardedAdBonusPercent = 15;
         public const int MaxMaterialStepsPerParent = 5;
         public const long MaterialCostPerStep = 10000L;
+        public const string ParentInsuranceName = "親縁保険";
+
+        public static long GetParentInsuranceGold(MonsterSO a, MonsterSO b) =>
+            a == null || b == null ? 0L : MonsterGoldRules.InsuranceFee(
+                MonsterGoldRules.BaseDropGold(a.monsterId, a.appearanceStage),
+                MonsterGoldRules.BaseDropGold(b.monsterId, b.appearanceStage));
 
         // Optional external protection remains independent of the per-attempt charm.
         private bool protectParentsOnFailure;
@@ -401,7 +408,8 @@ namespace MixMaster.Core
                 requiredB = requiredB,
                 ownedA = ownedA,
                 ownedB = ownedB,
-                successPercent = GetEffectiveSuccessPercent(stepsA, stepsB)
+                successPercent = GetEffectiveSuccessPercent(stepsA, stepsB),
+                insuranceGold = GetParentInsuranceGold(speciesA, speciesB)
             };
             return true;
         }
@@ -421,10 +429,24 @@ namespace MixMaster.Core
         internal bool TryBreed(
             string parentUniqueIdA, string parentUniqueIdB,
             int stepsA, int stepsB, bool rewardedByAd,
-            out OwnedMonsterRecord newborn, out bool succeeded, out string error, bool useCharm = false)
+            out OwnedMonsterRecord newborn, out bool succeeded, out string error, bool useCharm = false) =>
+            TryBreed(parentUniqueIdA, parentUniqueIdB, stepsA, stepsB, rewardedByAd,
+                out newborn, out succeeded, out error, out _, useCharm, false);
+
+        internal bool TryBreed(
+            string parentUniqueIdA, string parentUniqueIdB,
+            int stepsA, int stepsB, bool rewardedByAd,
+            out OwnedMonsterRecord newborn, out bool succeeded, out string error,
+            out bool parentsProtected, bool useCharm, bool useInsurance)
         {
             newborn = null;
             succeeded = false;
+            parentsProtected = false;
+            if (useCharm && useInsurance)
+            {
+                error = "配合のお守りと親縁保険は併用できません。";
+                return false;
+            }
             if (!TryGetOffer(parentUniqueIdA, parentUniqueIdB, stepsA, stepsB,
                     out BreedingMaterialOffer offer, out error))
                 return false;
@@ -437,17 +459,32 @@ namespace MixMaster.Core
                 return false;
             }
 
+            var game = GameManager.Instance ?? GetComponent<GameManager>();
+            if (useInsurance && (offer.insuranceGold <= 0L || game == null || game.Gold < offer.insuranceGold))
+            {
+                error = "親縁保険の保険料を支払えません。所持ゴールドを確認してください。";
+                return false;
+            }
+
             var journal = GetComponent<GameJournalManager>() ?? GameJournalManager.Instance;
             var snapshotA = journal != null ? GameJournalManager.Snapshot(monsterManager.FindOwnedMonster(parentUniqueIdA), monsterCatalog) : null;
             var snapshotB = journal != null ? GameJournalManager.Snapshot(monsterManager.FindOwnedMonster(parentUniqueIdB), monsterCatalog) : null;
             string idA = offer.materialA != null ? offer.materialA.materialId : null;
             string idB = offer.materialB != null ? offer.materialB.materialId : null;
+            // Reserve gold without publishing an intermediate balance. Refund on any aborted attempt.
+            bool spentInsurance = useInsurance && game.TrySpendGold(offer.insuranceGold, false);
+            if (useInsurance && !spentInsurance)
+            {
+                error = "親縁保険の保険料が不足しています。";
+                return false;
+            }
             if (offer.requiredA > 0L || offer.requiredB > 0L)
             {
                 if (materialInventory == null ||
                     !materialInventory.TryConsumeBreedingMaterials(
                         idA, offer.requiredA, idB, offer.requiredB))
                 {
+                    if (spentInsurance) game.AddGold(offer.insuranceGold);
                     error = "素材の消費に失敗しました。所持数を確認してください。";
                     return false;
                 }
@@ -456,12 +493,16 @@ namespace MixMaster.Core
             bool successRoll = offer.successPercent >= 100 ||
                 UnityEngine.Random.value < offer.successPercent / 100f;
             bool spentCharm = useCharm && purchases != null && purchases.SpendCharm();
-            bool protectedParents = spentCharm || (!successRoll && protectParentsOnFailure);
+            // One separate insurance roll per completed attempt; both parents share its result.
+            bool insuranceProtected = spentInsurance && MonsterGoldRules.InsuranceProtects(UnityEngine.Random.value);
+            bool preserveOnEitherResult = spentCharm || insuranceProtected;
+            bool protectedParents = preserveOnEitherResult || (!successRoll && protectParentsOnFailure);
             if ((useCharm && !spentCharm) || !monsterManager.TryCompleteBreedingAttempt(
                     parentUniqueIdA, parentUniqueIdB, offer.child,
-                    successRoll, protectedParents, out newborn, preserveParentsOnSuccess: spentCharm))
+                    successRoll, protectedParents, out newborn, preserveParentsOnSuccess: preserveOnEitherResult))
             {
                 if (spentCharm) purchases.RefundCharm();
+                if (spentInsurance) game.AddGold(offer.insuranceGold);
                 // Parent validation may have changed in a MaterialChanged
                 // subscriber. Refund all committed materials in that case.
                 if (offer.requiredA > 0L)
@@ -475,6 +516,8 @@ namespace MixMaster.Core
             }
 
             succeeded = successRoll;
+            parentsProtected = protectedParents;
+            if (spentInsurance) game.NotifyGoldChanged();
             if (journal != null) journal.RecordBreeding(snapshotA, snapshotB, newborn, offer, succeeded,
                 protectedParents, monsterCatalog, SkillProgressionManager.Instance?.Catalog);
             if (succeeded)
