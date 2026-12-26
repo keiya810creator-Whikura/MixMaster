@@ -985,6 +985,8 @@ namespace MixMaster.UI
                             bulkSelected.Add(monsterManager.OwnedMonsters[index].uniqueId);
                     bulkPanel.Close(); RefreshBulkMarks();
                 }),
+                new ProgressionPanelUI.Item($"選択した個体をファーム{monsterManager.ActiveFarmIndex + 1}に送る", () => SetSelectedFarmRegistration(true)),
+                new ProgressionPanelUI.Item("選択した個体をファームから解除", () => SetSelectedFarmRegistration(false)),
                 new ProgressionPanelUI.Item("選択した個体をロック", () => SetSelectedProtection(true, true)),
                 new ProgressionPanelUI.Item("選択した個体のロックを解除", () => SetSelectedProtection(true, false)),
                 new ProgressionPanelUI.Item("選択した個体をお気に入り登録", () => SetSelectedProtection(false, true)),
@@ -993,9 +995,45 @@ namespace MixMaster.UI
                 new ProgressionPanelUI.Item("フィルター結果を一括売却", ConfirmFilteredMonsterSale)
             };
             bulkPanel.Show("モンスターのまとめ操作", rows,
-                $"選択中 {bulkSelected.Count}体。ページや絞り込みを変えても選択は保持します。",
+                $"選択中 {bulkSelected.Count}体。ファーム{monsterManager.ActiveFarmIndex + 1}：{monsterManager.FarmMonsters.Count}/{MonsterManager.MaxFarmSize}体。\nページや絞り込みを変えても選択は保持します。",
                 "選択を解除・終了", () => { bulkSelecting = false; bulkSelected.Clear(); bulkPanel.Close(); RefreshBulkMarks(); });
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterBulkActions, bulkPanel.transform);
+        }
+
+        private void SetSelectedFarmRegistration(bool register)
+        {
+            if (monsterManager == null) return;
+
+            // Inventory order is stable even if the player selected across pages
+            // or changed the sort/filter. Do not evict or move existing members.
+            var ids = new List<string>();
+            int unchanged = 0;
+            foreach (var record in monsterManager.OwnedMonsters)
+            {
+                if (record == null || !bulkSelected.Contains(record.uniqueId)) continue;
+                if (register == (record.farmStartLevel > 0)) unchanged++;
+                else ids.Add(record.uniqueId);
+            }
+
+            int farmNumber = monsterManager.ActiveFarmIndex + 1;
+            int changed = monsterManager.SetFarmRegistrationBatch(ids, register);
+            bool saved = changed == 0 || FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
+            Rebuild();
+
+            string message = register
+                ? $"ファーム{farmNumber}に {changed}体送りました。\n登録数 {monsterManager.FarmMonsters.Count} / {MonsterManager.MaxFarmSize}体"
+                : $"ファームから {changed}体解除しました。";
+            if (unchanged > 0)
+                message += register ? $"\n登録済み：{unchanged}体（変更なし）" : $"\n未登録：{unchanged}体（変更なし）";
+            if (register && ids.Count > changed)
+                message += $"\n空き枠不足：{ids.Count - changed}体（未登録のまま）";
+            if (ids.Count == 0 && unchanged == 0)
+                message = "モンスターを選択してください。";
+            if (!saved)
+                message += "\nセーブに失敗しました。保存状況を確認してください。";
+            if (farmHoldHint != null)
+                farmHoldHint.text = FarmHoldHintText + "　｜　" + (register ? $"{changed}体登録" : $"{changed}体解除");
+            bulkPanel.ShowText("ファームまとめ操作の結果", message, "操作へ戻る", OpenBulkMenu);
         }
 
         private void SetSelectedProtection(bool locked, bool value)
