@@ -115,6 +115,12 @@ namespace MixMaster.UI
         private Button charmButton;
         private TMP_Text charmLabel;
         private bool useCharm;
+        private Button insuranceButton;
+        private TMP_Text insuranceLabel;
+        private bool useInsurance;
+        private long insuranceGold;
+        [SerializeField] private Sprite parentInsurancePolicyIcon;
+        private static Sprite policySprite;
         private string originalParentSelectionHint;
 
         [Serializable]
@@ -602,7 +608,10 @@ namespace MixMaster.UI
             }
 
             useCharm = false;
+            useInsurance = false;
+            insuranceGold = offer.insuranceGold;
             EnsureCharmButton();
+            EnsureInsuranceButton();
             var adLabel = confirmAdButton != null ? confirmAdButton.GetComponentInChildren<TMP_Text>(true) : null;
             if (adLabel != null) adLabel.text = RewardedAdManager.CanSkip ? "＋15％で配合" : "広告を見て＋15％で配合";
             float adRate = BreedingManager.GetRewardedAdSuccessPercent(offer.successPercent);
@@ -625,6 +634,13 @@ namespace MixMaster.UI
                 return;
 
             if (!ValidateConfirmation(out BreedingMaterialOffer offer)) return;
+            if (useInsurance && (offer.insuranceGold != insuranceGold || !CanPayInsurance()))
+            {
+                insuranceGold = offer.insuranceGold;
+                UpdateConfirmationButtons();
+                ShowConfirmationStatus("保険料または所持ゴールドを確認してください。");
+                return;
+            }
             if (offer.successPercent >= 100)
             {
                 adAddsChance = false;
@@ -672,16 +688,31 @@ namespace MixMaster.UI
 
         private void UpdateConfirmationButtons()
         {
-            if (confirmButton != null) confirmButton.interactable = !adPending;
+            bool canPay = !useInsurance || CanPayInsurance();
+            bool canUseCharm = !useCharm || (PurchaseManager.Instance?.Charms ?? 0L) > 0L;
+            if (confirmButton != null) confirmButton.interactable = !adPending && canPay && canUseCharm;
             if (cancelButton != null) cancelButton.interactable = !adPending;
-            if (confirmAdButton != null) confirmAdButton.interactable = !adPending && adAddsChance;
+            if (confirmAdButton != null) confirmAdButton.interactable = !adPending && adAddsChance && canPay && canUseCharm;
             if (charmButton != null)
             {
                 long owned = PurchaseManager.Instance?.Charms ?? 0L;
-                charmButton.interactable = !adPending && owned > 0L;
+                charmButton.interactable = !adPending && (useCharm || owned > 0L);
                 charmLabel.text = $"配合のお守り（所持 {owned:N0}） {(useCharm ? "使用する" : "使用しない")}";
             }
+            if (insuranceButton != null)
+            {
+                bool affordable = CanPayInsurance();
+                insuranceButton.interactable = !adPending && (useInsurance || affordable);
+                string cost = insuranceGold > 0L ? $"{insuranceGold:N0}G" : "利用不可";
+                string state = useInsurance ? "加入する" : affordable ? "加入しない" : "ゴールド不足";
+                insuranceLabel.text = $"{BreedingManager.ParentInsuranceName}（両親保護{MonsterGoldRules.InsurancePercent}％）\n保険料 {cost} ／ {state}";
+                insuranceButton.GetComponent<Image>().color = useInsurance
+                    ? new Color(0.34f, 0.51f, 0.31f, 1f) : new Color(0.39f, 0.31f, 0.18f, 1f);
+            }
         }
+
+        private bool CanPayInsurance() => insuranceGold > 0L && GameManager.Instance != null &&
+            GameManager.Instance.Gold >= insuranceGold;
 
         private void EnsureCharmButton()
         {
@@ -692,17 +723,114 @@ namespace MixMaster.UI
             charmLabel.font = confirmationText.font;
             charmButton.onClick.AddListener(() =>
             {
-                if (adPending || !(PurchaseManager.Instance?.Charms > 0)) return;
+                if (adPending || (!useCharm && !(PurchaseManager.Instance?.Charms > 0))) return;
                 useCharm = !useCharm;
+                if (useCharm) useInsurance = false;
                 UpdateConfirmationButtons();
                 ShowConfirmationStatus(null);
             });
+        }
+
+        private void EnsureInsuranceButton()
+        {
+            if (insuranceButton != null || confirmButton == null) return;
+            var parent = confirmButton.transform.parent.parent;
+            // Both the runtime-created card and the saved prefab use a vertical layout.
+            // Make space for the extra choice without shrinking the confirmation actions.
+            if (parent is RectTransform card && parent.GetComponent<VerticalLayoutGroup>() != null)
+            {
+                card.anchorMin = new Vector2(0.08f, 0.18f);
+                card.anchorMax = new Vector2(0.92f, 0.82f);
+                card.offsetMin = Vector2.zero;
+                card.offsetMax = Vector2.zero;
+                var textLayout = confirmationText.GetComponent<LayoutElement>();
+                if (textLayout != null)
+                {
+                    textLayout.minHeight = 0f;
+                    textLayout.preferredHeight = 300f;
+                    textLayout.flexibleHeight = 1f;
+                }
+                confirmationText.enableAutoSizing = true;
+                confirmationText.fontSizeMin = 18f;
+                confirmationText.fontSizeMax = 27f;
+            }
+            insuranceButton = ActionButton(parent, "UseParentInsurance", "", 86f);
+            insuranceLabel = insuranceButton.GetComponentInChildren<TMP_Text>(true);
+            insuranceLabel.font = confirmationText.font;
+            insuranceLabel.enableAutoSizing = true;
+            insuranceLabel.fontSizeMin = 16f;
+            insuranceLabel.fontSizeMax = 22f;
+            insuranceLabel.rectTransform.offsetMin = new Vector2(76f, 3f);
+            insuranceLabel.rectTransform.offsetMax = new Vector2(-8f, -3f);
+            // A parchment insurance policy with a red wax seal, rendered as a crisp UI sprite.
+            var icon = MakeRectObject("InsurancePolicyIcon", insuranceButton.transform, typeof(Image));
+            var rect = icon.GetComponent<RectTransform>();
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.pivot = new Vector2(0f, 0.5f);
+            rect.anchoredPosition = new Vector2(12f, 0f);
+            rect.sizeDelta = new Vector2(56f, 56f);
+            var image = icon.GetComponent<Image>();
+            image.sprite = parentInsurancePolicyIcon != null ? parentInsurancePolicyIcon : PolicySprite();
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            // Options precede the final confirm/cancel and rewarded-ad actions.
+            charmButton.transform.SetSiblingIndex(confirmButton.transform.parent.GetSiblingIndex());
+            insuranceButton.transform.SetSiblingIndex(confirmButton.transform.parent.GetSiblingIndex());
+            insuranceButton.onClick.AddListener(() =>
+            {
+                if (adPending || (!useInsurance && !CanPayInsurance())) return;
+                useInsurance = !useInsurance;
+                if (useInsurance) useCharm = false;
+                UpdateConfirmationButtons();
+                ShowConfirmationStatus(null);
+            });
+        }
+
+        private static Sprite PolicySprite()
+        {
+            if (policySprite != null) return policySprite;
+            const int size = 32;
+            var pixels = new Color32[size * size];
+            void Fill(int x0, int y0, int x1, int y1, Color32 color)
+            {
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++) pixels[y * size + x] = color;
+            }
+            Fill(4, 3, 27, 29, new Color32(80, 48, 29, 255));
+            Fill(5, 4, 26, 28, new Color32(238, 200, 131, 255));
+            Fill(7, 6, 24, 26, new Color32(255, 240, 191, 255));
+            Fill(9, 23, 21, 24, new Color32(116, 75, 38, 255));
+            Fill(9, 19, 22, 20, new Color32(176, 130, 70, 255));
+            Fill(9, 16, 22, 17, new Color32(176, 130, 70, 255));
+            Fill(9, 13, 18, 14, new Color32(176, 130, 70, 255));
+            Fill(20, 2, 21, 8, new Color32(146, 45, 39, 255));
+            Fill(24, 2, 25, 8, new Color32(146, 45, 39, 255));
+            for (int y = 4; y <= 14; y++)
+                for (int x = 17; x <= 29; x++)
+                {
+                    int dx = x - 23, dy = y - 9;
+                    int d = dx * dx + dy * dy;
+                    if (d <= 36) pixels[y * size + x] = d > 20
+                        ? new Color32(126, 34, 33, 255) : new Color32(202, 66, 45, 255);
+                    if (d <= 6) pixels[y * size + x] = new Color32(255, 194, 95, 255);
+                }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            texture.name = "ParentInsurancePolicy";
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            policySprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+            policySprite.name = "ParentInsurancePolicy";
+            return policySprite;
         }
 
         private void ShowConfirmationStatus(string message)
         {
             string parents = useCharm
                 ? "成功・失敗どちらでも、お守り1個で親2体を保護します。"
+                : useInsurance
+                    ? $"親縁保険：{insuranceGold:N0}Gを消費。成功・失敗を問わず{MonsterGoldRules.InsurancePercent}％で親2体を保護します。お守りとの併用不可。"
                 : breedingManager.ProtectParentsOnFailure
                     ? "成功時は親2体を消費し、失敗時は親2体を保護します。"
                     : "成功・失敗どちらでも親2体を消費します（装備は戻ります）。";
@@ -734,13 +862,22 @@ namespace MixMaster.UI
         private void Confirm(bool rewardedByAd)
         {
             if (adPending || confirmationOverlay == null || !confirmationOverlay.activeInHierarchy ||
-                !ValidateConfirmation(out _)) return;
+                !ValidateConfirmation(out BreedingMaterialOffer offer)) return;
+            if (useInsurance && (offer.insuranceGold != insuranceGold || !CanPayInsurance()))
+            {
+                insuranceGold = offer.insuranceGold;
+                UpdateConfirmationButtons();
+                ShowConfirmationStatus("保険料または所持ゴールドを確認してください。");
+                return;
+            }
             confirmationOverlay.SetActive(false);
             bool usedCharm = useCharm;
+            bool usedInsurance = useInsurance;
             if (!breedingManager.TryBreed(
                     parentAUniqueId, parentBUniqueId,
                     materialStepsA, materialStepsB, rewardedByAd,
-                    out OwnedMonsterRecord newborn, out bool succeeded, out string error, usedCharm))
+                    out OwnedMonsterRecord newborn, out bool succeeded, out string error,
+                    out bool protectedParents, usedCharm, usedInsurance))
             {
                 GameAudio.Play(SoundCue.Error);
                 InvalidatePreview();
@@ -751,6 +888,7 @@ namespace MixMaster.UI
 
             MonsterSO bornSpecies = previewChild;
             useCharm = false;
+            useInsurance = false;
             parentAUniqueId = null;
             parentBUniqueId = null;
             previewChild = null;
@@ -774,18 +912,19 @@ namespace MixMaster.UI
                     ? bornSpecies.icon : bornSpecies.sprite);
                 ShowNotice(usedCharm
                     ? "成功！新しい仲間を獲得し、お守りで親2体を保護しました。"
-                    : "成功！仲間一覧に追加しました。");
+                    : usedInsurance
+                        ? (protectedParents ? "成功！親縁保険で親2体も保護しました。" : "成功！親縁保険は外れ、親2体を消費しました。")
+                        : "成功！仲間一覧に追加しました。");
             }
             else
             {
-                bool protectedParents = breedingManager.ProtectParentsOnFailure || usedCharm;
                 previewText.text = protectedParents
                     ? "配合失敗…\n素材を失いましたが、親2体は保護されました。"
                     : "配合失敗…\n素材と親2体を失いました。";
                 SetIcon(previewIcon, null);
-                ShowNotice(protectedParents
-                    ? "配合失敗。親2体は保護されました。"
-                    : "失敗しました。親2体は消費されました。");
+                ShowNotice(usedInsurance
+                    ? (protectedParents ? "配合失敗。親2体は保護されました（保険料消費）。" : "配合失敗。親縁保険は外れ、親2体を消費しました。")
+                    : protectedParents ? "配合失敗。親2体は保護されました。" : "失敗しました。親2体は消費されました。");
             }
             RefreshAll();
         }
