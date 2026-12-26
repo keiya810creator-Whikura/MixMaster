@@ -61,6 +61,15 @@ namespace MixMaster.UI
             }
         }
 
+        // A recycled list row or changed owner must never redirect a held press.
+        public void CancelPendingPress()
+        {
+            if (pressed) repeated = true;
+            StopPress();
+        }
+
+        public void LimitPurchasesPerFrame(int count) => maxPurchasesPerFrame = Mathf.Clamp(count, 1, 30);
+
         private void Awake()
         {
             if (button == null)

@@ -355,7 +355,7 @@ namespace MixMaster.UI
             if (!BindManager() || Owner == null) return;
             skillList ??= new SkillListPanel(settingsWindow, details.font,
                 () => RefreshSkillList(force: true, resetScroll: true),
-                id => ApplyListAction(id, false), id => ApplyListAction(id, true));
+                ApplyListLearn, ApplyListEnhance, () => manager?.FlushEnhancementSave());
             renderedList = default;
             GameAudio.Play(SoundCue.Confirm);
             skillList.Open();
@@ -396,28 +396,43 @@ namespace MixMaster.UI
                 string button = learned ? "習得済み" : "習得";
                 int rank = learned ? manager.EnhancementRank(id, skill.skillId) : 0;
                 bool enhanceable = learned && SkillEnhancementRules.CanEnhance(skill);
-                long cost = enhanceable ? SkillEnhancementRules.NextCost(skill, rank) : 0;
-                string enhanceLabel = enhanceable ? "強化 " + cost.ToString("N0", CultureInfo.InvariantCulture) + " SP" :
-                    learned ? "強化不可" : "強化";
+                int one = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, 1, out int costOne);
+                int ten = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, 10, out int costTen);
+                int max = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, int.MaxValue, out int costMax);
+                string unavailable = !learned ? "未習得" : !enhanceable ? "強化不可" : rank == int.MaxValue ? "上限" : "SP不足";
+                string enhanceLabel = one > 0 ? $"＋1\n{costOne:N0} SP" : "＋1\n" + unavailable;
+                string tenLabel = ten > 0 ? $"＋10{(ten < 10 ? $"（実＋{ten:N0}）" : "")}\n{costTen:N0} SP" : "＋10\n" + unavailable;
+                string maxLabel = max > 0 ? $"＋最大（＋{max:N0}）\n{costMax:N0} SP" : "＋最大\n" + unavailable;
                 string requirement = learned ? (rank > 0 ? $"習得済み　強化 +{rank:N0}" : "習得済み") :
                     "未習得" + (level < skill.requiredLevel ? "（Lv不足）" : points < skill.skillPointCost ? "（SP不足）" : "");
                 string detailsText = requirement + "\n" + EncyclopediaContent.SkillDetails(skill, element, rank, stats);
                 listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, enhanceLabel,
-                    learned, canLearn, enhanceable && points >= cost));
+                    tenLabel, maxLabel, learned, canLearn, max > 0));
             }
             string name = owner.IsPlayer ? "主人公" : record == null ? owner.Name :
                 DescribeOwner(record, MonsterCatalogSO.Load()).Name;
-            skillList.Render(name + "　所持SP " + points.ToString("N0", CultureInfo.InvariantCulture), listEntries, resetScroll);
+            skillList.Render(id, name + "　所持SP " + points.ToString("N0", CultureInfo.InvariantCulture), listEntries, resetScroll);
         }
 
-        private void ApplyListAction(string skillId, bool enhance)
+        private void ApplyListLearn(string boundOwnerId, string skillId)
         {
             var owner = Owner;
-            if (skillList?.IsOpen != true || owner == null || manager == null) return;
-            string result;
-            bool success = enhance
-                ? manager.Enhance(owner.OwnerId, skillId, out result)
-                : manager.Learn(owner.OwnerId, skillId, out result);
+            if (skillList?.IsOpen != true || owner == null || owner.OwnerId != boundOwnerId || manager == null) return;
+            bool success = manager.Learn(owner.OwnerId, skillId, out string result);
+            ShowListActionResult(success, result);
+        }
+
+        private bool ApplyListEnhance(string boundOwnerId, string skillId, int requested, bool saveImmediately)
+        {
+            var owner = Owner;
+            if (skillList?.IsOpen != true || owner == null || owner.OwnerId != boundOwnerId || manager == null) return false;
+            bool success = manager.Enhance(owner.OwnerId, skillId, requested, out string result, saveImmediately);
+            ShowListActionResult(success, result);
+            return success;
+        }
+
+        private void ShowListActionResult(bool success, string result)
+        {
             GameAudio.Play(success ? SoundCue.SkillGrowth : SoundCue.Error);
             skillList.SetNotice(result);
             message.text = result;

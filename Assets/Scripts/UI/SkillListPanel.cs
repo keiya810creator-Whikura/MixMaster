@@ -12,12 +12,13 @@ namespace MixMaster.UI
     {
         internal readonly struct Entry
         {
-            public readonly string Id, Name, Details, LearnLabel, EnhanceLabel;
+            public readonly string Id, Name, Details, LearnLabel, EnhanceLabel, EnhanceTenLabel, EnhanceMaxLabel;
             public readonly bool Learned, CanLearn, CanEnhance;
             public Entry(string id, string name, string details, string learnLabel, string enhanceLabel,
-                bool learned, bool canLearn, bool canEnhance)
+                string enhanceTenLabel, string enhanceMaxLabel, bool learned, bool canLearn, bool canEnhance)
             {
                 Id = id; Name = name; Details = details; LearnLabel = learnLabel; EnhanceLabel = enhanceLabel;
+                EnhanceTenLabel = enhanceTenLabel; EnhanceMaxLabel = enhanceMaxLabel;
                 Learned = learned; CanLearn = canLearn; CanEnhance = canEnhance;
             }
         }
@@ -25,9 +26,11 @@ namespace MixMaster.UI
         private sealed class Row
         {
             public GameObject Root;
-            public TMP_Text Name, Details, LearnLabel, EnhanceLabel;
-            public Button Learn, Enhance;
-            public string Id;
+            public TMP_Text Name, Details, LearnLabel, EnhanceLabel, EnhanceTenLabel, EnhanceMaxLabel;
+            public Button Learn, Enhance, EnhanceTen, EnhanceMax;
+            public HoldToUpgradeButton HoldOne, HoldTen;
+            public string Id, OwnerId;
+            public void CancelHolds() { HoldOne?.CancelPendingPress(); HoldTen?.CancelPendingPress(); }
         }
 
         private readonly GameObject root;
@@ -37,16 +40,19 @@ namespace MixMaster.UI
         private readonly TMP_Text owner, notice, empty;
         private readonly TMP_FontAsset font;
         private readonly List<Row> rows = new List<Row>();
-        private readonly Action<string> learn, enhance;
+        private readonly Action<string, string> learn;
+        private readonly Func<string, string, int, bool, bool> enhance;
+        private readonly Action saveEnhancements;
         public bool IsOpen => root.activeSelf;
         public bool LearnedOnly => learnedOnly.isOn;
 
-        public SkillListPanel(RectTransform parent, TMP_FontAsset font, Action refilter, Action<string> learn,
-            Action<string> enhance)
+        public SkillListPanel(RectTransform parent, TMP_FontAsset font, Action refilter, Action<string, string> learn,
+            Func<string, string, int, bool, bool> enhance, Action saveEnhancements)
         {
             this.font = font;
             this.learn = learn;
             this.enhance = enhance;
+            this.saveEnhancements = saveEnhancements;
             var shell = CreateImage(parent, "SkillList", new Color(.04f, .065f, .10f, 1f));
             root = shell.gameObject;
             InventoryUiFactory.Stretch(shell);
@@ -68,6 +74,7 @@ namespace MixMaster.UI
             {
                 GameAudio.Play(SoundCue.Confirm);
                 SetNotice("");
+                foreach (var row in rows) row.CancelHolds();
                 refilter();
             });
 
@@ -108,13 +115,14 @@ namespace MixMaster.UI
 
         public void Close()
         {
+            foreach (var row in rows) row.CancelHolds();
             scroll.StopMovement();
             root.SetActive(false);
         }
 
         public void SetNotice(string text) => notice.text = text;
 
-        public void Render(string ownerText, IReadOnlyList<Entry> entries, bool resetScroll)
+        public void Render(string ownerId, string ownerText, IReadOnlyList<Entry> entries, bool resetScroll)
         {
             float offset = resetScroll ? 0 : Mathf.Max(0, content.anchoredPosition.y);
             owner.text = ownerText;
@@ -123,17 +131,25 @@ namespace MixMaster.UI
             {
                 if (LearnedOnly && !entry.Learned) continue;
                 var row = i < rows.Count ? rows[i] : AddRow();
+                if (row.OwnerId != ownerId || row.Id != entry.Id) row.CancelHolds();
+                row.OwnerId = ownerId;
                 row.Id = entry.Id;
                 row.Name.text = entry.Name;
                 row.Details.text = entry.Details;
                 row.LearnLabel.text = entry.LearnLabel;
                 row.EnhanceLabel.text = entry.EnhanceLabel;
+                row.EnhanceTenLabel.text = entry.EnhanceTenLabel;
+                row.EnhanceMaxLabel.text = entry.EnhanceMaxLabel;
                 row.Learn.interactable = entry.CanLearn;
-                row.Enhance.interactable = entry.CanEnhance;
+                row.Enhance.interactable = row.EnhanceTen.interactable = row.EnhanceMax.interactable = entry.CanEnhance;
                 row.Root.SetActive(true);
                 i++;
             }
-            for (int n = i; n < rows.Count; n++) rows[n].Root.SetActive(false);
+            for (int n = i; n < rows.Count; n++)
+            {
+                rows[n].CancelHolds();
+                rows[n].Root.SetActive(false);
+            }
 
             empty.gameObject.SetActive(i == 0);
             empty.text = LearnedOnly ? "習得済みのスキルはありません。" : "表示できるスキルはありません。";
@@ -151,28 +167,53 @@ namespace MixMaster.UI
             Column(card, new RectOffset(14, 14, 10, 12), 6);
             var row = new Row { Root = card.gameObject };
             var header = Rect(card, "Header");
-            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 106;
+            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 140;
             row.Name = Label(header, "SkillName", "", 28);
             row.Name.textWrappingMode = TextWrappingModes.Normal;
             row.Name.enableAutoSizing = true;
             row.Name.fontSizeMin = 18;
             row.Name.fontSizeMax = 28;
             row.Name.overflowMode = TextOverflowModes.Ellipsis;
-            Place(row.Name.rectTransform, new Vector2(0, .5f), new Vector2(.73f, 1), 0, 0, -8, 0);
+            Place(row.Name.rectTransform, new Vector2(0, .50f), new Vector2(.73f, 1), 0, 0, -8, 0);
             row.Learn = MakeButton(header, "Learn", "習得");
             Place((RectTransform)row.Learn.transform, new Vector2(.73f, .5f), Vector2.one, 0, 3, 0, 0);
             row.LearnLabel = row.Learn.GetComponentInChildren<TMP_Text>(true);
-            row.Learn.onClick.AddListener(() => { if (IsOpen && row.Learn.interactable) learn(row.Id); });
-            row.Enhance = MakeButton(header, "Enhance", "強化");
-            Place((RectTransform)row.Enhance.transform, new Vector2(.73f, 0), new Vector2(1, .5f), 0, 0, 0, -3);
-            row.EnhanceLabel = row.Enhance.GetComponentInChildren<TMP_Text>(true);
-            row.Enhance.onClick.AddListener(() => { if (IsOpen && row.Enhance.interactable) enhance(row.Id); });
+            row.Learn.onClick.AddListener(() => { if (IsOpen && row.Learn.interactable) learn(row.OwnerId, row.Id); });
+            // Three full-width segments directly below the Learn button/name.
+            row.Enhance = MakeButton(header, "Enhance", "＋1");
+            Place((RectTransform)row.Enhance.transform, new Vector2(0, 0), new Vector2(1f / 3f, .5f), 0, 0, -4, -3);
+            row.EnhanceTen = MakeButton(header, "EnhanceTen", "＋10");
+            Place((RectTransform)row.EnhanceTen.transform, new Vector2(1f / 3f, 0), new Vector2(2f / 3f, .5f), 4, 0, -4, -3);
+            row.EnhanceMax = MakeButton(header, "EnhanceMax", "＋最大");
+            Place((RectTransform)row.EnhanceMax.transform, new Vector2(2f / 3f, 0), new Vector2(1, .5f), 4, 0, 0, -3);
+            row.EnhanceLabel = UpgradeLabel(row.Enhance);
+            row.EnhanceTenLabel = UpgradeLabel(row.EnhanceTen);
+            row.EnhanceMaxLabel = UpgradeLabel(row.EnhanceMax);
+            row.HoldOne = HoldToUpgradeButton.Attach(row.Enhance,
+                () => IsOpen && row.Enhance.interactable && enhance(row.OwnerId, row.Id, 1, false), saveEnhancements);
+            row.HoldTen = HoldToUpgradeButton.Attach(row.EnhanceTen,
+                () => IsOpen && row.EnhanceTen.interactable && enhance(row.OwnerId, row.Id, 10, false), saveEnhancements);
+            // Avoid many complete list rebuilds in a single delayed frame.
+            row.HoldOne.LimitPurchasesPerFrame(1);
+            row.HoldTen.LimitPurchasesPerFrame(1);
+            row.EnhanceMax.onClick.AddListener(() => { if (IsOpen && row.EnhanceMax.interactable) enhance(row.OwnerId, row.Id, int.MaxValue, true); });
             row.Details = Label(card, "SkillDetails", "", 23);
             row.Details.richText = true;
             row.Details.alignment = TextAlignmentOptions.TopLeft;
             row.Details.textWrappingMode = TextWrappingModes.Normal;
             rows.Add(row);
             return row;
+        }
+
+        private static TMP_Text UpgradeLabel(Button button)
+        {
+            var label = button.GetComponentInChildren<TMP_Text>(true);
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 15;
+            label.fontSizeMax = 23;
+            label.alignment = TextAlignmentOptions.Center;
+            label.textWrappingMode = TextWrappingModes.Normal;
+            return label;
         }
 
         private Toggle MakeFilter(RectTransform parent)

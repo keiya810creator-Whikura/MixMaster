@@ -176,7 +176,10 @@ namespace MixMaster.Core
         public int EnhancementRank(string owner, string skillId) =>
             enhancements.TryGetValue((owner, skillId), out var enhancement) ? enhancement.rank : 0;
 
-        public bool Enhance(string owner, string id, out string message)
+        public bool Enhance(string owner, string id, out string message) =>
+            Enhance(owner, id, 1, out message);
+
+        public bool Enhance(string owner, string id, int requested, out string message, bool saveImmediately = true)
         {
             var skill = Catalog?.Get(id);
             if (skill == null || !Learned(owner, id))
@@ -190,15 +193,14 @@ namespace MixMaster.Core
                 return false;
             }
 
-            int rank = EnhancementRank(owner, id);
-            long cost = SkillEnhancementRules.NextCost(skill, rank);
-            if (cost > Points(owner))
+            int rank = Math.Max(0, EnhancementRank(owner, id));
+            int count = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, Points(owner), requested, out int points);
+            if (count <= 0)
             {
                 message = "スキルポイントが足りません。";
                 return false;
             }
 
-            int points = (int)cost;
             if (owner == "player")
             {
                 if (!GetComponent<PlayerManager>().TrySpendSkillPoints(points))
@@ -220,13 +222,18 @@ namespace MixMaster.Core
                 enhancements.Add((owner, id), enhancement);
                 data.enhancements.Add(enhancement);
             }
-            enhancement.rank = rank + 1;
+            enhancement.rank = rank + count;
 
             NotifyChanged();
-            var save = GetComponent<SaveManager>();
-            if (save != null && save.SaveGame()) pending = false;
+            if (saveImmediately) FlushEnhancementSave();
             message = $"{skill.displayName}を +{enhancement.rank:N0} に強化しました。";
             return true;
+        }
+
+        internal void FlushEnhancementSave()
+        {
+            var save = GetComponent<SaveManager>();
+            if (pending && save != null && save.SaveGame()) pending = false;
         }
 
         public SkillLoadout Loadout(string owner)
