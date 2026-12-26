@@ -117,21 +117,54 @@ namespace MixMaster.UI
         public static List<TitleSO> AllTitles(MonsterCatalogSO catalog) =>
             Definitions(catalog != null ? catalog.Titles : null, x => x.titleId);
 
-        public static string TitleSources(TitleSO title, MonsterCatalogSO catalog)
+        // Index native title pools once per title-book opening, rather than
+        // scanning the whole catalog on every virtualized cell bind.
+        public static Dictionary<string, List<MonsterSO>> TitleSourceIndex(MonsterCatalogSO catalog)
+        {
+            var result = new Dictionary<string, List<MonsterSO>>(StringComparer.OrdinalIgnoreCase);
+            foreach (MonsterSO monster in Monsters(catalog)) // unique, stable numeric-ID order
+            {
+                if (monster.titlePool == null) continue;
+                foreach (TitleSO title in monster.titlePool)
+                {
+                    if (title == null || string.IsNullOrWhiteSpace(title.titleId)) continue;
+                    if (!result.TryGetValue(title.titleId, out var sources))
+                        result.Add(title.titleId, sources = new List<MonsterSO>());
+                    // Same species may contain duplicate title references.
+                    if (sources.Count == 0 || sources[sources.Count - 1] != monster)
+                        sources.Add(monster);
+                }
+            }
+            return result;
+        }
+
+        public static UnityEngine.Sprite TitlePortrait(TitleSO title, IReadOnlyList<MonsterSO> sources)
+        {
+            if (sources != null)
+                foreach (MonsterSO monster in sources)
+                {
+                    if (monster == null) continue;
+                    // Use the same thumbnail as the monster encyclopedia.
+                    var sprite = monster.icon != null ? monster.icon : monster.sprite;
+                    if (sprite != null) return sprite;
+                }
+            return title != null ? title.icon : null;
+        }
+
+        public static string TitleSources(IReadOnlyList<MonsterSO> sources)
         {
             var names = new List<string>();
-            if (title != null && catalog != null && catalog.Monsters != null)
-                foreach (var monster in catalog.Monsters)
-                {
-                    if (monster == null || monster.titlePool == null) continue;
-                    foreach (var candidate in monster.titlePool)
-                        if (candidate != null && string.Equals(candidate.titleId, title.titleId, StringComparison.OrdinalIgnoreCase))
-                        {
-                            names.Add(Name(monster.displayName, monster.monsterId));
-                            break;
-                        }
-                }
+            if (sources != null)
+                foreach (MonsterSO monster in sources)
+                    if (monster != null) names.Add(Name(monster.displayName, monster.monsterId));
             return names.Count > 0 ? string.Join("・", names) : "未登録";
+        }
+
+        public static string TitleSources(TitleSO title, MonsterCatalogSO catalog)
+        {
+            var index = TitleSourceIndex(catalog);
+            return TitleSources(title != null && !string.IsNullOrWhiteSpace(title.titleId) &&
+                index.TryGetValue(title.titleId, out var sources) ? sources : null);
         }
 
         public static List<TitleSO> Titles(MonsterSO monster) =>

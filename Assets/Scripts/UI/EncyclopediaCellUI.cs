@@ -17,6 +17,9 @@ namespace MixMaster.UI
         [SerializeField] private Sprite autoSellCoinSprite;
         private static Sprite defaultCoinSprite;
         private Image autoSellMark;
+        private bool titlePortraitLayout;
+        private Vector2 normalIconAnchorMin, normalIconAnchorMax, normalIconPivot, normalIconPosition, normalIconSize;
+        private bool normalIconPreserveAspect;
         private Action<int> selected, longPressed;
         private int? holdPointer;
         private int holdIndex, suppressClickFrame = -1;
@@ -77,7 +80,7 @@ namespace MixMaster.UI
         }
 
         public void Bind(int index, Sprite sprite, string name, bool locked, Action<int> onSelected, bool acquired = false,
-            Action<int> onLongPressed = null, bool autoSell = false, string id = null)
+            Action<int> onLongPressed = null, bool autoSell = false, string id = null, bool titlePortrait = false)
         {
             // The grid reuses cells, including the same index after sorting.
             if (!holdTriggered && (Index != index || !string.Equals(boundId, id, StringComparison.Ordinal) || locked))
@@ -86,6 +89,7 @@ namespace MixMaster.UI
             boundId = id;
             selected = onSelected;
             longPressed = locked ? null : onLongPressed;
+            ApplyTitlePortraitLayout(titlePortrait);
             if (icon != null) { icon.sprite = sprite; icon.enabled = sprite != null; }
             if (caption != null) caption.text = locked ? "？？？" : name;
             if (unknownOverlay != null) unknownOverlay.gameObject.SetActive(locked);
@@ -119,6 +123,37 @@ namespace MixMaster.UI
             }
             if (acquiredBadge != null) acquiredBadge.transform.parent.gameObject.SetActive(acquired);
             SetAutoSellMark(!locked && autoSell);
+        }
+
+        private void ApplyTitlePortraitLayout(bool enabled)
+        {
+            if (icon == null || titlePortraitLayout == enabled) return;
+            RectTransform rect = icon.rectTransform;
+            if (enabled)
+            {
+                // Keep the portrait entirely above the 34px caption area.
+                // The title grid uses 136x164 cells; this is about 103x102.
+                normalIconAnchorMin = rect.anchorMin;
+                normalIconAnchorMax = rect.anchorMax;
+                normalIconPivot = rect.pivot;
+                normalIconPosition = rect.anchoredPosition;
+                normalIconSize = rect.sizeDelta;
+                normalIconPreserveAspect = icon.preserveAspect;
+                rect.anchorMin = new Vector2(.12f, .31f);
+                rect.anchorMax = new Vector2(.88f, .94f);
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                icon.preserveAspect = true;
+            }
+            else
+            {
+                rect.anchorMin = normalIconAnchorMin;
+                rect.anchorMax = normalIconAnchorMax;
+                rect.pivot = normalIconPivot;
+                rect.sizeDelta = normalIconSize;
+                rect.anchoredPosition = normalIconPosition;
+                icon.preserveAspect = normalIconPreserveAspect;
+            }
+            titlePortraitLayout = enabled;
         }
 
         private void SetAutoSellMark(bool show)
