@@ -16,6 +16,17 @@ namespace MixMaster.UI
         private static readonly Color AccentColor = new Color(.61f, .87f, .72f);
         private static readonly Color MutedColor = new Color(.76f, .83f, .90f);
 
+        // Keep only one small page of TMP text, icons and controls alive at a time.
+        private const int RegionPageSize = 10;
+        private const int CandidatePageSize = 8;
+        private readonly List<(int id, MapSO map)> regionEntries = new List<(int id, MapSO map)>();
+        private readonly List<(int id, MapSO map, int filled, int total)> equipmentRegions =
+            new List<(int id, MapSO map, int filled, int total)>();
+        private int regionPage, candidatePage, renderedRegionPage = -1;
+        private RectTransform viewport, pagingBar;
+        private Button previousPage, nextPage;
+        private TMP_Text pageLabel;
+        private System.Action<int> pageChange;
         private readonly RegionDeliveryDraft draft = new RegionDeliveryDraft();
         private readonly List<(int id, TMP_Text label)> regionProgress = new List<(int id, TMP_Text label)>();
         private MapBuildingUIRouter router;
@@ -69,6 +80,19 @@ namespace MixMaster.UI
             selectedEquipment = null;
             pendingEquipment = null;
             listPosition = 1f;
+            regionPage = candidatePage = 0;
+            regionEntries.Clear();
+            equipmentRegions.Clear();
+            renderedRegionPage = -1;
+            regionProgress.Clear();
+            ClearRows(regionsContent);
+            // Only lightweight definitions are gathered; rows and sprites are bound per page.
+            if (deliveries != null)
+                for (int id = 1; id <= RegionDeliveryRules.RegionCount; id++)
+                {
+                    MapSO map = RegionDeliveryManager.GetRegion(id);
+                    if (map != null) regionEntries.Add((id, map));
+                }
             ShowRegions();
         }
 
@@ -88,7 +112,17 @@ namespace MixMaster.UI
                 return;
             }
 
+            ClearRows(materialsContent);
+            ClearRows(equipmentContent);
             SwitchContent(regionsContent);
+            int pages = PageCount(regionEntries.Count, RegionPageSize);
+            regionPage = Mathf.Clamp(regionPage, 0, pages - 1);
+            SetPageControls(regionPage, pages, page =>
+            {
+                regionPage = page;
+                listPosition = 1f;
+                ShowRegions();
+            });
             heading.text = "納品屋";
             progress.text = "地域の素材を累計1,000万個納品すると、永久強化を獲得します。";
             status.text = string.Empty;
@@ -99,12 +133,18 @@ namespace MixMaster.UI
                 status.text = "納品データを読み込めません。";
             else
             {
-                if (regionProgress.Count == 0)
-                    for (int id = 1; id <= RegionDeliveryRules.RegionCount; id++)
+                if (renderedRegionPage != regionPage)
+                {
+                    ClearRows(regionsContent);
+                    regionProgress.Clear();
+                    int start = regionPage * RegionPageSize;
+                    for (int i = start; i < Mathf.Min(start + RegionPageSize, regionEntries.Count); i++)
                     {
-                        MapSO map = RegionDeliveryManager.GetRegion(id);
-                        if (map != null) AddRegionRow(id, map);
+                        var entry = regionEntries[i];
+                        AddRegionRow(entry.id, entry.map);
                     }
+                    renderedRegionPage = regionPage;
+                }
                 foreach (var entry in regionProgress)
                 {
                     long delivered = deliveries.GetDelivered(entry.id);
@@ -129,7 +169,9 @@ namespace MixMaster.UI
         private void BeginEquipmentPage(string name, string summary, bool hasBack = true)
         {
             ClearRows(equipmentContent);
+            ClearRows(materialsContent);
             SwitchContent(equipmentContent);
+            SetPageControls(0, 1, null);
             heading.text = name;
             progress.text = summary;
             status.text = string.Empty;
@@ -149,15 +191,32 @@ namespace MixMaster.UI
                 status.text = "装備納品データを読み込めません。";
                 return;
             }
-            for (int id = 1; id <= RegionDeliveryRules.RegionCount; id++)
+            equipmentRegions.Clear();
+            foreach (var entry in regionEntries)
             {
-                MapSO map = RegionDeliveryManager.GetRegion(id);
-                var slots = RegionDeliveryManager.GetEligibleEquipment(map);
+                var slots = RegionDeliveryManager.GetEligibleEquipment(entry.map);
                 if (slots.Count == 0) continue;
-                int target = id;
-                int filled = slots.FindAll(item => deliveries.GetDeliveredEquipment(id, item.equipmentId) != null).Count;
-                AddCollectionRow(map.thumbnail, MapSO.FormatNumberedName(map.mapId, map.displayName),
-                    $"納品済み {filled} / {slots.Count}", () =>
+                int filled = 0;
+                foreach (var item in slots)
+                    if (deliveries.GetDeliveredEquipment(entry.id, item.equipmentId) != null) filled++;
+                equipmentRegions.Add((entry.id, entry.map, filled, slots.Count));
+            }
+            int pages = PageCount(equipmentRegions.Count, RegionPageSize);
+            regionPage = Mathf.Clamp(regionPage, 0, pages - 1);
+            SetPageControls(regionPage, pages, page =>
+            {
+                regionPage = page;
+                listPosition = 1f;
+                ShowEquipmentRegions();
+            });
+            int start = regionPage * RegionPageSize;
+            for (int i = start; i < Mathf.Min(start + RegionPageSize, equipmentRegions.Count); i++)
+            {
+                var entry = equipmentRegions[i];
+                int target = entry.id;
+                AddCollectionRow(entry.map.thumbnail,
+                    MapSO.FormatNumberedName(entry.map.mapId, entry.map.displayName),
+                    $"納品済み {entry.filled} / {entry.total}", () =>
                     {
                         listPosition = scroll.verticalNormalizedPosition;
                         ShowEquipmentSlots(target);
@@ -172,6 +231,7 @@ namespace MixMaster.UI
             MapSO map = RegionDeliveryManager.GetRegion(id);
             if (map == null) { ShowRegions(); return; }
             region = id;
+            candidatePage = 0;
             selectedEquipment = null;
             pendingEquipment = null;
             BeginEquipmentPage(MapSO.FormatNumberedName(map.mapId, map.displayName),
@@ -189,6 +249,7 @@ namespace MixMaster.UI
 
         private void ShowEquipmentDetail(EquipmentSO definition, EquipmentRecord candidate = null)
         {
+            if (selectedEquipment != definition) candidatePage = 0;
             selectedEquipment = definition;
             pendingEquipment = candidate;
             EquipmentRecord current = deliveries.GetDeliveredEquipment(region, definition.equipmentId);
@@ -207,17 +268,24 @@ namespace MixMaster.UI
             else
             {
                 if (current != null) AddEquipmentDetails(definition, current, "納品した個体");
-                int candidates = 0;
-                foreach (EquipmentRecord item in equipment.Inventory)
+                var candidates = equipment.GetDeliveryCandidates(definition.equipmentId);
+                int pages = PageCount(candidates.Count, CandidatePageSize);
+                candidatePage = Mathf.Clamp(candidatePage, 0, pages - 1);
+                SetPageControls(candidatePage, pages, page =>
                 {
-                    if (item == null || item.equipmentId != definition.equipmentId ||
-                        !equipment.CanDeliverEquipment(item)) continue;
-                    candidates++;
+                    candidatePage = page;
+                    ShowEquipmentDetail(definition);
+                });
+                int start = candidatePage * CandidatePageSize;
+                for (int i = start; i < Mathf.Min(start + CandidatePageSize, candidates.Count); i++)
+                {
+                    EquipmentRecord item = candidates[i];
                     AddCollectionRow(definition.icon, EquipmentRarityUtility.FormatInventoryName(definition.displayName, item),
                         InventoryStatFilter.FormatEquipmentModifiers(equipment, item),
                         () => ShowEquipmentDetail(definition, item));
                 }
-                status.text = candidates == 0 ? "納品可能なゴッドレア装備がありません。" : "納品・取替に使う個体を選んでください。";
+                status.text = candidates.Count == 0 ? "納品可能なゴッドレア装備がありません。" :
+                    $"納品・取替に使う個体を選択（{candidates.Count:N0}件）";
             }
             SetScrollPosition(1f);
         }
@@ -293,6 +361,7 @@ namespace MixMaster.UI
             submitLabel.text = "納品する";
             ClearMaterialRows();
             SwitchContent(materialsContent);
+            SetPageControls(0, 1, null);
             heading.text = MapSO.FormatNumberedName(map.mapId, map.displayName);
             progress.text = RegionDeliveryRules.Describe(id) + "\n" + FormatProgress();
             back.gameObject.SetActive(true);
@@ -409,8 +478,26 @@ namespace MixMaster.UI
             if (!isActiveAndEnabled) return;
             scroll.StopMovement();
             LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
-            Canvas.ForceUpdateCanvases();
+            scroll.Rebuild(CanvasUpdate.PostLayout);
             scroll.verticalNormalizedPosition = Mathf.Clamp01(position);
+        }
+
+        private static int PageCount(int count, int size) => Mathf.Max(1, (count + size - 1) / size);
+
+        private void SetPageControls(int page, int pages, System.Action<int> change)
+        {
+            pageChange = change;
+            bool visible = pages > 1;
+            pagingBar.gameObject.SetActive(visible);
+            // Preserve the original viewport when a list fits on one page.
+            viewport.anchorMax = new Vector2(viewport.anchorMax.x, visible ? .79f : .838f);
+            pageLabel.text = $"{page + 1} / {pages}";
+            previousPage.interactable = page > 0;
+            nextPage.interactable = page + 1 < pages;
+            previousPage.onClick.RemoveAllListeners();
+            nextPage.onClick.RemoveAllListeners();
+            previousPage.onClick.AddListener(() => pageChange?.Invoke(page - 1));
+            nextPage.onClick.AddListener(() => pageChange?.Invoke(page + 1));
         }
 
         private void Build()
@@ -430,7 +517,7 @@ namespace MixMaster.UI
                 "", 35f, TextAlignmentOptions.MidlineLeft);
             progress.color = MutedColor;
 
-            RectTransform viewport = Place(card, "Viewport", .025f, .134f, .975f, .838f);
+            viewport = Place(card, "Viewport", .025f, .134f, .975f, .838f);
             viewport.gameObject.AddComponent<Image>().color = new Color(.047f, .074f, .104f);
             viewport.gameObject.AddComponent<RectMask2D>();
             scroll = viewport.gameObject.AddComponent<ScrollRect>();
@@ -447,6 +534,12 @@ namespace MixMaster.UI
             scroll.content = regionsContent;
             ScrollViewLayout.Prepare(scroll);
 
+            pagingBar = Place(card, "Paging", .025f, .795f, .975f, .838f);
+            previousPage = ActionButton(Place(pagingBar, "Previous", 0f, 0f, .28f, 1f), "◀ 前");
+            pageLabel = Label(Place(pagingBar, "Page", .30f, 0f, .70f, 1f), "", 31f);
+            nextPage = ActionButton(Place(pagingBar, "Next", .72f, 0f, 1f, 1f), "次 ▶");
+            pagingBar.gameObject.SetActive(false);
+
             status = Label(Place(card, "Status", .035f, .082f, .965f, .129f), "", 31f);
             status.color = AccentColor;
             back = ActionButton(Place(card, "Back", .035f, .025f, .33f, .076f), "地域一覧");
@@ -459,6 +552,7 @@ namespace MixMaster.UI
                 selectedEquipment = null;
                 pendingEquipment = null;
                 listPosition = 1f;
+                regionPage = candidatePage = 0;
                 ShowRegions();
             });
             submit = ActionButton(Place(card, "Submit", .58f, .025f, .965f, .076f), "納品する");
