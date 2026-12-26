@@ -183,7 +183,7 @@ namespace MixMaster.UI
             {
                 heading.text = "装備自動売却設定";
                 var enabledLabel = enabledToggle.GetComponentInChildren<TMP_Text>(true);
-                if (enabledLabel != null) enabledLabel.text = "自動売却を利用する";
+                if (enabledLabel != null) enabledLabel.text = "通常の自動売却を利用する";
                 enabledToggle.SetIsOnWithoutNotify(equipment.AutoSellEnabled);
                 untitledRow.SetActive(false);
                 requiredCountRow.SetActive(true);
@@ -193,7 +193,8 @@ namespace MixMaster.UI
                 noticeText.text =
                     "Lv" + equipment.AutoSellKeepLevel + "以上かつオプション" +
                     equipment.AutoSellKeepOptionCount + "枠以上の装備を残します。\n" +
-                    "※ 新規入手のみ。装備中・お気に入り・ロックは売却しません。";
+                    $"図鑑指定（{equipment.AutoSellEquipmentCount}種）は通常条件より優先し、OFFでも売却。\n" +
+                    "※ 新規入手のみ。装備中・お気に入り・ロック・初期配布は保護。";
             }
         }
 

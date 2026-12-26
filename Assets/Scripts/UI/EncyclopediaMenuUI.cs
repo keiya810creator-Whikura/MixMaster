@@ -108,7 +108,9 @@ namespace MixMaster.UI
         {
             if (restoreConfirmationButton == null) return;
             var manager = FindFirstObjectByType<MonsterManager>();
-            restoreConfirmationButton.gameObject.SetActive(manager != null && manager.AutoSellSkipConfirmation);
+            var gear = FindFirstObjectByType<EquipmentManager>();
+            restoreConfirmationButton.gameObject.SetActive((manager != null && manager.AutoSellSkipConfirmation) ||
+                (gear != null && gear.AutoSellSkipConfirmation));
             var label = restoreConfirmationButton.GetComponentInChildren<TMP_Text>(true);
             if (label != null) label.text = "売却指定の確認を再表示";
         }
@@ -116,12 +118,17 @@ namespace MixMaster.UI
         private void RestoreAutoSellConfirmation()
         {
             var manager = FindFirstObjectByType<MonsterManager>();
-            if (manager == null || !manager.AutoSellSkipConfirmation) return;
-            manager.SetAutoSellSkipConfirmation(false);
+            var gear = FindFirstObjectByType<EquipmentManager>();
+            bool monsterSkip = manager != null && manager.AutoSellSkipConfirmation;
+            bool equipmentSkip = gear != null && gear.AutoSellSkipConfirmation;
+            if (!monsterSkip && !equipmentSkip) return;
+            if (monsterSkip) manager.SetAutoSellSkipConfirmation(false);
+            if (equipmentSkip) gear.SetAutoSellSkipConfirmation(false);
             var save = FindFirstObjectByType<SaveManager>();
             if (save == null || !save.SaveGame())
             {
-                manager.SetAutoSellSkipConfirmation(true);
+                if (monsterSkip) manager.SetAutoSellSkipConfirmation(true);
+                if (equipmentSkip) gear.SetAutoSellSkipConfirmation(true);
                 var label = restoreConfirmationButton.GetComponentInChildren<TMP_Text>(true);
                 if (label != null) label.text = "保存失敗・もう一度タップ";
                 return;

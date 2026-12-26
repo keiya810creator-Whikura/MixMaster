@@ -28,6 +28,45 @@ namespace MixMaster.Core
         public bool AutoSellEnabled { get; private set; }
         public int AutoSellKeepLevel { get; private set; } = 50;
         public int AutoSellKeepOptionCount { get; private set; }
+        public bool AutoSellSkipConfirmation { get; private set; }
+        public void SetAutoSellSkipConfirmation(bool enabled) => AutoSellSkipConfirmation = enabled;
+
+        private readonly HashSet<string> autoSellEquipmentIds =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public int AutoSellEquipmentCount => autoSellEquipmentIds.Count;
+        public bool IsAutoSellEquipment(string id) =>
+            !string.IsNullOrWhiteSpace(id) && autoSellEquipmentIds.Contains(id);
+
+        public bool SetAutoSellEquipment(string id, bool enabled)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            return enabled ? autoSellEquipmentIds.Add(id) : autoSellEquipmentIds.Remove(id);
+        }
+
+        public List<string> CaptureAutoSellEquipment()
+        {
+            var result = new List<string>(autoSellEquipmentIds);
+            result.Sort(StringComparer.OrdinalIgnoreCase);
+            return result;
+        }
+
+        public void RestoreAutoSellEquipment(IEnumerable<string> ids)
+        {
+            autoSellEquipmentIds.Clear();
+            if (ids != null)
+                foreach (string id in ids) SetAutoSellEquipment(id, true);
+        }
+
+        private bool ShouldAutoSell(EquipmentRecord item)
+        {
+            if (item == null) return false;
+            // Explicit encyclopedia targets are independent of the ordinary
+            // switch and the keep thresholds. The acquisition bypass and
+            // validated sale still apply.
+            if (IsAutoSellEquipment(item.equipmentId)) return true;
+            return AutoSellEnabled &&
+                (item.level < AutoSellKeepLevel || item.OptionCount < AutoSellKeepOptionCount);
+        }
 
         /// <summary>
         /// Changing the rule never sells items already in the inventory.
@@ -149,8 +188,7 @@ namespace MixMaster.Core
             // Reuse the ordinary validated sale path, including gold credit.
             // Starter grants bypass this to avoid immediately selling a new
             // player's guaranteed equipment.
-            if (allowAutoSell && AutoSellEnabled &&
-                (item.level < AutoSellKeepLevel || item.OptionCount < AutoSellKeepOptionCount) &&
+            if (allowAutoSell && ShouldAutoSell(item) &&
                 TrySellEquipment(item.uniqueId, out _))
                 return item;
 

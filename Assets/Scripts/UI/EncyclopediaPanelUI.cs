@@ -201,7 +201,10 @@ namespace MixMaster.UI
             else
             {
                 EquipmentSO item = equipment[index];
-                cell.Bind(index, item.icon, EncyclopediaContent.Name(item.displayName, item.equipmentId), !Unlocked(item), SelectEntry, Unlocked(item));
+                bool unlocked = Unlocked(item);
+                cell.Bind(index, item.icon, EncyclopediaContent.Name(item.displayName, item.equipmentId), !unlocked, SelectEntry, unlocked,
+                    equipmentProgress != null ? ToggleAutoSell : (Action<int>)null,
+                    equipmentProgress != null && equipmentProgress.IsAutoSellEquipment(item.equipmentId), item.equipmentId);
             }
         }
 
@@ -211,8 +214,13 @@ namespace MixMaster.UI
 
         private void ToggleAutoSell(int index)
         {
-            if (monsterAcquisitions == null || index < 0 || index >= Count || kind == EncyclopediaKind.Equipment)
+            if (index < 0 || index >= Count) return;
+            if (kind == EncyclopediaKind.Equipment)
+            {
+                ToggleEquipmentAutoSell(index);
                 return;
+            }
+            if (monsterAcquisitions == null) return;
             bool titleRule = kind == EncyclopediaKind.Title;
             if (!titleRule && !Unlocked(monsters[index])) return;
             string id = titleRule ? titles[index].titleId : monsters[index].monsterId;
@@ -254,6 +262,41 @@ namespace MixMaster.UI
             if (grid != null) grid.RefreshVisible();
         }
 
+        private void ToggleEquipmentAutoSell(int index)
+        {
+            if (equipmentProgress == null || !Unlocked(equipment[index])) return;
+            EquipmentSO item = equipment[index];
+            string id = item.equipmentId;
+            bool before = equipmentProgress.IsAutoSellEquipment(id);
+            if (before) { ApplyEquipmentAutoSellRule(id, false); return; }
+            if (equipmentProgress.AutoSellSkipConfirmation)
+            { ApplyEquipmentAutoSellRule(id, true); return; }
+
+            if (autoSellConfirmation == null) autoSellConfirmation = InventoryBulkSaleDialog.Ensure(transform);
+            autoSellConfirmation.ShowWithSkip(EncyclopediaContent.Name(item.displayName, id) +
+                "を自動売却に指定しますか？\n通常自動売却OFFでも、新規入手分はLv・オプション数・レア度を問わず売却します。\n納品用ゴッドレアも対象です。所持済み・初期配布等の保護対象は売却しません。",
+                skip => ApplyEquipmentAutoSellRule(id, true, skip), "売却対象に指定");
+        }
+
+        private void ApplyEquipmentAutoSellRule(string id, bool desired, bool skipConfirmation = false)
+        {
+            if (equipmentProgress == null) return;
+            bool before = equipmentProgress.IsAutoSellEquipment(id);
+            if (!equipmentProgress.SetAutoSellEquipment(id, desired)) return;
+            bool previousSkip = equipmentProgress.AutoSellSkipConfirmation;
+            if (desired && skipConfirmation) equipmentProgress.SetAutoSellSkipConfirmation(true);
+            var save = FindFirstObjectByType<SaveManager>();
+            if (save == null || !save.SaveGame())
+            {
+                equipmentProgress.SetAutoSellEquipment(id, before);
+                equipmentProgress.SetAutoSellSkipConfirmation(previousSkip);
+                autoSellFeedback = "保存できませんでした";
+            }
+            else autoSellFeedback = before ? "売却指定を解除" : "売却指定を登録";
+            RefreshProgress();
+            if (grid != null) grid.RefreshVisible();
+        }
+
         private void ProgressChanged()
         {
             if ((selectedMonster != null && !Unlocked(selectedMonster)) ||
@@ -269,7 +312,11 @@ namespace MixMaster.UI
             {
                 int acquired = 0;
                 foreach (EquipmentSO item in equipment) if (Unlocked(item)) acquired++;
-                progressText.text = "獲得済み " + acquired + " / " + equipment.Count;
+                string equipmentCount = "獲得済み " + acquired + " / " + equipment.Count;
+                if (equipmentProgress != null)
+                    equipmentCount = AppendAutoSellProgress(equipmentCount, equipmentProgress.AutoSellEquipmentCount,
+                        equipmentProgress.AutoSellEnabled);
+                progressText.text = equipmentCount;
                 return;
             }
             string countText;
@@ -283,15 +330,20 @@ namespace MixMaster.UI
             if (monsterAcquisitions != null)
             {
                 int marked = kind == EncyclopediaKind.Title ? monsterAcquisitions.AutoSellTitleCount : monsterAcquisitions.AutoSellMonsterCount;
-                countText += $"　売却指定{marked}　通常自動売却{(monsterAcquisitions.AutoSellEnabled ? "ON" : "OFF")}";
-                if (!string.IsNullOrEmpty(autoSellFeedback)) countText += "　" + autoSellFeedback;
-                // Keep the instructions visible even after confirming or removing a rule.
-                countText += "\n長押しで自動売却対象にする（再長押しで解除）／通常自動売却より優先・OFFでも有効";
-                progressText.enableAutoSizing = true;
-                progressText.fontSizeMin = 17f;
-                progressText.fontSizeMax = 22f;
+                countText = AppendAutoSellProgress(countText, marked, monsterAcquisitions.AutoSellEnabled);
             }
             progressText.text = countText;
+        }
+
+        private string AppendAutoSellProgress(string countText, int marked, bool ordinaryEnabled)
+        {
+            countText += $"　売却指定{marked}　通常自動売却{(ordinaryEnabled ? "ON" : "OFF")}";
+            if (!string.IsNullOrEmpty(autoSellFeedback)) countText += "　" + autoSellFeedback;
+            countText += "\n長押しで自動売却対象にする（再長押しで解除）／通常自動売却より優先・OFFでも有効";
+            progressText.enableAutoSizing = true;
+            progressText.fontSizeMin = 17f;
+            progressText.fontSizeMax = 22f;
+            return countText;
         }
 
         private void SelectEntry(int index)
