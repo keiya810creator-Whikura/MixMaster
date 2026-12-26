@@ -363,7 +363,35 @@ namespace MixMaster.Core
         }
 
         internal bool CanDeliverEquipment(EquipmentRecord record) =>
-            CanSell(record) && EquipmentEnhancement.Level(record) >= MaxEnhancedEquipmentLevel;
+            record != null && EquipmentEnhancement.Level(record) >= MaxEnhancedEquipmentLevel &&
+            CanSell(record);
+
+        // A single inventory scan and one equipped-ID snapshot avoid rescanning
+        // the entire owned-monster list for every matching God Rare item.
+        // TryTransferEquipmentDelivery still validates the selected live item.
+        internal List<EquipmentRecord> GetDeliveryCandidates(string equipmentId)
+        {
+            var results = new List<EquipmentRecord>();
+            var equipped = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string id in playerEquipmentUniqueIds)
+                if (!string.IsNullOrWhiteSpace(id)) equipped.Add(id);
+            var monsters = Monsters;
+            if (monsters != null)
+                foreach (OwnedMonsterRecord monster in monsters.OwnedMonsters)
+                {
+                    if (monster?.equippedItemUniqueIds == null || string.IsNullOrEmpty(monster.uniqueId))
+                        continue;
+                    foreach (string id in monster.equippedItemUniqueIds)
+                        if (!string.IsNullOrWhiteSpace(id)) equipped.Add(id);
+                }
+            foreach (EquipmentRecord record in inventory)
+                if (record != null && record.equipmentId == equipmentId &&
+                    EquipmentEnhancement.Level(record) >= MaxEnhancedEquipmentLevel &&
+                    !record.isLocked && !record.isFavorite &&
+                    (string.IsNullOrWhiteSpace(record.uniqueId) || !equipped.Contains(record.uniqueId)))
+                    results.Add(record);
+            return results;
+        }
 
         internal bool TryTransferEquipmentDelivery(EquipmentRecord item, EquipmentRecord previous, Func<bool> persist)
         {
