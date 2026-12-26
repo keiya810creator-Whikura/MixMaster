@@ -13,7 +13,7 @@ namespace MixMaster.UI
         Settings, DisplayAndAudio, Records, Goals, Help, Purchases, Minimap, Teleport,
         Altar, DungeonEntrance, DungeonResults, DungeonRewardEquipment, Breeding, Reincarnation,
         Blacksmith, EquipmentEnhancement, ConsumableShop, OfflineRecording, OfflineRewards, PlayerDeath,
-        OfflineRecordingStart, AdventureStart, FirstField, TownReturn
+        OfflineRecordingStart, AdventureStart, FirstField, TownReturn, TitleEncyclopedia
     }
 
     internal static class MenuTutorialContent
@@ -85,7 +85,7 @@ namespace MixMaster.UI
                 "選んだ個体のロック・お気に入りを一括変更できます。売却するときは対象の個体と継承スキルを実行前に確認してください。"),
             MenuTutorialId.MonsterAutoSell => ("モンスター自動売却設定",
                 "今後入手する個体に適用します。個体値の基準を満たす能力が、指定した数以上ある個体を残します。\n\n" +
-                "「称号なし」をオンにすると、称号がない個体は個体値にかかわらず売却対象になります。編成・お気に入り・ロック中の個体は保護されます。"),
+                "「称号なし」をオンにすると、称号がない個体は個体値にかかわらず売却対象になります。図鑑で長押し指定した種族や称号を持つ個体は、個体値に関係なく優先売却します。自動売却をオフにすると個別指定も停止します。編成・お気に入り・ロック中の個体は保護されます。"),
             MenuTutorialId.EquipmentInventory => ("装備インベントリ",
                 "装備を選び、装備先の枠を押すと変更前後を比較できます。「この装備で確定」で装備します。\n\n" +
                 "装備名の★はオプション数です。詳細で補正を確認でき、ソートや絞り込みにもオプション数を使えます。\n\n" +
@@ -135,11 +135,15 @@ namespace MixMaster.UI
                 "枠を選んで「保存」を押すと、現在の編成・スキル枠・装備をまとめて保存できます。最大20件です。\n\n" +
                 "「呼び出す」で保存した構成を適用します。上書き・名前変更・削除は枠を選んで操作します。"),
             MenuTutorialId.EncyclopediaMenu => ("図鑑",
-                "「モンスター図鑑」か「装備図鑑」を選んで一覧を開きます。\n\n" +
+                "「モンスター図鑑」「装備図鑑」「称号図鑑」から一覧を開きます。\n\n" +
                 "「図鑑達成報酬」では、カテゴリごとの獲得率と受け取れる報酬を確認できます。"),
             MenuTutorialId.MonsterEncyclopedia => ("モンスター図鑑",
                 "討伐または獲得したモンスターの詳細を開けます。アイコンをタップして、基礎値・生息地・素材などを確認しましょう。\n\n" +
-                "称号とスキルはタップで効果を表示し、「配合の逆引き」では発見済みのレシピを確認できます。"),
+                "称号とスキルはタップで効果を表示し、「配合の逆引き」では発見済みのレシピを確認できます。\n\n" +
+                "一覧の公開済みモンスターを長押しすると自動売却の対象に指定・解除できます（指定時は確認）。金貨マークの種族は、自動売却ON時に個体値を問わず新規入手分が売却されます。"),
+            MenuTutorialId.TitleEncyclopedia => ("称号図鑑",
+                "すべての称号の補正・説明・入手対象を確認できます。上部のソートで比較しましょう。\n\n" +
+                "一覧を長押しすると自動売却の対象に指定・解除できます（指定時は確認）。金貨マークの称号を持つ新規入手個体は、自動売却ON時に個体値を問わず売却されます。所持済みの個体は消えません。"),
             MenuTutorialId.EquipmentEncyclopedia => ("装備図鑑",
                 "入手済みの装備をタップすると、基礎補正と入手できるダンジョンを確認できます。\n\n" +
                 "未入手の装備は「？」で表示されます。一覧の並び順はソートで切り替えられます。"),

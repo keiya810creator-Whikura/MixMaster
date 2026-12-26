@@ -328,6 +328,8 @@ namespace MixMaster.Core
                 data.monsterAutoSellUntitled = monster.AutoSellUntitled;
                 data.monsterAutoSellIvThreshold = monster.AutoSellIvThreshold;
                 data.monsterAutoSellRequiredStats = monster.AutoSellRequiredStats;
+                data.monsterAutoSellSpeciesIds = monster.CaptureAutoSellMonsters();
+                data.monsterAutoSellTitleIds = monster.CaptureAutoSellTitles();
             }
 
             if (materials != null)
@@ -519,11 +521,14 @@ namespace MixMaster.Core
                     data.version >= 7 ? data.equipmentAutoSellKeepLevel : 50,
                     data.equipmentAutoSellKeepOptionCount);
             if (monster != null)
+            {
                 monster.SetAutoSellSettings(
                     data.version >= 7 && data.monsterAutoSellEnabled,
                     data.version >= 7 && data.monsterAutoSellUntitled,
                     data.version >= 7 ? data.monsterAutoSellIvThreshold : 90,
                     data.version >= 7 ? data.monsterAutoSellRequiredStats : 1);
+                monster.RestoreAutoSellTargets(data.monsterAutoSellSpeciesIds, data.monsterAutoSellTitleIds);
+            }
 
             ConsumableManager consumables = GetComponent<ConsumableManager>();
             GetComponent<PurchaseManager>()?.Restore(data.purchases);

@@ -174,8 +174,8 @@ namespace MixMaster.UI
                     " 以上のステータスが";
                 noticeText.text = monsters.AutoSellRequiredStats +
                     " か所以上ある個体を残します。\n" +
-                    "称号なしをONにすると個体値に関係なく売却します。\n" +
-                    "※ 新規入手のみ。編成・お気に入り・ロックは売却しません。";
+                    $"称号なしON・図鑑の売却指定（種族{monsters.AutoSellMonsterCount}／称号{monsters.AutoSellTitleCount}）を優先。\n" +
+                    "※ 自動売却ON・新規入手のみ。編成・お気に入り・ロックは保護。";
             }
             else if (!monsterMode && equipment != null)
             {

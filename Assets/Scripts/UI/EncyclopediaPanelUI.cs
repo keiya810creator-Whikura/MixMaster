@@ -35,6 +35,7 @@ namespace MixMaster.UI
 
         private List<MonsterSO> monsters = new List<MonsterSO>();
         private List<EquipmentSO> equipment = new List<EquipmentSO>();
+        private List<TitleSO> titles = new List<TitleSO>();
         private readonly List<EncyclopediaLinkUI> titleLinks = new List<EncyclopediaLinkUI>();
         private readonly List<EncyclopediaLinkUI> skillLinks = new List<EncyclopediaLinkUI>();
         private readonly List<EncyclopediaLinkUI> recipeLinks = new List<EncyclopediaLinkUI>();
@@ -45,6 +46,8 @@ namespace MixMaster.UI
         private GameJournalManager journal;
         private MonsterSO selectedMonster;
         private EquipmentSO selectedEquipment;
+        private string autoSellFeedback = string.Empty;
+        private InventoryBulkSaleDialog autoSellConfirmation;
         private Action returnToMenu;
         private int sortIndex;
         private bool ascending = true;
@@ -67,6 +70,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            if (autoSellConfirmation != null) autoSellConfirmation.Close();
             if (reversePanel != null) reversePanel.Close();
             if (reverseDetail != null) reverseDetail.Hide();
             if (progress != null) progress.Changed -= ProgressChanged;
@@ -110,24 +114,33 @@ namespace MixMaster.UI
                 equipmentProgress = FindFirstObjectByType<EquipmentManager>();
                 if (equipmentProgress != null) equipmentProgress.InventoryChanged += ProgressChanged;
             }
+            if (kind == EncyclopediaKind.Title)
+                monsterAcquisitions = FindFirstObjectByType<MonsterManager>();
             maps = MapCatalogSO.Load();
             if (kind == EncyclopediaKind.Monster)
                 monsters = EncyclopediaContent.Monsters(MonsterCatalogSO.Load());
+            else if (kind == EncyclopediaKind.Title)
+                titles = EncyclopediaContent.AllTitles(MonsterCatalogSO.Load());
             else equipment = EncyclopediaContent.Equipment(EquipmentCatalogSO.Load());
-            if (heading != null) heading.text = kind == EncyclopediaKind.Monster ? "モンスター図鑑" : "装備図鑑";
+            autoSellFeedback = string.Empty;
+            if (heading != null) heading.text = kind == EncyclopediaKind.Monster ? "モンスター図鑑" :
+                kind == EncyclopediaKind.Title ? "称号図鑑" : "装備図鑑";
             ShowList();
             ApplySort();
             if (emptyText != null)
             {
-                emptyText.text = kind == EncyclopediaKind.Monster ? "モンスターデータがありません" : "装備データがありません";
+                emptyText.text = kind == EncyclopediaKind.Monster ? "モンスターデータがありません" :
+                    kind == EncyclopediaKind.Title ? "称号データがありません" : "装備データがありません";
                 emptyText.gameObject.SetActive(Count == 0);
             }
 
             MenuTutorialPanelUI.ShowOnce(kind == EncyclopediaKind.Monster
-                ? MenuTutorialId.MonsterEncyclopedia : MenuTutorialId.EquipmentEncyclopedia, transform);
+                ? MenuTutorialId.MonsterEncyclopedia : kind == EncyclopediaKind.Title
+                    ? MenuTutorialId.TitleEncyclopedia : MenuTutorialId.EquipmentEncyclopedia, transform);
         }
 
-        private int Count => kind == EncyclopediaKind.Monster ? monsters.Count : equipment.Count;
+        private int Count => kind == EncyclopediaKind.Monster ? monsters.Count :
+            kind == EncyclopediaKind.Title ? titles.Count : equipment.Count;
         private bool Unlocked(MonsterSO monster) => monster != null &&
             ((progress != null && progress.IsUnlocked(monster.monsterId)) ||
              (monsterAcquisitions != null && monsterAcquisitions.HasAcquiredMonster(monster.monsterId)) ||
@@ -147,6 +160,7 @@ namespace MixMaster.UI
         private void ApplySort()
         {
             if (kind == EncyclopediaKind.Monster) EncyclopediaSort.Monsters(monsters, sortIndex, ascending);
+            else if (kind == EncyclopediaKind.Title) EncyclopediaSort.Titles(titles, sortIndex, ascending);
             else EncyclopediaSort.Equipment(equipment, sortIndex, ascending);
             if (sortDropdown != null)
             {
@@ -167,13 +181,62 @@ namespace MixMaster.UI
                 MonsterSO monster = monsters[index];
                 cell.Bind(index, monster.icon != null ? monster.icon : monster.sprite,
                     EncyclopediaContent.Name(monster.displayName, monster.monsterId), !Unlocked(monster), SelectEntry,
-                    monsterAcquisitions != null && monsterAcquisitions.HasAcquiredMonster(monster.monsterId));
+                    monsterAcquisitions != null && monsterAcquisitions.HasAcquiredMonster(monster.monsterId),
+                    monsterAcquisitions != null ? ToggleAutoSell : (Action<int>)null,
+                    monsterAcquisitions != null && monsterAcquisitions.IsAutoSellMonster(monster.monsterId), monster.monsterId);
+            }
+            else if (kind == EncyclopediaKind.Title)
+            {
+                TitleSO title = titles[index];
+                cell.Bind(index, title.icon, EncyclopediaContent.Name(title.displayName, title.titleId),
+                    false, SelectEntry, false, monsterAcquisitions != null ? ToggleAutoSell : (Action<int>)null,
+                    monsterAcquisitions != null && monsterAcquisitions.IsAutoSellTitle(title.titleId), title.titleId);
             }
             else
             {
                 EquipmentSO item = equipment[index];
                 cell.Bind(index, item.icon, EncyclopediaContent.Name(item.displayName, item.equipmentId), !Unlocked(item), SelectEntry, Unlocked(item));
             }
+        }
+
+        private void ToggleAutoSell(int index)
+        {
+            if (monsterAcquisitions == null || index < 0 || index >= Count || kind == EncyclopediaKind.Equipment)
+                return;
+            bool titleRule = kind == EncyclopediaKind.Title;
+            if (!titleRule && !Unlocked(monsters[index])) return;
+            string id = titleRule ? titles[index].titleId : monsters[index].monsterId;
+            bool before = titleRule ? monsterAcquisitions.IsAutoSellTitle(id) : monsterAcquisitions.IsAutoSellMonster(id);
+            if (before) { ApplyAutoSellRule(id, titleRule, false); return; }
+
+            // A deliberate confirmation protects valuable future catches. No
+            // currently owned individual is ever sold by changing this setting.
+            string name = titleRule ? EncyclopediaContent.Name(titles[index].displayName, id) :
+                EncyclopediaContent.Name(monsters[index].displayName, id);
+            if (autoSellConfirmation == null) autoSellConfirmation = InventoryBulkSaleDialog.Ensure(transform);
+            autoSellConfirmation.Show(name + (titleRule ? " の称号を持つ個体" : " の個体") +
+                "を自動売却に指定しますか？\n自動売却ON時、新規入手分は個体値に関係なく売却されます。\n所持済みの個体には影響しません。",
+                () => ApplyAutoSellRule(id, titleRule, true), "売却対象に指定");
+        }
+
+        private void ApplyAutoSellRule(string id, bool titleRule, bool desired)
+        {
+            if (monsterAcquisitions == null) return;
+            bool before = titleRule ? monsterAcquisitions.IsAutoSellTitle(id) : monsterAcquisitions.IsAutoSellMonster(id);
+            bool changed = titleRule ? monsterAcquisitions.SetAutoSellTitle(id, desired) :
+                monsterAcquisitions.SetAutoSellMonster(id, desired);
+            if (!changed) return;
+            // A failed save must not leave an unpersisted forced-sale rule active.
+            var save = FindFirstObjectByType<SaveManager>();
+            if (save == null || !save.SaveGame())
+            {
+                if (titleRule) monsterAcquisitions.SetAutoSellTitle(id, before);
+                else monsterAcquisitions.SetAutoSellMonster(id, before);
+                autoSellFeedback = "保存できませんでした";
+            }
+            else autoSellFeedback = before ? "売却指定を解除" : "売却指定を登録";
+            RefreshProgress();
+            if (grid != null) grid.RefreshVisible();
         }
 
         private void ProgressChanged()
@@ -194,9 +257,24 @@ namespace MixMaster.UI
                 progressText.text = "獲得済み " + acquired + " / " + equipment.Count;
                 return;
             }
-            int known = 0;
-            foreach (MonsterSO monster in monsters) if (Unlocked(monster)) known++;
-            progressText.text = "公開済み " + known + " / " + monsters.Count;
+            string countText;
+            if (kind == EncyclopediaKind.Title) countText = "称号 " + titles.Count + "種";
+            else
+            {
+                int known = 0;
+                foreach (MonsterSO monster in monsters) if (Unlocked(monster)) known++;
+                countText = "公開済み " + known + "/" + monsters.Count;
+            }
+            if (monsterAcquisitions != null)
+            {
+                int marked = kind == EncyclopediaKind.Title ? monsterAcquisitions.AutoSellTitleCount : monsterAcquisitions.AutoSellMonsterCount;
+                countText += $"　売却指定{marked}　自動売却{(monsterAcquisitions.AutoSellEnabled ? "ON" : "OFF")}　";
+                countText += string.IsNullOrEmpty(autoSellFeedback) ? "長押しで変更" : autoSellFeedback;
+                progressText.enableAutoSizing = true;
+                progressText.fontSizeMin = 17f;
+                progressText.fontSizeMax = 26f;
+            }
+            progressText.text = countText;
         }
 
         private void SelectEntry(int index)
@@ -220,6 +298,19 @@ namespace MixMaster.UI
                 SetText(habitatsText, "生息地\n" + EncyclopediaContent.Habitats(monster, maps));
                 ShowLinks(monster);
                 ShowRecipes(monster);
+            }
+            else if (kind == EncyclopediaKind.Title)
+            {
+                selectedMonster = null;
+                selectedEquipment = null;
+                TitleSO title = titles[index];
+                SetIdentity(title.icon, EncyclopediaContent.Name(title.displayName, title.titleId), title.description);
+                SetText(statsHeading, "ステータス補正");
+                SetText(statsText, EncyclopediaContent.Modifiers(title.modifiers));
+                if (materialSection != null) materialSection.SetActive(false);
+                if (titlesSection != null) titlesSection.SetActive(false);
+                if (skillsSection != null) skillsSection.SetActive(false);
+                SetText(habitatsText, "入手対象のモンスター\n" + EncyclopediaContent.TitleSources(title, MonsterCatalogSO.Load()));
             }
             else
             {
@@ -403,6 +494,8 @@ namespace MixMaster.UI
 
         public void Back()
         {
+            if (autoSellConfirmation != null && autoSellConfirmation.gameObject.activeSelf)
+            { autoSellConfirmation.Close(); return; }
             if (popupRoot != null && popupRoot.activeSelf) { ClosePopup(); return; }
             if (detailRoot != null && detailRoot.activeSelf) { ShowList(); return; }
             Action callback = returnToMenu;

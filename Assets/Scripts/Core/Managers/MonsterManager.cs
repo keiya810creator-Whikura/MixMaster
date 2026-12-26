@@ -21,6 +21,42 @@ namespace MixMaster.Core
         public int AutoSellIvThreshold { get; private set; } = 90;
         public int AutoSellRequiredStats { get; private set; } = 1;
 
+        private readonly HashSet<string> autoSellMonsterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> autoSellTitleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public int AutoSellMonsterCount => autoSellMonsterIds.Count;
+        public int AutoSellTitleCount => autoSellTitleIds.Count;
+        public bool IsAutoSellMonster(string id) => !string.IsNullOrWhiteSpace(id) && autoSellMonsterIds.Contains(id);
+        public bool IsAutoSellTitle(string id) => !string.IsNullOrWhiteSpace(id) && autoSellTitleIds.Contains(id);
+
+        public bool SetAutoSellMonster(string id, bool enabled) => SetAutoSellId(autoSellMonsterIds, id, enabled);
+        public bool SetAutoSellTitle(string id, bool enabled) => SetAutoSellId(autoSellTitleIds, id, enabled);
+
+        private static bool SetAutoSellId(HashSet<string> ids, string id, bool enabled)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            return enabled ? ids.Add(id) : ids.Remove(id);
+        }
+
+        public List<string> CaptureAutoSellMonsters() => CaptureAutoSellIds(autoSellMonsterIds);
+        public List<string> CaptureAutoSellTitles() => CaptureAutoSellIds(autoSellTitleIds);
+
+        private static List<string> CaptureAutoSellIds(HashSet<string> ids)
+        {
+            var result = new List<string>(ids);
+            result.Sort(StringComparer.OrdinalIgnoreCase);
+            return result;
+        }
+
+        public void RestoreAutoSellTargets(IEnumerable<string> monsterIds, IEnumerable<string> titleIds)
+        {
+            autoSellMonsterIds.Clear();
+            autoSellTitleIds.Clear();
+            if (monsterIds != null)
+                foreach (string id in monsterIds) SetAutoSellMonster(id, true);
+            if (titleIds != null)
+                foreach (string id in titleIds) SetAutoSellTitle(id, true);
+        }
+
         /// <summary>
         /// Rule changes affect future acquisitions only. A missing title can
         /// optionally override the IV requirement and trigger an immediate sale.
@@ -39,6 +75,11 @@ namespace MixMaster.Core
         {
             if (!AutoSellEnabled || monster == null)
                 return false;
+
+            // Explicit targets override the normal keep criteria, but not the
+            // master switch, bypass flags, or the validated sale operation.
+            if (IsAutoSellMonster(monster.monsterId) || IsAutoSellTitle(monster.titleId))
+                return true;
 
             if (AutoSellUntitled &&
                 string.IsNullOrWhiteSpace(monster.titleId))
