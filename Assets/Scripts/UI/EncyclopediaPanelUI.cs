@@ -273,11 +273,13 @@ namespace MixMaster.UI
             if (monsterAcquisitions != null)
             {
                 int marked = kind == EncyclopediaKind.Title ? monsterAcquisitions.AutoSellTitleCount : monsterAcquisitions.AutoSellMonsterCount;
-                countText += $"　売却指定{marked}　自動売却{(monsterAcquisitions.AutoSellEnabled ? "ON" : "OFF")}　";
-                countText += string.IsNullOrEmpty(autoSellFeedback) ? "長押しで変更" : autoSellFeedback;
+                countText += $"　売却指定{marked}　自動売却{(monsterAcquisitions.AutoSellEnabled ? "ON" : "OFF")}";
+                if (!string.IsNullOrEmpty(autoSellFeedback)) countText += "　" + autoSellFeedback;
+                // Keep the instructions visible even after confirming or removing a rule.
+                countText += "\n長押しで自動売却対象にする（再長押しで解除）";
                 progressText.enableAutoSizing = true;
                 progressText.fontSizeMin = 17f;
-                progressText.fontSizeMax = 26f;
+                progressText.fontSizeMax = 22f;
             }
             progressText.text = countText;
         }
