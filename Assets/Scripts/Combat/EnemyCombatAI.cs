@@ -71,7 +71,8 @@ namespace MixMaster.Combat
 
         private GameObject slashObject;
         private LineRenderer slashRenderer;
-        private Material slashMaterial;
+        private static Material sharedSlashMaterial;
+        private static readonly WaitForFixedUpdate LungeYield = new WaitForFixedUpdate();
         private Coroutine slashRoutine;
 
         public float DetectionRange => detectionRange;
@@ -125,8 +126,7 @@ namespace MixMaster.Combat
 
             if (spriteRenderer == null)
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
-
-            CreateSlashRenderer();
+            // Ranged enemies and melee monsters that never attack need no slash objects.
         }
 
         private void Start()
@@ -147,10 +147,12 @@ namespace MixMaster.Combat
                 wanderAI.SetCombatControlled(false);
         }
 
-        private void OnDestroy()
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSlashMaterial()
         {
-            if (slashMaterial != null)
-                Destroy(slashMaterial);
+            // Also discard the previous play session's material when domain reload is disabled.
+            if (sharedSlashMaterial != null) Destroy(sharedSlashMaterial);
+            sharedSlashMaterial = null;
         }
 
         private void Update()
@@ -373,8 +375,8 @@ namespace MixMaster.Combat
             StartAttackLunge(direction);
         }
 
-        private bool IsBossAttacker => GetComponent<EnemyHealth>()?.IsBoss == true;
-        private DungeonEnemyRole AttackerRole => GetComponent<EnemyHealth>()?.DungeonRole ?? DungeonEnemyRole.None;
+        private bool IsBossAttacker => health != null && health.IsBoss;
+        private DungeonEnemyRole AttackerRole => health != null ? health.DungeonRole : DungeonEnemyRole.None;
 
         private void FireMagicProjectile(long magicPower, ElementType element, bool critical)
         {
@@ -437,7 +439,7 @@ namespace MixMaster.Combat
 
             while (elapsed < halfDuration)
             {
-                if (skills != null && skills.MovementBlocked) { yield return new WaitForFixedUpdate(); continue; }
+                if (skills != null && skills.MovementBlocked) { yield return LungeYield; continue; }
                 elapsed += Time.fixedDeltaTime;
                 float t = Mathf.Clamp01(elapsed / halfDuration);
                 float eased = Mathf.Sin(t * Mathf.PI * 0.5f);
@@ -448,14 +450,14 @@ namespace MixMaster.Combat
                         forwardPosition,
                         eased));
 
-                yield return new WaitForFixedUpdate();
+                yield return LungeYield;
             }
 
             elapsed = 0f;
 
             while (elapsed < halfDuration)
             {
-                if (skills != null && skills.MovementBlocked) { yield return new WaitForFixedUpdate(); continue; }
+                if (skills != null && skills.MovementBlocked) { yield return LungeYield; continue; }
                 elapsed += Time.fixedDeltaTime;
                 float t = Mathf.Clamp01(elapsed / halfDuration);
                 float eased = t * t;
@@ -466,7 +468,7 @@ namespace MixMaster.Combat
                         lungeStartPosition,
                         eased));
 
-                yield return new WaitForFixedUpdate();
+                yield return LungeYield;
             }
 
             body.MovePosition(lungeStartPosition);
@@ -487,13 +489,15 @@ namespace MixMaster.Combat
             slashRenderer.numCapVertices = 2;
             slashRenderer.widthMultiplier = slashWidth;
 
-            Shader shader = Shader.Find("Sprites/Default");
-
-            if (shader != null)
+            if (sharedSlashMaterial == null)
             {
-                slashMaterial = new Material(shader);
-                slashRenderer.material = slashMaterial;
+                Shader shader = Shader.Find("Sprites/Default");
+                if (shader != null)
+                    sharedSlashMaterial = new Material(shader) { name = "EnemySlashShared" };
             }
+            // Tint and width are per LineRenderer; the shader material is never modified.
+            if (sharedSlashMaterial != null)
+                slashRenderer.sharedMaterial = sharedSlashMaterial;
 
             if (spriteRenderer != null)
             {
@@ -532,6 +536,7 @@ namespace MixMaster.Combat
 
         private IEnumerator PlaySlash(Vector2 direction)
         {
+            if (slashObject == null) CreateSlashRenderer();
             if (slashObject == null || slashRenderer == null)
                 yield break;
 

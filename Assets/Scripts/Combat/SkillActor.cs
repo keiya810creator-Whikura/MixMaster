@@ -5,6 +5,7 @@ using MixMaster.Player;
 using MixMaster.Monsters;
 using MixMaster.UI;
 using UnityEngine;
+using UnityEngine.Pool;
 using UnityEngine.SceneManagement;
 
 namespace MixMaster.Combat
@@ -29,6 +30,9 @@ namespace MixMaster.Combat
         private readonly List<Status> statusSnapshot = new List<Status>();
         private readonly List<int> castOrder = new List<int>();
         private readonly List<int> randomizedCastOrder = new List<int>();
+        private Comparison<SkillActor> candidateDistanceComparison;
+        private static readonly Comparison<SkillActor> CandidateHealthComparison = (a,b) =>
+            ((double)a.Hp/Math.Max(1,a.Stats.maxHp)).CompareTo((double)b.Hp/Math.Max(1,b.Stats.maxHp));
         private bool randomizeAutoSkills;
 
         internal void RandomizeAutoSkills() => randomizeAutoSkills = true;
@@ -359,10 +363,9 @@ namespace MixMaster.Combat
             if (Has(SkillAilment.Confusion) && !MovementBlocked && Time.time >= confusedAttackAt)
             {
                 confusedAttackAt = Time.time + 1f / Mathf.Max(0.1f, Stats.attackSpeed);
-                var targets = Candidates(false, Stats.attackRange, true);
-                if (targets.Count > 0)
+                var target = SelectRandomCandidate(false, Stats.attackRange);
+                if (target != null)
                 {
-                    var target = targets[UnityEngine.Random.Range(0, targets.Count)];
                     float resistance = DamageCalculator.Resistance(target.Stats.resistances, Stats.element);
                     target.DealRaw(DamageCalculator.ApplyResistance(DamageCalculator.Calculate(Stats.attack, target.Stats.defense), resistance),
                         Source().WithAttack(Stats.element, false), new DamageFeedback(false, resistance < 0f));
@@ -384,7 +387,9 @@ namespace MixMaster.Combat
             }
             var manager = SkillProgressionManager.Instance;
             if (manager == null || string.IsNullOrEmpty(ownerId) || (party != null && party.CombatMode == PartyCombatMode.NoAttack)) return;
-            var loadout=manager.Loadout(ownerId);
+            // Most freshly caught or unconfigured farm members have no skill slots.
+            // Combat polling must not create persistent empty configurations.
+            if (!manager.TryGetExistingLoadout(ownerId, out var loadout)) return;
             if(ruleRevision!=loadout.revision)
             {
                 ruleRevision=loadout.revision;normalHits=damageEvents=kills=0;hitsAt.Clear();damageAt.Clear();killsAt.Clear();intervals.Clear();
@@ -428,7 +433,7 @@ namespace MixMaster.Combat
                 case SkillTrigger.SelfHpBelow: return (double)Hp / Math.Max(1, Stats.maxHp) * 100 <= threshold;
                 case SkillTrigger.SelfMpAbove: return Stats.maxMp > 0 && (double)Mp / Stats.maxMp * 100 >= threshold;
                 case SkillTrigger.TargetHpBelow: return target != null && (double)target.Hp / Math.Max(1, target.Stats.maxHp) * 100 <= threshold;
-                case SkillTrigger.EnemyCount: return Candidates(false, Stats.attackRange, false).Count >= Math.Max(1, threshold);
+                case SkillTrigger.EnemyCount: return CountOpponents(Stats.attackRange) >= Math.Max(1, threshold);
                 case SkillTrigger.NormalHits: return normalHits - Previous(hitsAt) >= Math.Max(1, threshold);
                 case SkillTrigger.DamageTaken: return damageEvents - Previous(damageAt) >= Math.Max(1, threshold);
                 case SkillTrigger.Kill: return kills - Previous(killsAt) >= Math.Max(1, threshold);
@@ -456,7 +461,8 @@ namespace MixMaster.Combat
             {
                 var m = SkillProgressionManager.Instance;
                 if (m == null || !m.Learned(ownerId, s.skillId)) { message = "未習得です。"; return false; }
-                bool equipped = m.Loadout(ownerId).slots.Exists(x => x.skillId == s.skillId);
+                bool equipped = m.TryGetExistingLoadout(ownerId, out var loadout) &&
+                    loadout.slots.Exists(x => x.skillId == s.skillId);
                 if (!equipped) { message = "使用枠に登録してください。"; return false; }
             }
             else if (species == null || !species.enemySkills.Contains(s)) return false;
@@ -492,27 +498,96 @@ namespace MixMaster.Combat
             WorldUIManager.ShowSkillName(party != null ? (Component)party : enemy, s.displayName);
             return true;
         }
-        private List<SkillActor> Candidates(bool allies, float range, bool everyone)
+        // One common filter preserves the original 2D range, scene, arrival protection,
+        // faction, giant-target and confusion rules for every target-selection path.
+        private bool TryCandidate(SkillActor a, bool allies, bool everyone, float range,
+            Vector3 origin, Scene scene, bool hideFieldParty, out float distance)
         {
-            var result = new List<SkillActor>();
+            distance = 0f;
+            if (a == null || !a.Alive || (a.enemy != null && !a.enemy.CanBePartyTarget) ||
+                a.gameObject.scene != scene ||
+                (hideFieldParty && !a.IsEnemy) ||
+                (everyone ? a == this : (a.IsEnemy == IsEnemy) != allies))
+                return false;
+            Vector3 position = a.transform.position;
+            if (!(Vector2.Distance(origin, position) <= range)) return false;
+            // The existing stable nearest ordering uses the full 3D squared distance.
+            distance = (position - origin).sqrMagnitude;
+            return true;
+        }
+        private int CompareCandidateDistance(SkillActor a, SkillActor b)
+        {
+            Vector3 origin = transform.position;
+            int d = ((a.transform.position-origin).sqrMagnitude).CompareTo((b.transform.position-origin).sqrMagnitude);
+            return d != 0 ? d : a.GetInstanceID().CompareTo(b.GetInstanceID());
+        }
+        private void CollectSortedCandidates(List<SkillActor> result, bool allies, float range, bool everyone)
+        {
             bool hideFieldParty = IsEnemy && MapArrivalTargeting.BlocksHostileTargeting(this);
+            Vector3 origin = transform.position;
+            Scene scene = gameObject.scene;
             foreach (var a in Active)
-                if (a != null && a.Alive && (a.enemy == null || a.enemy.CanBePartyTarget) &&
-                    a.gameObject.scene == gameObject.scene &&
-                    (!hideFieldParty || a.IsEnemy) && (everyone ? a != this : (a.IsEnemy == IsEnemy) == allies) &&
-                    Vector2.Distance(transform.position, a.transform.position) <= range) result.Add(a);
-            result.Sort((a,b) => { int d = ((a.transform.position-transform.position).sqrMagnitude).CompareTo((b.transform.position-transform.position).sqrMagnitude); return d != 0 ? d : a.GetInstanceID().CompareTo(b.GetInstanceID()); });
-            return result;
+                if (TryCandidate(a, allies, everyone, range, origin, scene, hideFieldParty, out _))
+                    result.Add(a);
+            if (result.Count > 1)
+                result.Sort(candidateDistanceComparison ??= CompareCandidateDistance);
+        }
+        private int CountOpponents(float range)
+        {
+            bool hideFieldParty = IsEnemy && MapArrivalTargeting.BlocksHostileTargeting(this);
+            Vector3 origin = transform.position;
+            Scene scene = gameObject.scene;
+            int count = 0;
+            foreach (var a in Active)
+                if (TryCandidate(a, false, false, range, origin, scene, hideFieldParty, out _)) count++;
+            return count;
+        }
+        private SkillActor SelectNearestOpponent(float range)
+        {
+            bool hideFieldParty = IsEnemy && MapArrivalTargeting.BlocksHostileTargeting(this);
+            Vector3 origin = transform.position;
+            Scene scene = gameObject.scene;
+            SkillActor nearest = null;
+            float bestDistance = 0f;
+            foreach (var a in Active)
+            {
+                if (!TryCandidate(a, false, false, range, origin, scene, hideFieldParty, out float distance)) continue;
+                int order = distance.CompareTo(bestDistance);
+                if (nearest == null || order < 0 || (order == 0 && a.GetInstanceID() < nearest.GetInstanceID()))
+                {
+                    nearest = a;
+                    bestDistance = distance;
+                }
+            }
+            return nearest;
+        }
+        private SkillActor SelectRandomCandidate(bool allies, float range)
+        {
+            var options = ListPool<SkillActor>.Get();
+            try
+            {
+                // Preserve sorting and one RNG draw, including tie behavior for confusion.
+                CollectSortedCandidates(options, allies, range, true);
+                return options.Count > 0 ? options[UnityEngine.Random.Range(0, options.Count)] : null;
+            }
+            finally { ListPool<SkillActor>.Release(options); }
         }
         private SkillActor SelectTarget(SkillSO s)
         {
             if (s.targetType == SkillTargetType.Self || s.targetType == SkillTargetType.AreaAroundSelf) return this;
             bool ally = s.targetType == SkillTargetType.SingleAlly;
-            var options = Candidates(ally, s.range, Has(SkillAilment.Confusion));
-            if (options.Count == 0) return null;
-            if (Has(SkillAilment.Confusion)) return options[UnityEngine.Random.Range(0, options.Count)];
-            if (ally) options.Sort((a,b) => ((double)a.Hp/Math.Max(1,a.Stats.maxHp)).CompareTo((double)b.Hp/Math.Max(1,b.Stats.maxHp)));
-            return options[0];
+            if (Has(SkillAilment.Confusion)) return SelectRandomCandidate(ally, s.range);
+            if (!ally) return SelectNearestOpponent(s.range);
+            var options = ListPool<SkillActor>.Get();
+            try
+            {
+                // Keep the original distance sort followed by HP-ratio sort, including ties.
+                CollectSortedCandidates(options, true, s.range, false);
+                if (options.Count == 0) return null;
+                options.Sort(CandidateHealthComparison);
+                return options[0];
+            }
+            finally { ListPool<SkillActor>.Release(options); }
         }
         public bool ProjectileTargetAllowed(SkillSO skill,SkillActor candidate)
         {
@@ -524,7 +599,17 @@ namespace MixMaster.Combat
         }
         public void Execute(SkillSO s, SkillActor selected, Vector3 center, CharacterStats powerStats, MaterialDropSourceInfo source, HashSet<SkillActor> affected = null, float powerScale = 1, float areaRadiusOverride = -1, int usedHitSlots = 0)
         {
-            var targets = new List<SkillActor>();
+            // A separate pooled list belongs to each invocation, so callbacks that
+            // re-enter execution cannot overwrite the outer target snapshot.
+            var targets = ListPool<SkillActor>.Get();
+            try { ExecuteWithTargets(targets, s, selected, center, powerStats, source, affected, powerScale, areaRadiusOverride, usedHitSlots); }
+            finally { ListPool<SkillActor>.Release(targets); }
+        }
+
+        private void ExecuteWithTargets(List<SkillActor> targets, SkillSO s, SkillActor selected, Vector3 center,
+            CharacterStats powerStats, MaterialDropSourceInfo source, HashSet<SkillActor> affected,
+            float powerScale, float areaRadiusOverride, int usedHitSlots)
+        {
             if (s.application == SkillApplication.Self && areaRadiusOverride<0) targets.Add(this);
             else if (s.application == SkillApplication.SelectedTarget && areaRadiusOverride<0)
             {

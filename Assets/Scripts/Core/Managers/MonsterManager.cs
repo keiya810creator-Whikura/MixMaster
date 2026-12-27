@@ -974,6 +974,7 @@ namespace MixMaster.Core
         {
             ownedMonsters.Remove(record);
             ownedById.Remove(record.uniqueId);
+            GetComponent<SkillProgressionManager>()?.ForgetRemovedOwner(record.uniqueId);
             if (record.farmStartLevel <= 0 || !farms[record.farmPresetIndex].Remove(record))
                 return false;
 

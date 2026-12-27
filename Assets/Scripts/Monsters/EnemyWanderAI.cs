@@ -21,6 +21,7 @@ namespace MixMaster.Monsters
         [SerializeField] private bool flipSpriteHorizontally = true;
 
         private Rigidbody2D body;
+        private MixMaster.Combat.SkillActor skills;
         private Vector2 homePosition;
         private Vector2 targetPosition;
 
@@ -48,7 +49,9 @@ namespace MixMaster.Monsters
 
         private void FixedUpdate()
         {
-            if (GetComponent<MixMaster.Combat.SkillActor>()?.MovementBlocked == true) { StopMoving(); return; }
+            // SkillActor can be attached later by runtime monster setup; resolve lazily once.
+            if (skills == null) skills = GetComponent<MixMaster.Combat.SkillActor>();
+            if (skills?.MovementBlocked == true) { StopMoving(); return; }
             if (externallyCombatControlled)
             {
                 StopMoving();
@@ -81,7 +84,7 @@ namespace MixMaster.Monsters
             Vector2 next = Vector2.MoveTowards(
                 current,
                 targetPosition,
-                moveSpeed * Time.fixedDeltaTime * (GetComponent<MixMaster.Combat.SkillActor>()?.MovementRatio ?? 1f));
+                moveSpeed * Time.fixedDeltaTime * (skills?.MovementRatio ?? 1f));
 
             body.MovePosition(next);
 

@@ -17,6 +17,7 @@ namespace MixMaster.UI
 
         [Header("Pool")]
         [SerializeField, Min(0)] private int initialPoolSize = 16;
+        private const int DefaultRetainedBars = 32;
 
         [Header("Offsets")]
         [SerializeField] private Vector3 partyWorldOffset = new Vector3(0f, 1.2f, 0f);
@@ -178,7 +179,11 @@ namespace MixMaster.UI
 
         private CharacterWorldBar AcquireBar()
         {
-            CharacterWorldBar bar = pool.Count > 0 ? pool.Dequeue() : CreateBar();
+            // A pooled bar may have been destroyed independently while changing scenes.
+            CharacterWorldBar bar = null;
+            while (pool.Count > 0 && bar == null)
+                bar = pool.Dequeue();
+            if (bar == null) bar = CreateBar();
 
             if (bar != null)
                 bar.gameObject.SetActive(true);
@@ -209,8 +214,13 @@ namespace MixMaster.UI
             bar.Unbind();
             bar.gameObject.SetActive(false);
 
-            if (!pool.Contains(bar))
+            if (pool.Contains(bar)) return;
+            // Active bars are never capped. Only retain a bounded number of idle UI trees
+            // after a crowded dungeon/raid so that a peak does not permanently inflate memory.
+            if (pool.Count < Mathf.Max(initialPoolSize, DefaultRetainedBars))
                 pool.Enqueue(bar);
+            else
+                Destroy(bar.gameObject);
         }
 
         private void HandleBarReleaseRequested(CharacterWorldBar bar)
