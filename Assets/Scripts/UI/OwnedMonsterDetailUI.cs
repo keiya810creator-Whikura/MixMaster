@@ -33,6 +33,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text learnedSkillsText;
         [SerializeField] private TMP_Text equipmentText;
         [SerializeField] private Button equipmentInventoryButton;
+        private Button recommendedEquipmentButton;
         [SerializeField] private Button skillSettingsButton;
         [SerializeField] private Button closeButton;
         [SerializeField] private Button familyTreeButton;
@@ -93,6 +94,9 @@ namespace MixMaster.UI
             if(skillSettingsButton!=null)skillSettingsButton.gameObject.SetActive(!enabled);
             if (equipmentInventoryButton != null)
                 equipmentInventoryButton.gameObject.SetActive(!enabled);
+            if (recommendedEquipmentButton != null)
+                recommendedEquipmentButton.gameObject.SetActive(!enabled);
+            if (enabled) RecommendedEquipmentUI.Hide(transform);
             if (partyButton != null)
                 partyButton.gameObject.SetActive(!enabled);
             if (behaviorDropdown != null)
@@ -110,6 +114,7 @@ namespace MixMaster.UI
         {
             BuildCombatControls();
             EnsureEquipmentButton();
+            EnsureRecommendedEquipmentButton();
             EnsureSkillButton();
             if(skillSettingsButton!=null)skillSettingsButton.onClick.AddListener(OpenSkills);
             if (compareButton != null)
@@ -171,6 +176,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            RecommendedEquipmentUI.Hide(transform);
             CloseSellConfirmation();
             if(skillManager!=null)skillManager.Changed-=Refresh;
             UnsubscribeParty();
@@ -219,6 +225,7 @@ namespace MixMaster.UI
             CloseFamilyTree();
             CloseComparison();
             if (nicknamePanel != null) nicknamePanel.gameObject.SetActive(false);
+            RecommendedEquipmentUI.Hide(transform);
             selectedRecord = record;
             SubscribeSkills();
             SubscribeParty();
@@ -591,6 +598,28 @@ namespace MixMaster.UI
             equipmentInventoryButton = InventoryUiFactory.Button(
                 area, "OpenEquipmentInventory", "装備変更",
                 new Vector2(680f, -10f), new Vector2(180f, 48f));
+        }
+
+        private void EnsureRecommendedEquipmentButton()
+        {
+            if (recommendedEquipmentButton != null || equipmentText == null) return;
+            var section = equipmentText.transform.parent;
+            if (section.Find("Header") is RectTransform heading && heading.sizeDelta.x > 360f)
+                heading.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 360f);
+            recommendedEquipmentButton = RecommendedEquipmentUI.Button(section,
+                "RecommendedEquipment", "おすすめ装備", new Vector2(390f, -10f),
+                new Vector2(235f, 48f), equipmentText, EquipRecommended);
+            recommendedEquipmentButton.gameObject.SetActive(!readOnlyMode);
+        }
+
+        private void EquipRecommended()
+        {
+            if (readOnlyMode || selectedRecord == null) return;
+            if (equipmentManager == null) equipmentManager = FindFirstObjectByType<EquipmentManager>();
+            string message = "装備データを取得できません。";
+            if (equipmentManager != null)
+                equipmentManager.EquipRecommendedMonster(selectedRecord.uniqueId, out message);
+            RecommendedEquipmentUI.Show(transform, equipmentText, message);
         }
 
         private void HandleBehaviorChanged(int selectedIndex)

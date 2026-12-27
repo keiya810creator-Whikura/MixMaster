@@ -16,6 +16,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text countText, selectedText, summaryText, messageText, saveLabel;
         [SerializeField] private ScrollRect summaryScroll;
         [SerializeField] private Button closeButton, saveButton, applyButton, renameButton, deleteButton;
+        private Button recommendedEquipmentButton;
         [Header("Confirmation")]
         [SerializeField] private GameObject confirmationRoot;
         [SerializeField] private TMP_Text confirmationTitle, confirmationText;
@@ -37,6 +38,7 @@ namespace MixMaster.UI
             if (applyButton != null) applyButton.onClick.AddListener(Apply);
             if (renameButton != null) renameButton.onClick.AddListener(Rename);
             if (deleteButton != null) deleteButton.onClick.AddListener(Delete);
+            EnsureRecommendedEquipmentButton();
             if (confirmButton != null) confirmButton.onClick.AddListener(Confirm);
             if (cancelButton != null) cancelButton.onClick.AddListener(CancelConfirmation);
             CancelConfirmation();
@@ -121,6 +123,7 @@ namespace MixMaster.UI
             if (summaryText != null) { summaryText.richText = true; summaryText.text = PartyPresetContent.Summary(preset, monsters, equipment, skills); }
             if (saveLabel != null) saveLabel.text = preset == null ? "保存" : "上書き保存";
             if (saveButton != null) saveButton.interactable = ready;
+            if (recommendedEquipmentButton != null) recommendedEquipmentButton.interactable = ready && equipment != null;
             if (renameButton != null) renameButton.interactable = ready && preset != null;
             if (deleteButton != null) deleteButton.interactable = ready && preset != null;
             string reason = string.Empty;
@@ -129,6 +132,28 @@ namespace MixMaster.UI
             if (!ready) SetMessage("パーティ設定を読み込めません。");
             else if (preset != null && !canApply) SetMessage(reason);
             if (resetName) Canvas.ForceUpdateCanvases();
+        }
+
+        private void EnsureRecommendedEquipmentButton()
+        {
+            if (recommendedEquipmentButton != null || countText == null) return;
+            var countRect = countText.rectTransform;
+            countRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 480f);
+            recommendedEquipmentButton = RecommendedEquipmentUI.Button(countText.transform.parent,
+                "RecommendedEquipment", "現在のパーティにおすすめ装備", new Vector2(522f, -99f),
+                new Vector2(450f, 48f), countText, EquipRecommendedParty);
+        }
+
+        private void EquipRecommendedParty()
+        {
+            if (manager == null || equipment == null) return;
+            Ask("パーティにおすすめ装備", "現在編成中の主人公と仲間におすすめ装備を割り当てます。\n他の個体の装備とロック・お気に入り装備は維持します。\n保存済みのプリセットは変更しません。",
+                () =>
+                {
+                    equipment.EquipRecommendedParty(out string message);
+                    Refresh(false);
+                    SetMessage(message);
+                });
         }
 
         private void Save()

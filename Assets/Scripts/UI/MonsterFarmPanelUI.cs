@@ -38,6 +38,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text upgradeLabel;
         [SerializeField] private Button targetLevelButton, acknowledgeButton, trainingButton;
         private ProgressionPanelUI targetPanel;
+        private Button recommendedEquipmentButton;
 
         private void Awake()
         {
@@ -88,6 +89,7 @@ namespace MixMaster.UI
                 SaveFarm();
             });
             trainingButton.onClick.AddListener(() => RaidPanelUI.OpenTraining(transform));
+            EnsureRecommendedEquipmentButton();
             for (int i = 0; i < slots.Length; i++)
             {
                 int index = i;
@@ -138,6 +140,7 @@ namespace MixMaster.UI
                 monsters.MonstersBulkSold -= MarkDirty;
                 monsters.MonsterLeveledUp -= HandleLevelUp;
             }
+            RecommendedEquipmentUI.Hide(transform);
             if (detail != null) detail.Hide();
             if (targetPanel != null) targetPanel.Close();
         }
@@ -179,6 +182,32 @@ namespace MixMaster.UI
             return button;
         }
 
+        private void EnsureRecommendedEquipmentButton()
+        {
+            if (recommendedEquipmentButton != null || countText == null) return;
+            var countRect = countText.rectTransform;
+            RecommendedEquipmentUI.Place(countRect, new Vector2(.04f, .82f), new Vector2(.53f, .88f));
+            recommendedEquipmentButton = AddFarmButton("RecommendedEquipment", "ファームおすすめ装備（一括）",
+                new Vector2(.55f, .82f), new Vector2(.96f, .88f));
+            recommendedEquipmentButton.onClick.AddListener(EquipRecommendedFarm);
+        }
+
+        private void EquipRecommendedFarm()
+        {
+            if (monsters == null || monsters.FarmMonsters.Count == 0) return;
+            int farm = monsters.ActiveFarmIndex;
+            RecommendedEquipmentUI.Show(transform, countText,
+                $"ファーム{farm + 1}の登録個体におすすめ装備を割り当てます。\n他の個体の装備とロック・お気に入り装備は維持します。",
+                () =>
+                {
+                    var equipment = FindFirstObjectByType<EquipmentManager>();
+                    string message = "装備データを取得できません。";
+                    if (equipment != null) equipment.EquipRecommendedFarm(farm, out message);
+                    Refresh();
+                    RecommendedEquipmentUI.Show(transform, countText, message);
+                });
+        }
+
         private void SaveFarm()
         {
             if (detail != null) detail.Hide();
@@ -192,6 +221,7 @@ namespace MixMaster.UI
             int count = monsters != null ? monsters.FarmMonsters.Count : 0;
             countText.text = monsters == null ? "" :
                 $"稼働中 ファーム{monsters.ActiveFarmIndex + 1}　{count} / {MonsterManager.MaxFarmSize}体";
+            if (recommendedEquipmentButton != null) recommendedEquipmentButton.interactable = count > 0;
             targetLevelButton.GetComponentInChildren<TMP_Text>().text = monsters == null ? "育成目標" :
                 $"目標Lv {monsters.FarmTargetLevel(monsters.ActiveFarmIndex)}（変更）";
             acknowledgeButton.interactable = monsters != null && monsters.FarmNotificationCount(monsters.ActiveFarmIndex) > 0;
