@@ -12,6 +12,9 @@ namespace MixMaster.Core
         private static readonly string[] StartingPlayerSkills = { "100008", "100000", "100025" };
         private static readonly string[] LegacyStartingPlayerSkills = { "10208", "10200", "10225" };
         private SkillSaveData data = new SkillSaveData();
+        // The serialized list keeps its existing save format; gameplay lookups use the first entry per owner.
+        private readonly Dictionary<string, SkillLoadout> loadoutsByOwner =
+            new Dictionary<string, SkillLoadout>(StringComparer.Ordinal);
         private readonly Dictionary<(string owner, string skill), SkillEnhancement> enhancements =
             new Dictionary<(string owner, string skill), SkillEnhancement>();
         private readonly Dictionary<string, Dictionary<string,float>> runtimeCooldowns = new Dictionary<string,Dictionary<string,float>>();
@@ -35,6 +38,8 @@ namespace MixMaster.Core
             public readonly HashSet<string> seen = new HashSet<string>();
         }
         private readonly Dictionary<string, PassiveSummary> passiveSummaries = new Dictionary<string, PassiveSummary>();
+        // Do not create an empty five-slot loadout or per-owner summary merely to read an unconfigured passive.
+        private readonly PassiveSummary emptyPassiveSummary = new PassiveSummary();
         private void Awake() { Instance = this; Catalog = SkillCatalogSO.Load(); }
         private void OnDestroy() { if (Instance == this) Instance = null; }
         private void Update()
@@ -236,10 +241,26 @@ namespace MixMaster.Core
             if (pending && save != null && save.SaveGame()) pending = false;
         }
 
+        internal bool TryGetExistingLoadout(string owner, out SkillLoadout result)
+        {
+            result = null;
+            return !string.IsNullOrEmpty(owner) && loadoutsByOwner.TryGetValue(owner, out result);
+        }
+
         public SkillLoadout Loadout(string owner)
         {
-            var result = data.loadouts.Find(l => l != null && l.ownerId == owner);
-            if (result == null) { result = new SkillLoadout { ownerId = owner }; data.loadouts.Add(result); }
+            if (string.IsNullOrEmpty(owner))
+            {
+                var empty = new SkillLoadout { ownerId = owner };
+                for (int i = 0; i < SlotCount; i++) empty.slots.Add(new SkillSlot());
+                return empty;
+            }
+            if (!loadoutsByOwner.TryGetValue(owner, out var result))
+            {
+                result = new SkillLoadout { ownerId = owner };
+                loadoutsByOwner.Add(owner, result);
+                data.loadouts.Add(result);
+            }
             result.slots ??= new List<SkillSlot>();
             while (result.slots.Count < SlotCount) result.slots.Add(new SkillSlot());
             return result;
@@ -346,13 +367,15 @@ namespace MixMaster.Core
         public bool HasStatPassives(string owner) => !string.IsNullOrEmpty(owner) && GetPassiveSummary(owner).affectsStats;
         private PassiveSummary GetPassiveSummary(string owner)
         {
+            if (!loadoutsByOwner.TryGetValue(owner, out var loadout))
+                return emptyPassiveSummary;
             if (!passiveSummaries.TryGetValue(owner, out var result))
                 passiveSummaries[owner] = result = new PassiveSummary();
             if (result.frame == Time.frameCount && result.revision == Revision) return result;
             result.frame = Time.frameCount; result.revision = Revision;
             result.attackStyle = -1; result.affectsStats = false;
             Array.Clear(result.values, 0, result.values.Length); result.seen.Clear();
-            foreach(var slot in Loadout(owner).slots)
+            foreach(var slot in loadout.slots)
             {
                 if(slot==null||string.IsNullOrEmpty(slot.skillId)||!Learned(owner,slot.skillId))continue;
                 var skill=Catalog?.Get(slot.skillId);
@@ -393,8 +416,7 @@ namespace MixMaster.Core
             foreach (string owner in new[] { a, b })
             {
                 if (string.IsNullOrEmpty(owner)) continue;
-                var loadout = data.loadouts.Find(item => item != null && item.ownerId == owner);
-                if (loadout?.slots == null) continue;
+                if (!loadoutsByOwner.TryGetValue(owner, out var loadout) || loadout.slots == null) continue;
                 foreach (var slot in loadout.slots)
                     if (slot != null && !string.IsNullOrEmpty(slot.skillId) &&
                         Learned(owner, slot.skillId) && Catalog?.Get(slot.skillId) != null &&
@@ -440,8 +462,36 @@ namespace MixMaster.Core
             MixMaster.Combat.SkillActor.PlayerActor?.ResetTransient();
             NotifyChanged();
         }
+        // Called only after MonsterManager has permanently removed the owned record
+        // (sale or consumed parent). Party/farm changes and preserved parents never come here.
+        internal void ForgetRemovedOwner(string owner)
+        {
+            if (string.IsNullOrEmpty(owner) || owner == "player" || Record(owner) != null) return;
+            if (loadoutsByOwner.Remove(owner))
+                data.loadouts.RemoveAll(item => item != null && item.ownerId == owner);
+            runtimeCooldowns.Remove(owner);
+            passiveSummaries.Remove(owner);
+        }
+
+        // Ownership is authoritative once the game restores its monsters. If the manager
+        // is absent (e.g. isolated preview/test), retain all owner data rather than guessing.
+        private static bool MissingOwner(MonsterManager monsters, string owner) =>
+            monsters != null && owner != "player" && monsters.FindOwnedMonster(owner) == null;
+
         public SkillSaveData Capture()
         {
+            // Clean old saves with orphaned loadouts from sold/consumed monsters. The live
+            // save's protagonist and every still-owned monster (inventory, party, farm) stay intact.
+            var monsters = GetComponent<MonsterManager>();
+            data.loadouts.RemoveAll(item =>
+            {
+                if (item == null || string.IsNullOrEmpty(item.ownerId)) return true;
+                if (!MissingOwner(monsters, item.ownerId)) return false;
+                loadoutsByOwner.Remove(item.ownerId);
+                runtimeCooldowns.Remove(item.ownerId);
+                passiveSummaries.Remove(item.ownerId);
+                return true;
+            });
             if (Catalog != null && Catalog.UsesMonsterSkillDistribution)
                 data.usesMonsterSkillDistribution = true;
             if (Catalog?.UsesExpandedGenericIds == true)
@@ -469,9 +519,13 @@ namespace MixMaster.Core
                 return !enhancements.TryAdd((entry.ownerId, entry.skillId), entry);
             });
             runtimeCooldowns.Clear();
-            data.loadouts.RemoveAll(l => l == null || string.IsNullOrEmpty(l.ownerId));
+            loadoutsByOwner.Clear();
+            var monsters = GetComponent<MonsterManager>();
+            // Keep first-match semantics for any historical duplicate entries.
+            data.loadouts.RemoveAll(l => l == null || string.IsNullOrEmpty(l.ownerId) || MissingOwner(monsters, l.ownerId));
             foreach (var l in data.loadouts)
             {
+                loadoutsByOwner.TryAdd(l.ownerId, l);
                 l.slots ??= new List<SkillSlot>();
                 if (l.slots.Count > SlotCount) l.slots.RemoveRange(SlotCount, l.slots.Count - SlotCount);
                 for (int i = 0; i < l.slots.Count; i++)
