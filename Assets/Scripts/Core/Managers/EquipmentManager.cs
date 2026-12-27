@@ -5,7 +5,7 @@ using UnityEngine;
 namespace MixMaster.Core
 {
     [DisallowMultipleComponent]
-    public sealed class EquipmentManager : MonoBehaviour
+    public sealed partial class EquipmentManager : MonoBehaviour
     {
         public const int MaxEquipmentSlots = 3;
         public const int MinEquipmentLevel = 1;

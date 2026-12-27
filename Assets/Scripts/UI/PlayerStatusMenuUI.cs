@@ -36,6 +36,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text equipmentPageText;
         [SerializeField] private Button closeButton;
         [SerializeField] private Button equipmentButton;
+        private Button recommendedEquipmentButton;
         [SerializeField] private Button backButton;
         [SerializeField] private Button equipmentCloseButton;
         [SerializeField] private bool showEquipmentOverviewOnClick = true;
@@ -94,6 +95,7 @@ namespace MixMaster.UI
         private void Awake()
         {
             EnsureGrowthControls();
+            EnsureRecommendedEquipmentButton();
             if (autoAttackToggle != null)
                 autoAttackToggle.onValueChanged.AddListener(SetAutoAttack);
             if (closeButton != null) closeButton.onClick.AddListener(Close);
@@ -113,6 +115,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            RecommendedEquipmentUI.Hide(transform);
             Unsubscribe();
         }
 
@@ -323,6 +326,26 @@ namespace MixMaster.UI
 
             RefreshPortrait();
             RefreshEquipment();
+        }
+
+        private void EnsureRecommendedEquipmentButton()
+        {
+            if (recommendedEquipmentButton != null || equipmentPreviewText == null) return;
+            var section = equipmentPreviewText.transform.parent;
+            if (section.Find("Heading") is RectTransform heading && heading.sizeDelta.x > 560f)
+                heading.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 560f);
+            recommendedEquipmentButton = RecommendedEquipmentUI.Button(section,
+                "RecommendedEquipment", "おすすめ装備", new Vector2(610f, -10f),
+                new Vector2(240f, 48f), equipmentPreviewText, EquipRecommended);
+        }
+
+        private void EquipRecommended()
+        {
+            if (equipment == null) equipment = FindFirstObjectByType<EquipmentManager>();
+            string message = "装備データを取得できません。";
+            if (equipment != null) equipment.EquipRecommendedPlayer(out message);
+            Refresh();
+            RecommendedEquipmentUI.Show(transform, equipmentPreviewText, message);
         }
 
         private void EnsureGrowthControls()
