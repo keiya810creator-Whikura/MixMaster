@@ -19,6 +19,13 @@ namespace MixMaster.Core
             new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private MonsterManager monsterManager;
         private bool enhancing;
+        // Ordered list stays the save representation; hot-path lookup is O(1).
+        private Dictionary<string, EquipmentRecord> inventoryById;
+        private int rewardBatchDepth;
+        private bool rewardInventoryChanged;
+        private bool rewardSoundPending;
+        private GameManager rewardGoldChanged;
+        private bool deferRewardGold;
 
         public IReadOnlyList<EquipmentRecord> Inventory => inventory;
         public IReadOnlyList<string> PlayerEquipmentUniqueIds => playerEquipmentUniqueIds;
@@ -128,6 +135,7 @@ namespace MixMaster.Core
                     if (!string.IsNullOrWhiteSpace(id)) acquiredEquipmentIds.Add(id);
 
             inventory.Clear();
+            inventoryById = null;
             playerEquipmentUniqueIds.Clear();
             var uniqueIds = new HashSet<string>(StringComparer.Ordinal);
 
@@ -182,19 +190,66 @@ namespace MixMaster.Core
                 if (definition != null)
                     item.dropOptions = EquipmentDropOptions.Roll(definition.category, fromDangerRoute);
             }
-            inventory.Add(item);
             if (!string.IsNullOrWhiteSpace(item.equipmentId)) acquiredEquipmentIds.Add(item.equipmentId);
 
-            // Reuse the ordinary validated sale path, including gold credit.
-            // Starter grants bypass this to avoid immediately selling a new
-            // player's guaranteed equipment.
-            if (allowAutoSell && ShouldAutoSell(item) &&
-                TrySellEquipment(item.uniqueId, out _))
-                return item;
+            // A newly generated copy has no owner, lock or favorite flag.
+            // Sell before adding it to avoid a full inventory/monster scan.
+            // If there is no game manager, keep it as the old sale path did.
+            if (allowAutoSell && ShouldAutoSell(item))
+            {
+                GameManager game = GetComponent<GameManager>() ??
+                    FindFirstObjectByType<GameManager>();
+                if (game != null)
+                {
+                    bool deferGold = rewardBatchDepth > 0 && deferRewardGold;
+                    game.AddGold(GetEquipmentSaleGold(item), !deferGold);
+                    if (deferGold) rewardGoldChanged = game;
+                    NotifyRewardInventoryChanged(false);
+                    return item;
+                }
+            }
 
-            if (allowAutoSell) GameAudio.Play(SoundCue.RareReward);
-            InventoryChanged?.Invoke();
+            inventory.Add(item);
+            if (inventoryById != null) inventoryById[item.uniqueId] = item;
+            NotifyRewardInventoryChanged(allowAutoSell);
             return item;
+        }
+
+        // Synchronous dungeon awards batch presentation notifications only.
+        // Each reward retains its original independent rolls and sale price.
+        internal void BeginRewardBatch()
+        {
+            if (rewardBatchDepth++ != 0) return;
+            // Preserve the per-gain timing of an active offline-reward sample.
+            var offline = GetComponent<OfflineRewardManager>() ??
+                FindFirstObjectByType<OfflineRewardManager>();
+            deferRewardGold = offline == null || !offline.IsRecording;
+        }
+
+        internal void EndRewardBatch()
+        {
+            if (rewardBatchDepth <= 0 || --rewardBatchDepth != 0) return;
+            bool changed = rewardInventoryChanged;
+            bool sound = rewardSoundPending;
+            GameManager gold = rewardGoldChanged;
+            rewardInventoryChanged = rewardSoundPending = false;
+            rewardGoldChanged = null;
+            deferRewardGold = false;
+            if (gold != null) gold.NotifyGoldChanged();
+            if (sound) GameAudio.Play(SoundCue.RareReward);
+            if (changed) InventoryChanged?.Invoke();
+        }
+
+        private void NotifyRewardInventoryChanged(bool playSound)
+        {
+            if (rewardBatchDepth > 0)
+            {
+                rewardInventoryChanged = true;
+                rewardSoundPending |= playSound;
+                return;
+            }
+            if (playSound) GameAudio.Play(SoundCue.RareReward);
+            InventoryChanged?.Invoke();
         }
 
         public long GetScaledValue(EquipmentRecord equipment)
@@ -433,8 +488,14 @@ namespace MixMaster.Core
 
         internal bool TryTransferEquipmentDelivery(EquipmentRecord item, EquipmentRecord previous, Func<bool> persist)
         {
-            if (!CanDeliverEquipment(item) || !EquipmentDeliveryRules.TryTransfer(inventory, item, previous, persist))
-                return false;
+            if (!CanDeliverEquipment(item)) return false;
+            // Delivery can replace a record in-place and roll back on save
+            // failure. Rebuild on demand during persistence and after rollback.
+            inventoryById = null;
+            bool transferred;
+            try { transferred = EquipmentDeliveryRules.TryTransfer(inventory, item, previous, persist); }
+            finally { inventoryById = null; }
+            if (!transferred) return false;
 
             try { InventoryChanged?.Invoke(); }
             catch (Exception exception) { Debug.LogException(exception, this); }
@@ -463,6 +524,7 @@ namespace MixMaster.Core
 
             earnedGold = GetEquipmentSaleGold(record);
             inventory.Remove(record);
+            inventoryById?.Remove(record.uniqueId);
             long beforeGold = game.Gold;
             game.AddGold(earnedGold);
             earnedGold = game.Gold - beforeGold;
@@ -500,7 +562,10 @@ namespace MixMaster.Core
 
             if (sold.Count == 0) return 0;
             foreach (EquipmentRecord record in sold)
+            {
                 inventory.Remove(record);
+                inventoryById?.Remove(record.uniqueId);
+            }
             long beforeGold = game.Gold;
             game.AddGold(earnedGold);
             earnedGold = game.Gold - beforeGold;
@@ -510,7 +575,15 @@ namespace MixMaster.Core
 
         public EquipmentRecord FindEquipment(string uniqueId)
         {
-            return inventory.Find(x => x.uniqueId == uniqueId);
+            if (string.IsNullOrWhiteSpace(uniqueId)) return null;
+            if (inventoryById == null)
+            {
+                inventoryById = new Dictionary<string, EquipmentRecord>(inventory.Count, StringComparer.Ordinal);
+                foreach (EquipmentRecord record in inventory)
+                    if (record != null && !string.IsNullOrWhiteSpace(record.uniqueId))
+                        inventoryById[record.uniqueId] = record;
+            }
+            return inventoryById.TryGetValue(uniqueId, out EquipmentRecord found) ? found : null;
         }
 
         public EquipmentSO GetEquipmentDefinition(string equipmentId)

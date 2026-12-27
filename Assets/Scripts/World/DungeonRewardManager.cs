@@ -241,13 +241,18 @@ namespace MixMaster.World
 
             actualDangerMaterialAmount = dangerMaterials > 0
                 ? materials.AddMaterial(sourceMap.dungeonMaterial, dangerMaterials) : 0L;
-            for (int i = 0; i < dangerEquipmentCount; i++)
+            equipment?.BeginRewardBatch();
+            try
             {
-                DungeonEquipmentAward award = GrantEquipment(
-                    RollEquipmentDefinition(), dangerEquipmentLevel, fromDangerRoute: true);
-                if (award != null)
-                    dangerEquipment.Add(award);
+                for (int i = 0; i < dangerEquipmentCount; i++)
+                {
+                    DungeonEquipmentAward award = GrantEquipment(
+                        RollEquipmentDefinition(), dangerEquipmentLevel, fromDangerRoute: true);
+                    if (award != null)
+                        dangerEquipment.Add(award);
+                }
             }
+            finally { equipment?.EndRewardBatch(); }
 
             if (GetSaveManager()?.SaveGame() != true)
                 Debug.LogWarning("[DungeonReward] 危険ルートの突破報酬を保存できませんでした。", this);
@@ -314,8 +319,7 @@ namespace MixMaster.World
             // The final boss chest retains its full default size.
             pickup.transform.localScale = Vector3.one * 0.1f;
             pickup.SetTint(new Color(0.5f, 0.96f, 1f));
-            Debug.Log("[DungeonReward] 雑魚から超レア装備がドロップ: " +
-                reward.displayName, this);
+            // No per-drop log: frequent drops otherwise allocate strings/log stacks.
         }
 
         private void HandleFinalBossDefeated(Vector3 position)
@@ -466,14 +470,19 @@ namespace MixMaster.World
                     ((int)RegionDeliveryManager.Amount(DeliveryBonus.DungeonEquipmentMinimum)),
                     EquipmentManager.MinEquipmentLevel, EquipmentManager.MaxEquipmentLevel);
                 int max = Mathf.Clamp(baseMaximumEquipmentLevel, min, EquipmentManager.MaxEquipmentLevel);
-                foreach (EquipmentSO definition in pendingEquipment)
+                equipment.BeginRewardBatch();
+                try
                 {
-                    int level = UnityEngine.Random.Range(min, max + 1);
+                    foreach (EquipmentSO definition in pendingEquipment)
+                    {
+                        int level = UnityEngine.Random.Range(min, max + 1);
 
-                    DungeonEquipmentAward award = GrantEquipment(definition, level);
-                    if (award != null)
-                        report.equipment.Add(award);
+                        DungeonEquipmentAward award = GrantEquipment(definition, level);
+                        if (award != null)
+                            report.equipment.Add(award);
+                    }
                 }
+                finally { equipment.EndRewardBatch(); }
             }
 
             pendingEquipment.Clear();

@@ -44,11 +44,13 @@ namespace MixMaster.Core
             GoldChanged?.Invoke(Gold);
         }
 
-        public void AddGold(long amount)
+        public void AddGold(long amount) => AddGold(amount, true);
+
+        internal void AddGold(long amount, bool notify)
         {
             Gold = LongMath.SaturatingAdd(Gold, amount);
             if (Gold < 0) Gold = 0;
-            GoldChanged?.Invoke(Gold);
+            if (notify) NotifyGoldChanged();
         }
 
         public bool TrySpendGold(long amount)
