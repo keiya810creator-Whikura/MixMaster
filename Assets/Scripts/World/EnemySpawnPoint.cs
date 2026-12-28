@@ -31,6 +31,19 @@ namespace MixMaster.World
 
         private readonly List<EnemyHealth> aliveEnemies = new List<EnemyHealth>();
         private float nextSpawnTime;
+        private int pendingSpawnCount;
+        private bool usesFieldBudget;
+        private static readonly FieldEnemySpawnBudget<EnemySpawnPoint> fieldBudget =
+            new FieldEnemySpawnBudget<EnemySpawnPoint>(5);
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetFieldBudget() => fieldBudget.Reset();
+
+        private void CancelPendingBatch()
+        {
+            pendingSpawnCount = 0;
+            fieldBudget.Cancel(this);
+        }
 
         private AltarManager altarManager;
         private SpawnManager spawnManager;
@@ -53,6 +66,8 @@ namespace MixMaster.World
 
         private void OnEnable()
         {
+            CancelPendingBatch();
+            usesFieldBudget = GetComponentInParent<TilemapMapRoot>(true) != null;
             CacheManagers();
 
             if (altarManager != null)
@@ -75,6 +90,7 @@ namespace MixMaster.World
 
         private void OnDisable()
         {
+            CancelPendingBatch();
             if (altarManager != null)
                 altarManager.AltarProgressChanged -= HandleAltarProgressChanged;
 
@@ -103,26 +119,54 @@ namespace MixMaster.World
         {
             aliveEnemies.RemoveAll(x => x == null || !x.IsAlive);
 
-            // One cooldown applies to the whole spawn batch. Fill every
-            // vacant Alive slot at once instead of only spawning one enemy
-            // each time the cooldown expires.
-            if (aliveEnemies.Count >= maxAlive || Time.time < nextSpawnTime)
+            // A cooldown still applies to the whole batch. For field maps, a
+            // shared FIFO budget spreads instantiation across frames instead
+            // of filling every spawn point in the first frame after arrival.
+            int missingCount = maxAlive - aliveEnemies.Count;
+            if (missingCount <= 0)
+            {
+                CancelPendingBatch();
                 return;
+            }
+            if (pendingSpawnCount == 0 && Time.time < nextSpawnTime)
+            {
+                fieldBudget.Cancel(this);
+                return;
+            }
 
             GameObject prefab = ResolveEnemyPrefab();
             if (prefab == null)
+            {
+                CancelPendingBatch();
                 return;
+            }
 
-            int missingCount = maxAlive - aliveEnemies.Count;
-            for (int i = 0; i < missingCount; i++)
+            int requested = pendingSpawnCount > 0
+                ? Mathf.Min(pendingSpawnCount, missingCount)
+                : missingCount;
+
+            int count = usesFieldBudget
+                ? fieldBudget.Take(this, requested, Time.frameCount)
+                : requested;
+            if (count <= 0) return;
+
+            // Snapshot the vacancies at the beginning of a batch. A death
+            // during the staggered fill does not restart the cooldown or add
+            // another free spawn to this batch.
+            pendingSpawnCount = requested - count;
+            for (int i = 0; i < count; i++)
                 SpawnEnemyInternal(prefab);
 
-            // Do the altar/respawn-delay lookup once per batch, not per enemy.
+            if (pendingSpawnCount > 0 && aliveEnemies.Count < maxAlive) return;
+
+            CancelPendingBatch();
+            // Do the altar/respawn-delay lookup once per completed batch.
             nextSpawnTime = Time.time + GetEffectiveSpawnInterval();
         }
 
         public void SetEnemyPrefab(GameObject prefab)
         {
+            CancelPendingBatch();
             enemyPrefab = prefab;
         }
 
@@ -135,6 +179,7 @@ namespace MixMaster.World
             MonsterSO definition,
             int level = 1)
         {
+            CancelPendingBatch();
             monsterDefinition = definition;
             monsterLevel = Mathf.Max(1, level);
 
@@ -152,6 +197,9 @@ namespace MixMaster.World
                 return;
             }
 
+            // Explicit single-spawn callers own their timing; cancel any
+            // outstanding automatic fill before this immediate spawn.
+            CancelPendingBatch();
             SpawnEnemyInternal(prefab);
             nextSpawnTime = Time.time + GetEffectiveSpawnInterval();
         }
@@ -268,7 +316,8 @@ namespace MixMaster.World
                 enemy.Died -= HandleEnemyDied;
 
             aliveEnemies.Remove(enemy);
-            nextSpawnTime = Time.time + GetEffectiveSpawnInterval();
+            if (pendingSpawnCount == 0)
+                nextSpawnTime = Time.time + GetEffectiveSpawnInterval();
         }
 
         private float GetBaseSpawnInterval()
@@ -370,6 +419,7 @@ namespace MixMaster.World
                 return;
             }
 
+            CancelPendingBatch();
             float interval =
                 GetEffectiveSpawnInterval();
 
