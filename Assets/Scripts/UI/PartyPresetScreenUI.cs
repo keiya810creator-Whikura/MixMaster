@@ -16,7 +16,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text countText, selectedText, summaryText, messageText, saveLabel;
         [SerializeField] private ScrollRect summaryScroll;
         [SerializeField] private Button closeButton, saveButton, applyButton, renameButton, deleteButton;
-        private Button recommendedEquipmentButton;
+        private Button recommendedEquipmentButton, unequipEquipmentButton;
         [Header("Confirmation")]
         [SerializeField] private GameObject confirmationRoot;
         [SerializeField] private TMP_Text confirmationTitle, confirmationText;
@@ -124,6 +124,7 @@ namespace MixMaster.UI
             if (saveLabel != null) saveLabel.text = preset == null ? "保存" : "上書き保存";
             if (saveButton != null) saveButton.interactable = ready;
             if (recommendedEquipmentButton != null) recommendedEquipmentButton.interactable = ready && equipment != null;
+            if (unequipEquipmentButton != null) unequipEquipmentButton.interactable = ready && equipment != null;
             if (renameButton != null) renameButton.interactable = ready && preset != null;
             if (deleteButton != null) deleteButton.interactable = ready && preset != null;
             string reason = string.Empty;
@@ -138,10 +139,13 @@ namespace MixMaster.UI
         {
             if (recommendedEquipmentButton != null || countText == null) return;
             var countRect = countText.rectTransform;
-            countRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 480f);
+            countRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, 250f);
             recommendedEquipmentButton = RecommendedEquipmentUI.Button(countText.transform.parent,
-                "RecommendedEquipment", "現在のパーティにおすすめ装備", new Vector2(522f, -99f),
-                new Vector2(450f, 48f), countText, EquipRecommendedParty);
+                "RecommendedEquipment", "現在のパーティにおすすめ装備", new Vector2(292f, -99f),
+                new Vector2(390f, 48f), countText, EquipRecommendedParty);
+            unequipEquipmentButton = RecommendedEquipmentUI.Button(countText.transform.parent,
+                "UnequipEquipment", "装備一括解除", new Vector2(694f, -99f),
+                new Vector2(278f, 48f), countText, UnequipParty);
         }
 
         private void EquipRecommendedParty()
@@ -151,6 +155,19 @@ namespace MixMaster.UI
                 () =>
                 {
                     equipment.EquipRecommendedParty(out string message);
+                    Refresh(false);
+                    SetMessage(message);
+                });
+        }
+
+        private void UnequipParty()
+        {
+            if (manager == null || equipment == null) return;
+            Ask("パーティの装備一括解除",
+                "現在の主人公と仲間の装備を全て解除します。\nロック・お気に入りの装備も解除しますが、所持品と保護設定は残ります。\nファームと共通の個体は装備も共有します。保存済みプリセットは変更しません。",
+                () =>
+                {
+                    equipment.UnequipParty(out string message);
                     Refresh(false);
                     SetMessage(message);
                 });

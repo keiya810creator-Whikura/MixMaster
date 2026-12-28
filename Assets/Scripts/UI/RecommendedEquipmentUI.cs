@@ -28,7 +28,8 @@ namespace MixMaster.UI
             return button;
         }
 
-        internal static void Show(Transform parent, TMP_Text fontSource, string message, Action confirm = null)
+        internal static void Show(Transform parent, TMP_Text fontSource, string message, Action confirm = null,
+            string title = "おすすめ装備", string confirmLabel = "装備する")
         {
             Transform root = SafeAreaLayout.ContentRoot(parent);
             if (root == null) root = parent;
@@ -53,6 +54,7 @@ namespace MixMaster.UI
                     foreach (var label in overlay.GetComponentsInChildren<TMP_Text>(true))
                         label.font = fontSource.font;
             }
+            overlay.Find("Card/Heading").GetComponent<TMP_Text>().text = title;
             var text = overlay.Find("Card/Result").GetComponent<TMP_Text>();
             text.text = message;
             var cancelButton = overlay.Find("Card/Cancel").GetComponent<Button>();
@@ -63,7 +65,7 @@ namespace MixMaster.UI
             Place((RectTransform)applyButton.transform,
                 confirm != null ? new Vector2(.52f,.05f) : new Vector2(.25f,.05f),
                 confirm != null ? new Vector2(.94f,.23f) : new Vector2(.75f,.23f));
-            applyButton.GetComponentInChildren<TMP_Text>(true).text = confirm != null ? "装備する" : "閉じる";
+            applyButton.GetComponentInChildren<TMP_Text>(true).text = confirm != null ? confirmLabel : "閉じる";
             cancelButton.onClick.AddListener(() => overlay.gameObject.SetActive(false));
             applyButton.onClick.AddListener(() =>
             {
