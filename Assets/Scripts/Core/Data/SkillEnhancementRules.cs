@@ -5,7 +5,14 @@ namespace MixMaster.Core
 {
     public static class SkillEnhancementRules
     {
-        public static double Multiplier(int rank) => Math.Pow(1.01d, Math.Max(0, rank));
+        public static int MaximumRank(SkillSO skill) =>
+            SkillUpgradeBatchRules.MaximumRank(skill != null && skill.category == SkillCategory.Passive);
+
+        public static int ClampRank(SkillSO skill, int rank) =>
+            Math.Min(MaximumRank(skill), Math.Max(0, rank));
+
+        public static double Multiplier(int rank) =>
+            Math.Pow(1.01d, Math.Min(SkillUpgradeBatchRules.ActiveMaximumRank, Math.Max(0, rank)));
 
         public static string DisplayMultiplier(int rank) => Multiplier(rank).ToString("0.00", CultureInfo.InvariantCulture);
 
@@ -59,6 +66,7 @@ namespace MixMaster.Core
 
         public static long Power(SkillSO skill, long stat, float projectileScale, int rank)
         {
+            rank = ClampRank(skill, rank);
             float scale = Math.Max(0f, projectileScale);
             double statPower = stat * (double)skill.powerMultiplier;
             double baseAmount = (statPower + skill.flatPower) * scale;

@@ -26,7 +26,7 @@ namespace MixMaster.Core
         public SkillCatalogSO Catalog { get; private set; }
         public event Action Changed;
         private bool pending;
-        private bool saveMigratedDistribution;
+        private bool saveMigratedSkills;
         private float saveAt;
         public int Revision { get; private set; }
         private static readonly int PassiveTypeCount = ((SkillPassiveType[])Enum.GetValues(typeof(SkillPassiveType))).Length;
@@ -133,7 +133,7 @@ namespace MixMaster.Core
             // The replacement sheet reuses numeric IDs, so the previous
             // learned IDs and equipped slots cannot identify the old effects.
             save.skills = new SkillSaveData { usesMonsterSkillDistribution = true };
-            saveMigratedDistribution = true;
+            saveMigratedSkills = true;
             save.playerSkillPoints = ReincarnationRules.TotalSkillPoints(save.playerSkillPoints, save.playerSpentSkillPoints);
             save.playerSpentSkillPoints = 0;
             if (save.monsters != null)
@@ -158,7 +158,63 @@ namespace MixMaster.Core
         internal void UpgradeSavedGenericSkillIds(GameSaveData save)
         {
             if (Catalog?.UsesExpandedGenericIds == true && SkillIdRules.UpgradeSavedGenericIds(save))
-                saveMigratedDistribution = true;
+                saveMigratedSkills = true;
+        }
+
+        // Run on the saved snapshot after legacy skill-ID migration and before
+        // restoring the player/monsters. Clamping a rank and transferring its
+        // refundable spent SP happen in the same save, so reloading cannot pay
+        // the refund again. Invalid/orphan/duplicate ranks are not refundable.
+        internal void NormalizeSavedEnhancementCaps(GameSaveData save)
+        {
+            Catalog ??= SkillCatalogSO.Load();
+            if (Catalog == null || save?.skills?.enhancements == null) return;
+            var owners = new Dictionary<string, OwnedMonsterRecord>(StringComparer.Ordinal);
+            if (save.monsters != null)
+                foreach (var monster in save.monsters)
+                    if (monster != null && !string.IsNullOrEmpty(monster.uniqueId))
+                        owners.TryAdd(monster.uniqueId, monster);
+            var seen = new HashSet<(string owner, string skill)>();
+            foreach (var entry in save.skills.enhancements)
+            {
+                if (entry == null || entry.rank <= 0 ||
+                    string.IsNullOrEmpty(entry.ownerId) || string.IsNullOrEmpty(entry.skillId)) continue;
+                bool isPlayer = entry.ownerId == "player";
+                OwnedMonsterRecord monster = null;
+                if (isPlayer)
+                {
+                    if (save.skills.playerLearned?.Contains(entry.skillId) != true) continue;
+                }
+                else if (!owners.TryGetValue(entry.ownerId, out monster) ||
+                    monster.learnedSkillIds?.Contains(entry.skillId) != true) continue;
+                if (!seen.Add((entry.ownerId, entry.skillId))) continue;
+
+                SkillSO skill = Catalog.Get(entry.skillId);
+                if (skill == null) continue;
+                int maximum = SkillEnhancementRules.MaximumRank(skill);
+                if (entry.rank <= maximum) continue;
+
+                long excess = SkillUpgradeBatchRules.TotalCost(skill.skillPointCost, maximum,
+                    entry.rank - maximum);
+                int available = isPlayer ? save.playerSkillPoints : monster.skillPoints;
+                int spent = isPlayer ? save.playerSpentSkillPoints : monster.spentSkillPoints;
+                int refund = SkillUpgradeBatchRules.RefundExcess(available, spent, excess);
+                if (refund > 0)
+                {
+                    if (isPlayer)
+                    {
+                        save.playerSkillPoints = Math.Max(0, available) + refund;
+                        save.playerSpentSkillPoints = spent - refund;
+                    }
+                    else
+                    {
+                        monster.skillPoints = Math.Max(0, available) + refund;
+                        monster.spentSkillPoints = spent - refund;
+                    }
+                }
+                entry.rank = maximum;
+                saveMigratedSkills = true;
+            }
         }
 
         public bool Learned(string owner, string id) => owner == "player" ? data.playerLearned.Contains(id) : Record(owner)?.learnedSkillIds?.Contains(id) == true;
@@ -178,8 +234,16 @@ namespace MixMaster.Core
             else { record.skillPoints -= skill.skillPointCost; record.spentSkillPoints = ReincarnationRules.TotalSkillPoints(record.spentSkillPoints, skill.skillPointCost); record.learnedSkillIds ??= new List<string>(); record.learnedSkillIds.Add(id); }
             NotifyChanged(); message = skill.displayName + "を習得しました。"; return true;
         }
-        public int EnhancementRank(string owner, string skillId) =>
-            enhancements.TryGetValue((owner, skillId), out var enhancement) ? enhancement.rank : 0;
+        public int EnhancementRank(string owner, string skillId)
+        {
+            if (string.IsNullOrEmpty(owner) || string.IsNullOrEmpty(skillId) ||
+                !enhancements.TryGetValue((owner, skillId), out var enhancement)) return 0;
+            // All ranks through the passive cap are already safe: avoid a
+            // catalog lookup on the common combat hot path.
+            return enhancement.rank <= SkillUpgradeBatchRules.PassiveMaximumRank
+                ? Math.Max(0, enhancement.rank)
+                : SkillEnhancementRules.ClampRank(Catalog?.Get(skillId), enhancement.rank);
+        }
 
         public bool Enhance(string owner, string id, out string message) =>
             Enhance(owner, id, 1, out message);
@@ -198,8 +262,14 @@ namespace MixMaster.Core
                 return false;
             }
 
-            int rank = Math.Max(0, EnhancementRank(owner, id));
-            int count = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, Points(owner), requested, out int points);
+            int rank = EnhancementRank(owner, id);
+            int maximum = SkillEnhancementRules.MaximumRank(skill);
+            if (rank >= maximum)
+            {
+                message = $"強化上限（+{maximum}）に達しています。";
+                return false;
+            }
+            int count = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, Points(owner), requested, maximum, out int points);
             if (count <= 0)
             {
                 message = "スキルポイントが足りません。";
@@ -536,8 +606,8 @@ namespace MixMaster.Core
                     if(skill!=null)Cooldowns(l.ownerId)[slot.skillId]=Time.time+skill.cooldown;
                 }
             }
-            pending = saveMigratedDistribution;
-            saveMigratedDistribution = false;
+            pending = saveMigratedSkills;
+            saveMigratedSkills = false;
             if (pending) saveAt = Time.unscaledTime + .35f;
             Changed?.Invoke();
         }

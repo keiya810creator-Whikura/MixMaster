@@ -307,9 +307,12 @@ namespace MixMaster.UI
             if (!string.IsNullOrWhiteSpace(skill.description))
                 text.Append('\n').Append(DisplaySkillDescription(skill.description));
 
+            enhancementRank = SkillEnhancementRules.ClampRank(skill, enhancementRank);
             double enhancementMultiplier = SkillEnhancementRules.Multiplier(enhancementRank);
             if (enhancementRank > 0)
                 text.Append("\n強化倍率 ×").Append(SkillEnhancementRules.DisplayMultiplier(enhancementRank));
+            if (SkillEnhancementRules.CanEnhance(skill))
+                text.Append("\n強化上限 +").Append(SkillEnhancementRules.MaximumRank(skill));
             if (skill.category == SkillCategory.Passive)
                 AppendPassives(text, skill.passives, enhancementMultiplier);
             else

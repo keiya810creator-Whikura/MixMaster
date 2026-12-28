@@ -4,9 +4,9 @@ using MixMaster.Core;
 internal static class Program
 {
     private static int checks;
-    private static void Check(int basis, int rank, int points, int request, int expected, int cost)
+    private static void Check(int basis, int rank, int points, int request, int expected, int cost, int maximum = int.MaxValue)
     {
-        int actual = SkillUpgradeBatchRules.AffordableCount(basis, rank, points, request, out int spent);
+        int actual = SkillUpgradeBatchRules.AffordableCount(basis, rank, points, request, maximum, out int spent);
         if (actual != expected || spent != cost)
             throw new Exception($"basis={basis}, rank={rank}, points={points}, request={request}: got {actual}/{spent}, expected {expected}/{cost}");
         checks++;
@@ -31,6 +31,37 @@ internal static class Program
         if (SkillUpgradeBatchRules.TotalCost(int.MaxValue, int.MaxValue, int.MaxValue) != long.MaxValue)
             throw new Exception("saturation");
         checks++;
+        int active = SkillUpgradeBatchRules.MaximumRank(false);
+        int passive = SkillUpgradeBatchRules.MaximumRank(true);
+        if (active != 200 || passive != 100) throw new Exception("wrong category cap");
+        checks++;
+        Check(2, 0, int.MaxValue, int.MaxValue, 200, 20300, active);
+        Check(2, 0, int.MaxValue, int.MaxValue, 100, 5150, passive);
+        Check(2, 195, int.MaxValue, 10, 5, 995, active);
+        Check(2, 95, int.MaxValue, 10, 5, 495, passive);
+        Check(2, 200, int.MaxValue, 1, 0, 0, active);
+        Check(2, 100, int.MaxValue, int.MaxValue, 0, 0, passive);
+        Check(2, 250, int.MaxValue, int.MaxValue, 0, 0, active);
+        Check(2, 199, 200, 1, 0, 0, active);
+        Check(2, 199, 201, 10, 1, 201, active);
+        long excess = SkillUpgradeBatchRules.TotalCost(2, passive, 50);
+        if (excess != 6325) throw new Exception("excess cost");
+        checks++;
+        void CheckRefund(int available, int spent, long cost, int expected)
+        {
+            int refund = SkillUpgradeBatchRules.RefundExcess(available, spent, cost);
+            if (refund != expected || (long)available + refund + spent - refund != (long)available + spent)
+                throw new Exception("refund not conserved");
+            checks++;
+        }
+        CheckRefund(50, 10000, excess, 6325);
+        CheckRefund(50, 20, excess, 20);
+        CheckRefund(0, 0, excess, 0); // protected parent already transferred SP
+        CheckRefund(int.MaxValue - 5, 10000, excess, 5);
+        CheckRefund(int.MaxValue, int.MaxValue, long.MaxValue, 0);
+        CheckRefund(0, int.MaxValue, long.MaxValue, int.MaxValue);
+        CheckRefund(10, 20, 0, 0);
+        CheckRefund(10, -1, 999, 0);
         var random = new Random(214);
         for (int i = 0; i < 10000; i++)
         {
@@ -45,6 +76,16 @@ internal static class Program
                 count++;
             }
             Check(basis, rank, points, request, count, cost);
+            int categoryMaximum = i % 2 == 0 ? passive : active;
+            count = 0; cost = 0;
+            while (count < request && rank + count < categoryMaximum)
+            {
+                long next = Math.Max(1, basis) + (long)rank + count;
+                if (next > points - cost) break;
+                cost += (int)next;
+                count++;
+            }
+            Check(basis, rank, points, request, count, cost, categoryMaximum);
         }
         Console.WriteLine($"Passed {checks} skill upgrade batch checks.");
     }
