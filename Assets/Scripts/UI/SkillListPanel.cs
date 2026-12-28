@@ -13,13 +13,13 @@ namespace MixMaster.UI
         internal readonly struct Entry
         {
             public readonly string Id, Name, Details, LearnLabel, EnhanceLabel, EnhanceTenLabel, EnhanceMaxLabel;
-            public readonly bool Learned, CanLearn, CanEnhance;
+            public readonly bool Learned, Favorite, CanLearn, CanEnhance;
             public Entry(string id, string name, string details, string learnLabel, string enhanceLabel,
-                string enhanceTenLabel, string enhanceMaxLabel, bool learned, bool canLearn, bool canEnhance)
+                string enhanceTenLabel, string enhanceMaxLabel, bool learned, bool favorite, bool canLearn, bool canEnhance)
             {
                 Id = id; Name = name; Details = details; LearnLabel = learnLabel; EnhanceLabel = enhanceLabel;
                 EnhanceTenLabel = enhanceTenLabel; EnhanceMaxLabel = enhanceMaxLabel;
-                Learned = learned; CanLearn = canLearn; CanEnhance = canEnhance;
+                Learned = learned; Favorite = favorite; CanLearn = canLearn; CanEnhance = canEnhance;
             }
         }
 
@@ -27,7 +27,8 @@ namespace MixMaster.UI
         {
             public GameObject Root;
             public TMP_Text Name, Details, LearnLabel, EnhanceLabel, EnhanceTenLabel, EnhanceMaxLabel;
-            public Button Learn, Enhance, EnhanceTen, EnhanceMax;
+            public Button Learn, Favorite, Enhance, EnhanceTen, EnhanceMax;
+            public TMP_Text FavoriteLabel;
             public HoldToUpgradeButton HoldOne, HoldTen;
             public string Id, OwnerId;
             public void CancelHolds() { HoldOne?.CancelPendingPress(); HoldTen?.CancelPendingPress(); }
@@ -36,21 +37,23 @@ namespace MixMaster.UI
         private readonly GameObject root;
         private readonly ScrollRect scroll;
         private readonly RectTransform content;
-        private readonly Toggle learnedOnly;
+        private readonly Toggle learnedOnly, favoriteOnly;
         private readonly TMP_Text owner, notice, empty;
         private readonly TMP_FontAsset font;
         private readonly List<Row> rows = new List<Row>();
-        private readonly Action<string, string> learn;
+        private readonly Action<string, string> learn, toggleFavorite;
         private readonly Func<string, string, int, bool, bool> enhance;
         private readonly Action saveEnhancements;
         public bool IsOpen => root.activeSelf;
         public bool LearnedOnly => learnedOnly.isOn;
+        public bool FavoriteOnly => favoriteOnly.isOn;
 
         public SkillListPanel(RectTransform parent, TMP_FontAsset font, Action refilter, Action<string, string> learn,
-            Func<string, string, int, bool, bool> enhance, Action saveEnhancements)
+            Action<string, string> toggleFavorite, Func<string, string, int, bool, bool> enhance, Action saveEnhancements)
         {
             this.font = font;
             this.learn = learn;
+            this.toggleFavorite = toggleFavorite;
             this.enhance = enhance;
             this.saveEnhancements = saveEnhancements;
             var shell = CreateImage(parent, "SkillList", new Color(.04f, .065f, .10f, 1f));
@@ -65,26 +68,33 @@ namespace MixMaster.UI
             close.onClick.AddListener(() => { GameAudio.Play(SoundCue.Back); Close(); });
 
             owner = Label(shell, "Owner", "", 23);
-            Place(owner.rectTransform, new Vector2(0, 1), new Vector2(.67f, 1), 24, -136, -8, -82);
+            Place(owner.rectTransform, new Vector2(0, 1), Vector2.one, 24, -128, -24, -82);
             owner.textWrappingMode = TextWrappingModes.NoWrap;
             owner.overflowMode = TextOverflowModes.Ellipsis;
-            learnedOnly = MakeFilter(shell);
-            Place((RectTransform)learnedOnly.transform, new Vector2(.68f, 1), Vector2.one, 0, -136, -24, -82);
-            learnedOnly.onValueChanged.AddListener(_ =>
+            learnedOnly = MakeFilter(shell, "LearnedOnly", "習得済みのみ", font);
+            favoriteOnly = MakeFilter(shell, "FavoriteOnly", "お気に入りのみ", font);
+            Place((RectTransform)learnedOnly.transform, new Vector2(0, 1), new Vector2(.5f, 1), 24, -184, -6, -132);
+            Place((RectTransform)favoriteOnly.transform, new Vector2(.5f, 1), Vector2.one, 6, -184, -24, -132);
+            void Refilter(bool _)
             {
                 GameAudio.Play(SoundCue.Confirm);
                 SetNotice("");
                 foreach (var row in rows) row.CancelHolds();
                 refilter();
-            });
+            }
+            learnedOnly.onValueChanged.AddListener(Refilter);
+            favoriteOnly.onValueChanged.AddListener(Refilter);
 
-            var holdHint = Label(shell, "HoldUpgradeHint", "＋1・＋10：長押しで連続レベルアップ", 23);
+            var holdHint = Label(shell, "HoldUpgradeHint", "☆：お気に入り登録・解除　＋1・＋10：長押しで連続レベルアップ", 22);
             holdHint.color = new Color(.75f, .88f, 1f, 1f);
+            holdHint.enableAutoSizing = true;
+            holdHint.fontSizeMin = 14;
+            holdHint.fontSizeMax = 22;
             holdHint.alignment = TextAlignmentOptions.Center;
-            Place(holdHint.rectTransform, new Vector2(0, 1), Vector2.one, 24, -183, -24, -142);
+            Place(holdHint.rectTransform, new Vector2(0, 1), Vector2.one, 24, -230, -24, -190);
 
             var view = CreateImage(shell, "ScrollView", new Color(.025f, .045f, .072f, 1f));
-            Place(view, Vector2.zero, Vector2.one, 24, 66, -24, -190);
+            Place(view, Vector2.zero, Vector2.one, 24, 66, -24, -238);
             view.gameObject.AddComponent<RectMask2D>();
             scroll = view.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = view;
@@ -134,12 +144,14 @@ namespace MixMaster.UI
             int i = 0;
             foreach (var entry in entries)
             {
-                if (LearnedOnly && !entry.Learned) continue;
+                if (!SkillFavorites.Matches(LearnedOnly, FavoriteOnly, entry.Learned, entry.Favorite)) continue;
                 var row = i < rows.Count ? rows[i] : AddRow();
                 if (row.OwnerId != ownerId || row.Id != entry.Id) row.CancelHolds();
                 row.OwnerId = ownerId;
                 row.Id = entry.Id;
                 row.Name.text = entry.Name;
+                row.FavoriteLabel.text = entry.Favorite ? "★" : "☆";
+                row.FavoriteLabel.color = entry.Favorite ? new Color(1f, .81f, .24f, 1f) : new Color(.82f, .87f, .94f, 1f);
                 row.Details.text = entry.Details;
                 row.LearnLabel.text = entry.LearnLabel;
                 row.EnhanceLabel.text = entry.EnhanceLabel;
@@ -157,7 +169,9 @@ namespace MixMaster.UI
             }
 
             empty.gameObject.SetActive(i == 0);
-            empty.text = LearnedOnly ? "習得済みのスキルはありません。" : "表示できるスキルはありません。";
+            empty.text = FavoriteOnly
+                ? (LearnedOnly ? "習得済みのお気に入りスキルはありません。" : "お気に入りのスキルはありません。\nフィルターをオフにして☆をタップしてください。")
+                : LearnedOnly ? "習得済みのスキルはありません。" : "表示できるスキルはありません。";
             scroll.StopMovement();
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(content);
@@ -179,7 +193,17 @@ namespace MixMaster.UI
             row.Name.fontSizeMin = 18;
             row.Name.fontSizeMax = 28;
             row.Name.overflowMode = TextOverflowModes.Ellipsis;
-            Place(row.Name.rectTransform, new Vector2(0, .50f), new Vector2(.73f, 1), 0, 0, -8, 0);
+            Place(row.Name.rectTransform, new Vector2(.13f, .50f), new Vector2(.73f, 1), 5, 0, -8, 0);
+            row.Favorite = MakeButton(header, "Favorite", "☆");
+            Place((RectTransform)row.Favorite.transform, new Vector2(0, .5f), new Vector2(.13f, 1), 0, 3, -4, 0);
+            row.FavoriteLabel = row.Favorite.GetComponentInChildren<TMP_Text>(true);
+            row.FavoriteLabel.fontSizeMin = 22;
+            row.FavoriteLabel.fontSizeMax = 36;
+            row.FavoriteLabel.fontSize = 36;
+            row.Favorite.onClick.AddListener(() =>
+            {
+                if (IsOpen && row.Root.activeInHierarchy) toggleFavorite(row.OwnerId, row.Id);
+            });
             row.Learn = MakeButton(header, "Learn", "習得");
             Place((RectTransform)row.Learn.transform, new Vector2(.73f, .5f), Vector2.one, 0, 3, 0, 0);
             row.LearnLabel = row.Learn.GetComponentInChildren<TMP_Text>(true);
@@ -221,16 +245,20 @@ namespace MixMaster.UI
             return label;
         }
 
-        private Toggle MakeFilter(RectTransform parent)
+        internal static Toggle MakeFilter(RectTransform parent, string name, string caption, TMP_FontAsset font)
         {
-            var field = CreateImage(parent, "LearnedOnly", new Color(.12f, .20f, .29f, 1f));
+            var field = CreateImage(parent, name, new Color(.12f, .20f, .29f, 1f));
             var checkFrame = CreateImage(field, "CheckFrame", new Color(.045f, .075f, .11f, 1f));
             var check = CreateImage(checkFrame, "CheckOn", new Color(.36f, .86f, .66f, 1f));
             Place(checkFrame, new Vector2(0, .5f), new Vector2(0, .5f), 10, -14, 38, 14);
             Place(check, Vector2.zero, Vector2.one, 5, 5, -5, -5);
             checkFrame.GetComponent<Image>().raycastTarget = false;
             check.GetComponent<Image>().raycastTarget = false;
-            var label = Label(field, "Label", "習得済みのみ", 22);
+            var label = InventoryUiFactory.Text(field, "Label", caption, Vector2.zero, Vector2.zero, 22);
+            label.gameObject.layer = field.gameObject.layer;
+            if (font != null) label.font = font;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
             label.enableAutoSizing = true;
             Place(label.rectTransform, Vector2.zero, Vector2.one, 46, 0, -6, 0);
             var toggle = field.gameObject.AddComponent<Toggle>();

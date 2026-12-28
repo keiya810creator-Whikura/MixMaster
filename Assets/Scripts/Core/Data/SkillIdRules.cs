@@ -40,6 +40,7 @@ namespace MixMaster.Core
             if (save == null || save.skills?.usesExpandedGenericIds == true) return false;
             var skills = save.skills ??= new SkillSaveData();
             UpgradeIds(skills.playerLearned);
+            UpgradeIds(skills.favoriteSkillIds);
             if (skills.loadouts != null)
                 foreach (var loadout in skills.loadouts) UpgradeSlots(loadout?.slots);
             if (skills.enhancements != null)

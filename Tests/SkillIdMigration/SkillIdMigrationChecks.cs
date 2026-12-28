@@ -80,6 +80,7 @@ static class SkillIdMigrationChecks
             skills = new SkillSaveData
             {
                 playerLearned = new List<string> { "10200", "100000", "10225" },
+                favoriteSkillIds = new List<string> { "10200", "100000", "10225", "1" },
                 loadouts = new List<SkillLoadout> { new SkillLoadout { slots = new List<SkillSlot> { loadoutSlot } } },
                 enhancements = new List<SkillEnhancement> { enhancement }
             },
@@ -98,6 +99,7 @@ static class SkillIdMigrationChecks
         };
         Assert(SkillIdRules.UpgradeSavedGenericIds(save), "Migration runs once");
         Assert(save.skills.playerLearned.SequenceEqual(new[] { "100000", "100025" }), "Player learnables remapped and deduplicated");
+        Assert(save.skills.favoriteSkillIds.SequenceEqual(new[] { "100000", "100025", "1" }), "Favorite IDs migrate without duplicates");
         Assert(loadoutSlot.skillId == "100008" && loadoutSlot.trigger == SkillTrigger.TargetHpBelow &&
             loadoutSlot.threshold == 25, "Loadout remap preserves settings");
         Assert(enhancement.skillId == "100025" && enhancement.rank == 42, "Enhancement rank preserved");
@@ -110,6 +112,55 @@ static class SkillIdMigrationChecks
         Assert(!SkillIdRules.UpgradeSavedGenericIds(save) && save.skills.playerLearned.Contains("10200"),
             "On future loads, ID 10200 remains the newly learned native passive");
         Assert(SkillIdRules.UpgradeSavedGenericIds(new GameSaveData()), "Null sections in older saves are supported");
+        save.skills.favoriteSkillIds.Add("10200");
+        Assert(!SkillIdRules.UpgradeSavedGenericIds(save) && save.skills.favoriteSkillIds.Contains("10200"),
+            "Native passive bookmark stays unchanged after migration");
+
+        var bookmarks = new SkillFavorites();
+        bookmarks.Restore(null);
+        Assert(bookmarks.Capture().Count == 0, "Legacy save with no favorite list opens empty");
+        Assert(!bookmarks.Toggle(null) && !bookmarks.Toggle("") && !bookmarks.Toggle(" "), "Invalid IDs rejected");
+        Assert(bookmarks.Toggle("10200") && bookmarks.Contains("10200"), "Unlearned skill may be bookmarked");
+        Assert(bookmarks.Toggle("10200") && !bookmarks.Contains("10200"), "Second tap removes bookmark");
+        bookmarks.Restore(new[] { "10200", "100000", "10200", null, "", " ", "unknown" });
+        Assert(bookmarks.Capture().SequenceEqual(new[] { "100000", "10200", "unknown" }),
+            "Deduplicate malformed list and retain unavailable IDs");
+        var snapshot = bookmarks.Capture();
+        bookmarks.Toggle("100000");
+        Assert(snapshot.Contains("100000"), "Captured save is independent of later taps");
+        bookmarks.Restore(snapshot);
+        Assert(bookmarks.Contains("100000") && bookmarks.Contains("10200"), "Restore saved bookmarks");
+        bookmarks.Restore(null);
+        Assert(!bookmarks.Contains("10200") && !bookmarks.Contains("unknown"), "Loading a different save clears old bookmarks");
+        for (int mask = 0; mask < 16; mask++)
+        {
+            bool learnedOnly = (mask & 1) != 0, favoriteOnly = (mask & 2) != 0;
+            bool learned = (mask & 4) != 0, favorite = (mask & 8) != 0;
+            bool expected = mask % 4 == 0 || (mask % 4 == 1 && learned) ||
+                (mask % 4 == 2 && favorite) || (mask % 4 == 3 && learned && favorite);
+            Assert(SkillFavorites.Matches(learnedOnly, favoriteOnly, learned, favorite) == expected,
+                "Filter intersection " + mask);
+        }
+
+        // Stress the same model using a repeatable sequence of taps, captures and restores.
+        var random = new Random(703);
+        var expectedIds = new HashSet<string>(StringComparer.Ordinal);
+        string[] candidates = Enumerable.Range(1, 3572).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        for (int i = 0; i < 12000; i++)
+        {
+            string id = candidates[random.Next(candidates.Length)];
+            Assert(bookmarks.Toggle(id), "Valid bookmark tap " + i);
+            if (!expectedIds.Add(id)) expectedIds.Remove(id);
+            Assert(bookmarks.Contains(id) == expectedIds.Contains(id), "Tap state " + i);
+            if (i % 97 == 0)
+            {
+                var captured = bookmarks.Capture();
+                Assert(captured.SequenceEqual(expectedIds.OrderBy(x => x, StringComparer.Ordinal)), "Snapshot " + i);
+                bookmarks.Restore(captured);
+                foreach (string candidate in candidates)
+                    Assert(bookmarks.Contains(candidate) == expectedIds.Contains(candidate), "Reload membership " + candidate);
+            }
+        }
 
         Console.WriteLine($"Skill ID migration checks passed: {passed}");
     }

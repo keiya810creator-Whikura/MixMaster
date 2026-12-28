@@ -12,6 +12,7 @@ namespace MixMaster.Core
         private static readonly string[] StartingPlayerSkills = { "100008", "100000", "100025" };
         private static readonly string[] LegacyStartingPlayerSkills = { "10208", "10200", "10225" };
         private SkillSaveData data = new SkillSaveData();
+        private readonly SkillFavorites favorites = new SkillFavorites();
         // The serialized list keeps its existing save format; gameplay lookups use the first entry per owner.
         private readonly Dictionary<string, SkillLoadout> loadoutsByOwner =
             new Dictionary<string, SkillLoadout>(StringComparer.Ordinal);
@@ -215,6 +216,17 @@ namespace MixMaster.Core
                 entry.rank = maximum;
                 saveMigratedSkills = true;
             }
+        }
+
+        public bool IsFavorite(string id) => favorites.Contains(id);
+
+        // UI-only state: do not invalidate combat caches or rebuild loadouts when a bookmark changes.
+        public bool ToggleFavorite(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id) || Catalog?.Get(id)?.executable != true || !favorites.Toggle(id)) return false;
+            pending = true;
+            saveAt = Time.unscaledTime + .35f;
+            return true;
         }
 
         public bool Learned(string owner, string id) => owner == "player" ? data.playerLearned.Contains(id) : Record(owner)?.learnedSkillIds?.Contains(id) == true;
@@ -572,6 +584,7 @@ namespace MixMaster.Core
                 enhancements.Remove((entry.ownerId, entry.skillId));
                 return true;
             });
+            data.favoriteSkillIds = favorites.Capture();
             return JsonUtility.FromJson<SkillSaveData>(JsonUtility.ToJson(data));
         }
         public void Restore(SkillSaveData saved)
@@ -580,6 +593,7 @@ namespace MixMaster.Core
             foreach(var actor in MixMaster.Combat.SkillActor.Active)if(actor!=null)actor.ResetTransient();
             data = saved == null ? new SkillSaveData() : JsonUtility.FromJson<SkillSaveData>(JsonUtility.ToJson(saved));
             data.playerLearned ??= new List<string>(); data.loadouts ??= new List<SkillLoadout>();
+            favorites.Restore(data.favoriteSkillIds);
             enhancements.Clear();
             data.enhancements ??= new List<SkillEnhancement>();
             data.enhancements.RemoveAll(entry =>

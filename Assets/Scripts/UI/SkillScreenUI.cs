@@ -32,6 +32,8 @@ namespace MixMaster.UI
         }
         private readonly List<SkillOwner> actors=new List<SkillOwner>();
         private readonly List<SkillSO> options=new List<SkillSO>();
+        private readonly List<SkillSO> availableOptions = new List<SkillSO>();
+        private Toggle favoriteOnly;
         private SkillProgressionManager manager;
         private MonsterManager monsters;
         private Color[] originalSlotColors;
@@ -117,6 +119,7 @@ namespace MixMaster.UI
             FitSettingsWindow(window);
             settingsWindow = window;
             AddSkillListButton();
+            AddFavoriteFilter();
             autoSetupButton.GetComponentInChildren<TMP_Text>(true).font = message.font;
             autoSetupButton.onClick.AddListener(OpenAutoSetup);
             openButton.onClick.AddListener(ToggleSettingsWindow);
@@ -221,15 +224,41 @@ namespace MixMaster.UI
         }
         private string SkillLabel(SkillSO skill)
         {
-            return Owner!=null&&manager.Learned(Owner.OwnerId,skill.skillId)
+            string label = Owner!=null&&manager.Learned(Owner.OwnerId,skill.skillId)
                 ? "<color=#"+ColorUtility.ToHtmlStringRGB(learnedSkillColor)+">"+skill.displayName+"（習得済み）</color>" : skill.displayName;
+            return manager.IsFavorite(skill.skillId) ? "<color=#FFD047>★</color> " + label : label;
         }
         private void RefreshSkills()
         {
-            string id=Selected!=null?Selected.skillId:null;options.Clear();var names=new List<string>();
-            if(Owner!=null)foreach(var s in manager.Available(Owner.OwnerId))if(s!=null&&s.executable){options.Add(s);names.Add(SkillLabel(s));}
-            skillDropdown.ClearOptions();skillDropdown.AddOptions(names);int index=options.FindIndex(s=>s.skillId==id);skillDropdown.SetValueWithoutNotify(Mathf.Max(0,index));
+            availableOptions.Clear();
+            if (Owner != null)
+                foreach (var skill in manager.Available(Owner.OwnerId))
+                    if (skill != null && skill.executable) availableOptions.Add(skill);
+            RefreshSkillDropdown();
             SelectSlot(slotIndex);RefreshDetails();RefreshSkillList(force: true);
+        }
+
+        // The dropdown filter is independent of the list panel's filters. Never change
+        // the learned/available pool or reset a slot's unsaved trigger inputs on a filter tap.
+        private void RefreshSkillDropdown()
+        {
+            string id = Selected != null ? Selected.skillId : null;
+            options.Clear();
+            var names = new List<string>();
+            foreach (var skill in availableOptions)
+            {
+                if (favoriteOnly != null && favoriteOnly.isOn && !manager.IsFavorite(skill.skillId)) continue;
+                options.Add(skill);
+                names.Add(SkillLabel(skill));
+            }
+            skillDropdown.interactable = options.Count != 0;
+            if (options.Count == 0)
+                names.Add(favoriteOnly != null && favoriteOnly.isOn ? "お気に入りなし" : "スキルなし");
+            skillDropdown.ClearOptions();
+            skillDropdown.AddOptions(names);
+            int index = options.FindIndex(skill => skill.skillId == id);
+            skillDropdown.SetValueWithoutNotify(Mathf.Max(0, index));
+            skillDropdown.RefreshShownValue();
         }
         private void SelectSlot(int i)
         {
@@ -269,7 +298,9 @@ namespace MixMaster.UI
             triggerDropdown.interactable=andDropdown.interactable=threshold.interactable=andThreshold.interactable=priority.interactable=active;
             if (owner == null || skill == null)
             {
-                const string empty = "使用可能なスキルがありません。スキル表・転生先の習得可能一覧を確認してください。";
+                string empty = favoriteOnly != null && favoriteOnly.isOn && owner != null
+                    ? "お気に入りのスキルがありません。一覧表示から☆で登録するか、絞り込みを解除してください。"
+                    : "使用可能なスキルがありません。スキル表・転生先の習得可能一覧を確認してください。";
                 if (details.text != empty) SetDetailsText(empty, true);
                 renderedDetails = default;
                 if (learnButtonLabel != null) learnButtonLabel.text = "習得";
@@ -330,6 +361,38 @@ namespace MixMaster.UI
             renderedDetails = state;
         }
 
+        private void AddFavoriteFilter()
+        {
+            // Reserve the top fifth of the existing description viewport, so the filter
+            // fits both the stretched prefab and older runtime-built panels without
+            // narrowing the skill name or overlapping the learn/slot buttons.
+            var view = detailsScroll.viewport;
+            var min = view.anchorMin;
+            var max = view.anchorMax;
+            var lower = view.offsetMin;
+            var upper = view.offsetMax;
+            const float band = .8f;
+            float splitAnchor = Mathf.Lerp(min.y, max.y, band);
+            float splitOffset = Mathf.Lerp(lower.y, upper.y, band);
+            favoriteOnly = SkillListPanel.MakeFilter((RectTransform)view.parent,
+                "FavoriteOnly", "お気に入りのみ", details.font);
+            var rect = (RectTransform)favoriteOnly.transform;
+            rect.anchorMin = new Vector2(min.x, splitAnchor);
+            rect.anchorMax = new Vector2(Mathf.Lerp(min.x, max.x, .46f), max.y);
+            rect.offsetMin = new Vector2(lower.x, splitOffset + 3);
+            rect.offsetMax = new Vector2(Mathf.Lerp(lower.x, upper.x, .46f), upper.y);
+            view.anchorMax = new Vector2(max.x, splitAnchor);
+            view.offsetMin = lower;
+            view.offsetMax = new Vector2(upper.x, splitOffset - 3);
+            favoriteOnly.onValueChanged.AddListener(_ =>
+            {
+                if (!BindManager()) return;
+                GameAudio.Play(SoundCue.Confirm);
+                RefreshSkillDropdown();
+                RefreshDetails();
+            });
+        }
+
         private void AddSkillListButton()
         {
             var old = (RectTransform)autoSetupButton.transform;
@@ -360,7 +423,7 @@ namespace MixMaster.UI
             if (!BindManager() || Owner == null) return;
             skillList ??= new SkillListPanel(settingsWindow, details.font,
                 () => RefreshSkillList(force: true, resetScroll: true),
-                ApplyListLearn, ApplyListEnhance, () => manager?.FlushEnhancementSave());
+                ApplyListLearn, ApplyListFavorite, ApplyListEnhance, () => manager?.FlushEnhancementSave());
             renderedList = default;
             GameAudio.Play(SoundCue.Confirm);
             skillList.Open();
@@ -393,10 +456,11 @@ namespace MixMaster.UI
 
             var stats = EncyclopediaContent.SkillOwnerStats(manager, monsters, id);
             listEntries.Clear();
-            foreach (var skill in options)
+            foreach (var skill in availableOptions)
             {
                 bool learned = manager.Learned(id, skill.skillId);
-                if (skillList.LearnedOnly && !learned) continue;
+                bool favorite = manager.IsFavorite(skill.skillId);
+                if (!SkillFavorites.Matches(skillList.LearnedOnly, skillList.FavoriteOnly, learned, favorite)) continue;
                 bool canLearn = !learned && level >= skill.requiredLevel && points >= skill.skillPointCost;
                 string button = learned ? "習得済み" : "習得";
                 int rank = learned ? manager.EnhancementRank(id, skill.skillId) : 0;
@@ -414,11 +478,25 @@ namespace MixMaster.UI
                     "未習得" + (level < skill.requiredLevel ? "（Lv不足）" : points < skill.skillPointCost ? "（SP不足）" : "");
                 string detailsText = requirement + "\n" + EncyclopediaContent.SkillDetails(skill, element, rank, stats);
                 listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, enhanceLabel,
-                    tenLabel, maxLabel, learned, canLearn, max > 0));
+                    tenLabel, maxLabel, learned, favorite, canLearn, max > 0));
             }
             string name = owner.IsPlayer ? "主人公" : record == null ? owner.Name :
                 DescribeOwner(record, MonsterCatalogSO.Load()).Name;
             skillList.Render(id, name + "　所持SP " + points.ToString("N0", CultureInfo.InvariantCulture), listEntries, resetScroll);
+        }
+
+        private void ApplyListFavorite(string boundOwnerId, string skillId)
+        {
+            var owner = Owner;
+            if (skillList?.IsOpen != true || owner == null || owner.OwnerId != boundOwnerId ||
+                manager == null || !availableOptions.Exists(skill => skill.skillId == skillId)) return;
+            if (!manager.ToggleFavorite(skillId)) return;
+            GameAudio.Play(SoundCue.Confirm);
+            // Rebuild the dropdown labels even while the list covers the settings screen,
+            // but keep its selected skill if it still passes the filter.
+            RefreshSkillDropdown();
+            RefreshDetails();
+            RefreshSkillList(force: true);
         }
 
         private void ApplyListLearn(string boundOwnerId, string skillId)
