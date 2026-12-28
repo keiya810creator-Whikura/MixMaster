@@ -128,6 +128,49 @@ namespace MixMaster.Core
             return record;
         }
 
+#if UNITY_EDITOR
+        internal void EditorMaxAllAltars(MapCatalogSO catalog)
+        {
+            if (catalog?.Maps == null) return;
+            foreach (MapSO map in catalog.Maps)
+            {
+                if (map == null || map.isTown || string.IsNullOrWhiteSpace(map.mapId)) continue;
+                var ids = new HashSet<string>(StringComparer.Ordinal);
+                void Add(MonsterSO monster)
+                {
+                    if (monster == null || string.IsNullOrWhiteSpace(monster.monsterId) || !ids.Add(monster.monsterId)) return;
+                    var record = GetOrCreateMonster(map.mapId, monster.monsterId);
+                    record.spawnEfficiencyLevel = AltarBalance.SpawnEfficiencyMaxLevel;
+                    record.dropRateLevel = AltarBalance.MonsterDropRateMaxLevel;
+                    // Retain the existing post-MAX respawn toggle; do not force an unlimited spawn loop.
+                    record.postMaxMonsterDropRateScale = 1f;
+                    AltarProgressChanged?.Invoke(record);
+                }
+                if (map.normalMonsters != null) foreach (var monster in map.normalMonsters) Add(monster);
+                if (map.monsters != null) foreach (var monster in map.monsters) Add(monster);
+                Add(map.bossMonster);
+                var mapRecord = GetOrCreateMap(map.mapId);
+                mapRecord.titledMonsterRateLevel = AltarBalance.TitleRateMaxLevel;
+                MapAltarProgressChanged?.Invoke(mapRecord);
+            }
+        }
+
+        internal void EditorMaxAllDungeons(MapCatalogSO catalog)
+        {
+            if (catalog?.Maps == null) return;
+            foreach (MapSO map in catalog.Maps)
+            {
+                if (map == null || map.isTown || string.IsNullOrWhiteSpace(map.mapId) || map.dungeonMaterial == null) continue;
+                var record = GetOrCreateMap(map.mapId);
+                foreach (DungeonUpgradeType type in DungeonUpgradeBalance.All)
+                    DungeonUpgradeBalance.SetLevel(record, type, DungeonUpgradeBalance.MaxLevel(type));
+                foreach (DungeonUpgradeType type in DungeonUpgradeBalance.All)
+                    DungeonUpgradeBalance.SetAppliedLevel(record, type, DungeonUpgradeBalance.MaxLevel(type));
+                MapAltarProgressChanged?.Invoke(record);
+            }
+        }
+#endif
+
         public void DonateMaterial(
             string mapId,
             string monsterId,

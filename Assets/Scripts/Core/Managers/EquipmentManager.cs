@@ -117,6 +117,16 @@ namespace MixMaster.Core
 
         public bool HasAcquiredEquipment(string equipmentId) => acquiredEquipmentIds.Contains(equipmentId);
 
+#if UNITY_EDITOR
+        internal void EditorUnlockAcquisitionHistory(IEnumerable<string> ids)
+        {
+            bool changed = false;
+            foreach (string id in ids)
+                if (!string.IsNullOrWhiteSpace(id)) changed |= acquiredEquipmentIds.Add(id);
+            if (changed) InventoryChanged?.Invoke();
+        }
+#endif
+
         public List<string> CaptureAcquiredEquipment()
         {
             var ids = new List<string>(acquiredEquipmentIds);

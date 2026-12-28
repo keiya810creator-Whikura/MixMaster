@@ -145,6 +145,14 @@ namespace MixMaster.Monsters
                 killerMonsters.AddPersonalKill(killer.ownedMonsterUniqueId);
             }
 
+#if UNITY_EDITOR
+            if (defeatedEnemy != null && !defeatedEnemy.IsTrainingTarget && TestModeManager.MaxLevelOnKillActive)
+            {
+                RewardPlayer()?.EditorRaiseToMaxLevel();
+                RewardMonsters()?.EditorRaiseExperienceRecipientsToMaxLevel();
+            }
+#endif
+
             // Keep zero-EXP species excluded. Positive legacy CSV values no longer set the base amount.
             if (monsterDefinition.experienceReward <= 0L || baseReward <= 0L)
                 return;

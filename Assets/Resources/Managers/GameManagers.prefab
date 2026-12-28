@@ -401,3 +401,9 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   testMode: 0
   offlineRewardMinutes: 60
+  maxAltars: 0
+  maxLevelOnKill: 0
+  maxDungeons: 0
+  guaranteedDrops: 0
+  unlockEncyclopedia: 0
+  maxMaterials: 0

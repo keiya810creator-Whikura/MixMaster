@@ -224,6 +224,9 @@ namespace MixMaster.UI
 
             if (inventoryManager != null)
                 inventoryManager.MaterialChanged += HandleMaterialChanged;
+#if UNITY_EDITOR
+            if (inventoryManager != null) inventoryManager.MaterialsRestored += RefreshAll;
+#endif
 
             subscribed = true;
         }
@@ -238,6 +241,9 @@ namespace MixMaster.UI
 
             if (inventoryManager != null)
                 inventoryManager.MaterialChanged -= HandleMaterialChanged;
+#if UNITY_EDITOR
+            if (inventoryManager != null) inventoryManager.MaterialsRestored -= RefreshAll;
+#endif
 
             subscribed = false;
         }

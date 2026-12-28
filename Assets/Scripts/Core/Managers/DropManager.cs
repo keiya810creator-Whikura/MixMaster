@@ -115,7 +115,11 @@ namespace MixMaster.Core
                 baseMaterialRate,
                 killerDropRateBonus) + RegionDeliveryManager.EquipmentMaterialRateBonus;
 
-            return RollQuantityFromRate(finalRate);
+            long quantity = RollQuantityFromRate(finalRate);
+#if UNITY_EDITOR
+            if (TestModeManager.GuaranteedDropsActive) quantity = Math.Max(1L, quantity);
+#endif
+            return quantity;
         }
 
         /// <summary>
@@ -124,6 +128,9 @@ namespace MixMaster.Core
         /// </summary>
         public bool RollMonsterBodyDrop(double bodyDropRate)
         {
+#if UNITY_EDITOR
+            if (TestModeManager.GuaranteedDropsActive) return true;
+#endif
             if (bodyDropRate >= 1d)
                 return true;
 
