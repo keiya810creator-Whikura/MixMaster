@@ -279,7 +279,10 @@ namespace MixMaster.UI
 
             bool learned = manager.Learned(owner.OwnerId, skill.skillId);
             int rank = learned ? manager.EnhancementRank(owner.OwnerId, skill.skillId) : 0;
-            bool canEnhance = learned && SkillEnhancementRules.CanEnhance(skill);
+            bool enhanceable = learned && SkillEnhancementRules.CanEnhance(skill);
+            int maximum = SkillEnhancementRules.MaximumRank(skill);
+            bool atCap = enhanceable && rank >= maximum;
+            bool canEnhance = enhanceable && !atCap;
             long cost = canEnhance ? SkillEnhancementRules.NextCost(skill, rank) : 0;
             int points = manager.Points(owner.OwnerId);
             learnButton.interactable = !learned || (canEnhance && points >= cost);
@@ -294,7 +297,7 @@ namespace MixMaster.UI
                 EncyclopediaContent.SkillPowerPreview(skill, stats, rank));
             if (state == renderedDetails) return;
             if (learnButtonLabel != null)
-                learnButtonLabel.text = !learned ? "習得" : canEnhance ? "強化" : "強化不可";
+                learnButtonLabel.text = !learned ? "習得" : atCap ? "上限到達" : canEnhance ? "強化" : "強化不可";
 
             int registered = loadout.slots.FindIndex(slot => slot != null && slot.skillId == skill.skillId);
             var text = new StringBuilder();
@@ -304,8 +307,10 @@ namespace MixMaster.UI
             if (registered >= 0) text.Append("　枠 ").Append(registered + 1).Append(" に登録中");
             if (learned)
             {
-                if (canEnhance)
-                    text.Append($"\n強化 +{rank:N0}　次の強化に {cost:N0} SP" +
+                if (atCap)
+                    text.Append($"\n強化 +{rank:N0} / +{maximum:N0}（上限到達）");
+                else if (canEnhance)
+                    text.Append($"\n強化 +{rank:N0} / +{maximum:N0}　次の強化に {cost:N0} SP" +
                         (points < cost ? "（SP不足）" : string.Empty) +
                         (rank == 0 ? "　強化倍率 ×" + SkillEnhancementRules.DisplayMultiplier(rank) : string.Empty));
                 else
@@ -396,14 +401,16 @@ namespace MixMaster.UI
                 string button = learned ? "習得済み" : "習得";
                 int rank = learned ? manager.EnhancementRank(id, skill.skillId) : 0;
                 bool enhanceable = learned && SkillEnhancementRules.CanEnhance(skill);
-                int one = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, 1, out int costOne);
-                int ten = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, 10, out int costTen);
-                int max = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, int.MaxValue, out int costMax);
-                string unavailable = !learned ? "未習得" : !enhanceable ? "強化不可" : rank == int.MaxValue ? "上限" : "SP不足";
+                int maximum = SkillEnhancementRules.MaximumRank(skill);
+                int one = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, 1, maximum, out int costOne);
+                int ten = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, 10, maximum, out int costTen);
+                int max = SkillUpgradeBatchRules.AffordableCount(skill.skillPointCost, rank, enhanceable ? points : 0, int.MaxValue, maximum, out int costMax);
+                string unavailable = !learned ? "未習得" : !enhanceable ? "強化不可" : rank >= maximum ? "上限到達" : "SP不足";
                 string enhanceLabel = one > 0 ? $"＋1\n{costOne:N0} SP" : "＋1\n" + unavailable;
                 string tenLabel = ten > 0 ? $"＋10{(ten < 10 ? $"（実＋{ten:N0}）" : "")}\n{costTen:N0} SP" : "＋10\n" + unavailable;
                 string maxLabel = max > 0 ? $"＋最大（＋{max:N0}）\n{costMax:N0} SP" : "＋最大\n" + unavailable;
-                string requirement = learned ? (rank > 0 ? $"習得済み　強化 +{rank:N0}" : "習得済み") :
+                string requirement = learned ? (enhanceable ? $"習得済み　強化 +{rank:N0} / +{maximum:N0}" +
+                    (rank >= maximum ? "（上限）" : string.Empty) : "習得済み") :
                     "未習得" + (level < skill.requiredLevel ? "（Lv不足）" : points < skill.skillPointCost ? "（SP不足）" : "");
                 string detailsText = requirement + "\n" + EncyclopediaContent.SkillDetails(skill, element, rank, stats);
                 listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, enhanceLabel,

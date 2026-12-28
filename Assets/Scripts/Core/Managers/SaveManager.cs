@@ -410,6 +410,7 @@ namespace MixMaster.Core
             var skillProgression = GetComponent<SkillProgressionManager>();
             skillProgression?.UpgradeMonsterSkillDistribution(data);
             skillProgression?.UpgradeSavedGenericSkillIds(data);
+            skillProgression?.NormalizeSavedEnhancementCaps(data);
             GetComponent<GameJournalManager>()?.Restore(data.journal);
             // Apply display preferences before restoring combat/party actors.
             GetComponent<DisplaySettingsManager>()?.Restore(data.displaySettings);
