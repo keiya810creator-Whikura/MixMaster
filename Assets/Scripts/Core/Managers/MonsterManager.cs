@@ -773,6 +773,19 @@ namespace MixMaster.Core
 
             if (succeeded)
             {
+                // SP was already captured for the child above, including spent
+                // points. Retained parents transfer that balance only once.
+                // Clear both counters before the acquisition callbacks can
+                // observe/save the new child. Keep level, XP, learned skills,
+                // enhancement ranks, equipment and all other parent data.
+                // A protected failure has no child and never clears SP.
+                if (preserveParents)
+                {
+                    parentA.skillPoints = 0;
+                    parentA.spentSkillPoints = 0;
+                    parentB.skillPoints = 0;
+                    parentB.spentSkillPoints = 0;
+                }
                 child = ObtainMonster(childSpecies.monsterId,
                     inheritedIvs, inheritedTitleId, true, inheritedSkillPoints, ancestors);
                 if(inheritedSkills!=null)skills.Inherit(child,inheritedSkills);

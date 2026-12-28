@@ -664,7 +664,7 @@ namespace MixMaster.UI
                 purchasePage = new GameObject("PurchasePage", typeof(RectTransform));
                 purchasePage.transform.SetParent(selectionRoot.transform.parent, false);
                 InventoryUiFactory.Stretch((RectTransform)purchasePage.transform);
-                const string charmEffect = "配合1回につき1個消費。成功・失敗どちらでも両親を保護。";
+                const string charmEffect = "配合1回につき1個消費。成功・失敗どちらでも両親を保護。成功時は親のSP（使用済み含む）を子に継承し、親SPは0になります。";
                 string[] descriptions =
                 {
                     $"復活（街へ戻るまで{PlayerDeathManager.MaxContinues}回）・所持金を保つ帰還・配合成功率＋15%・放置報酬2倍を広告なしで利用。",

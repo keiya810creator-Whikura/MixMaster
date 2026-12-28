@@ -836,6 +836,8 @@ namespace MixMaster.UI
                     : "成功・失敗どちらでも親2体を消費します（装備は戻ります）。";
             confirmationText.richText = true;
             confirmationText.text = confirmationDescription + "\n失敗: 子の獲得なし\n" + parents;
+            if (useCharm || useInsurance)
+                confirmationText.text += "\n成功して親が残ると、親のSP（使用済み含む）は子へ継承されて0になります。Lv・習得/強化済みスキルは維持。";
             if (!string.IsNullOrEmpty(message)) confirmationText.text += "\n\n" + message;
         }
 
@@ -907,7 +909,8 @@ namespace MixMaster.UI
                 previewText.richText = true;
                 previewText.text = "配合成功！\n" + MonsterNameBadge.Format(newborn, bornSpecies.displayName) +
                     " が仲間になりました！\n" + titleLabel +
-                    " / 個体値は親から継承";
+                    " / 個体値は親から継承" +
+                    (protectedParents ? "\n保護された親のSPは0になりました（Lv維持）" : string.Empty);
                 SetIcon(previewIcon, bornSpecies.icon != null
                     ? bornSpecies.icon : bornSpecies.sprite);
                 ShowNotice(usedCharm
