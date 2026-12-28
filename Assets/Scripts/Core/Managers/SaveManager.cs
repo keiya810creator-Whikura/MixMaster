@@ -646,6 +646,13 @@ namespace MixMaster.Core
 
         public void DeleteSave()
         {
+#if UNITY_EDITOR
+            if (TestModeManager.IsEditorCheatSession)
+            {
+                Debug.LogWarning("[TestMode] チートPlay中は通常セーブを削除しません。");
+                return;
+            }
+#endif
             try
             {
                 if (File.Exists(FilePath))
@@ -711,6 +718,12 @@ namespace MixMaster.Core
 
         private bool WriteSaveFile(string json)
         {
+#if UNITY_EDITOR
+            // A cheated Play session is an in-memory sandbox. Transactions still
+            // receive a simulated success, but neither the ordinary save nor its
+            // backup/legacy PlayerPrefs is touched, even after disabling the flags.
+            if (TestModeManager.IsEditorCheatSession) return !IsWriteProtected;
+#endif
             try
             {
                 if (!writeGuard.TryWrite(FilePath, json))

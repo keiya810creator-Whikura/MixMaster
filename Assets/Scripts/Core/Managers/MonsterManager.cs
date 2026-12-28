@@ -110,6 +110,36 @@ namespace MixMaster.Core
 
         public bool HasAcquiredMonster(string monsterId) => acquiredMonsterIds.Contains(monsterId);
 
+#if UNITY_EDITOR
+        internal void EditorUnlockAcquisitionHistory(IEnumerable<string> ids)
+        {
+            bool changed = false;
+            foreach (string id in ids)
+                if (!string.IsNullOrWhiteSpace(id)) changed |= acquiredMonsterIds.Add(id);
+            if (changed) AcquisitionHistoryChanged?.Invoke();
+        }
+
+        internal void EditorRaiseExperienceRecipientsToMaxLevel()
+        {
+            // An individual in both groups reaches the cap on the first visit,
+            // so the second visit is a no-op. No per-kill allocation is necessary.
+            void Raise(OwnedMonsterRecord monster)
+            {
+                if (monster == null) return;
+                int gained = ExperienceProgression.MaxLevel - monster.level;
+                if (gained <= 0) return;
+                monster.level = ExperienceProgression.MaxLevel;
+                monster.experience = 0L;
+                monster.skillPoints = ReincarnationRules.TotalSkillPoints(monster.skillPoints, gained);
+                MonsterLeveledUp?.Invoke(monster);
+                MonsterExperienceChanged?.Invoke(monster);
+            }
+            for (int i = 0; i < partyMonsterUniqueIds.Count; i++) Raise(FindOwnedMonster(partyMonsterUniqueIds[i]));
+            var farm = FarmMonsters;
+            for (int i = 0; i < farm.Count; i++) Raise(farm[i]);
+        }
+#endif
+
         public List<string> CaptureAcquiredMonsters()
         {
             var ids = new List<string>(acquiredMonsterIds);

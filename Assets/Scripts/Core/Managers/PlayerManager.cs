@@ -283,9 +283,28 @@ namespace MixMaster.Core
                 };
             }
         }
-        private void ApplyLevelUpStats()
+        private void ApplyLevelUpStats() => ApplyLevelUpStats(LevelUpGrowth);
+
+#if UNITY_EDITOR
+        internal void EditorRaiseToMaxLevel()
         {
-            var growth=LevelUpGrowth;
+            int gained = ExperienceProgression.MaxLevel - level;
+            if (gained <= 0) return;
+            var growth = LevelUpGrowth;
+            level = ExperienceProgression.MaxLevel;
+            experience = 0L;
+            skillPoints = ReincarnationRules.TotalSkillPoints(skillPoints, gained);
+            // Preserve the ordinary growth/saturation mechanics, but don't trigger
+            // thousands of recalc, audio or UI callbacks in a single frame.
+            for (int i = 0; i < gained; i++) ApplyLevelUpStats(growth);
+            RecalculateEquipmentStats();
+            LeveledUp?.Invoke(level);
+            ExperienceChanged?.Invoke(experience, ExperienceToNextLevel);
+        }
+#endif
+
+        private void ApplyLevelUpStats(CharacterStats growth)
+        {
             stats.maxHp=LongMath.SaturatingAdd(Math.Max(1L,stats.maxHp),growth.maxHp);
             stats.maxMp=LongMath.SaturatingAdd(Math.Max(0L,stats.maxMp),growth.maxMp);
             stats.attack=LongMath.SaturatingAdd(stats.attack,growth.attack);

@@ -289,6 +289,9 @@ namespace MixMaster.World
 
             double chance = DungeonUpgradeBalance.NormalEquipmentChance(normalEquipmentDropChance,
                 SkillProgressionManager.PartyBonus(SkillPassiveType.EquipmentDrop));
+#if UNITY_EDITOR
+            if (TestModeManager.GuaranteedDropsActive) chance = 1d;
+#endif
             if (chance < 1d && UnityEngine.Random.value >= chance)
                 return;
 

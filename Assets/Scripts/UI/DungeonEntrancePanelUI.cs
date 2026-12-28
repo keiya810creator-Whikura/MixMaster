@@ -508,6 +508,9 @@ namespace MixMaster.UI
                 altar.MapAltarProgressChanged += OnMapUpgrade;
             if (materials != null)
                 materials.MaterialChanged += OnMaterialChanged;
+#if UNITY_EDITOR
+            if (materials != null) materials.MaterialsRestored += Refresh;
+#endif
             listening = true;
         }
 
@@ -518,6 +521,9 @@ namespace MixMaster.UI
                 altar.MapAltarProgressChanged -= OnMapUpgrade;
             if (materials != null)
                 materials.MaterialChanged -= OnMaterialChanged;
+#if UNITY_EDITOR
+            if (materials != null) materials.MaterialsRestored -= Refresh;
+#endif
             listening = false;
         }
 

@@ -86,6 +86,9 @@ namespace MixMaster.UI
             if (equipment != null) equipment.InventoryChanged += Refresh;
             if (game != null) game.GoldChanged += OnGoldChanged;
             if (materials != null) materials.MaterialChanged += OnMaterialChanged;
+#if UNITY_EDITOR
+            if (materials != null) materials.MaterialsRestored += Refresh;
+#endif
             Refresh();
         }
 
@@ -94,6 +97,9 @@ namespace MixMaster.UI
             if (equipment != null) equipment.InventoryChanged -= Refresh;
             if (game != null) game.GoldChanged -= OnGoldChanged;
             if (materials != null) materials.MaterialChanged -= OnMaterialChanged;
+#if UNITY_EDITOR
+            if (materials != null) materials.MaterialsRestored -= Refresh;
+#endif
             if (reforgeConfirmation != null) reforgeConfirmation.Close();
             // The child HoldToUpgradeButton flushes its dirty batch on disable.
         }

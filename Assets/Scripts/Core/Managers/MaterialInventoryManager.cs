@@ -60,6 +60,29 @@ namespace MixMaster.Core
             MaterialsRestored?.Invoke();
         }
 
+#if UNITY_EDITOR
+        internal void EditorFillMaterials(IEnumerable<string> ids)
+        {
+            var existing = new Dictionary<string, MaterialInventoryRecord>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in records)
+                if (item != null && !string.IsNullOrWhiteSpace(item.materialId))
+                    existing.TryAdd(item.materialId, item);
+            foreach (string id in ids)
+            {
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                if (!existing.TryGetValue(id, out var item))
+                {
+                    item = new MaterialInventoryRecord { materialId = id };
+                    existing.Add(id, item);
+                    records.Add(item);
+                }
+                item.amount = MaxMaterialAmount;
+            }
+            // This is a test grant, not a hunting gain; do not record it as offline income.
+            MaterialsRestored?.Invoke();
+        }
+#endif
+
         public long GetAmount(string materialId)
         {
             if (string.IsNullOrWhiteSpace(materialId))
