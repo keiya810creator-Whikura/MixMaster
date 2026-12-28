@@ -25,6 +25,20 @@ namespace MixMaster.World
         private bool claiming;
         private long readyUtcTicks;
 
+        // Bound the number of Unity tile/collider queries per frame and use
+        // a soft time limit too, because static prop counts vary by map/device.
+        internal const int SearchCellsPerFrame = 128;
+        private const int SearchChunkCells = 8;
+        private const double SearchSecondsPerFrame = .0015d;
+        private FieldTreasureRules.CellSearch search;
+        private PlayerController searchPlayer;
+        private Vector3 searchArrivalWorld;
+        private TilemapMapRoot[] searchCandidates;
+        private int nextSearchCandidate;
+        private TilemapMapRoot searchMap;
+        private Tilemap searchGround;
+        private int searchZ;
+
         internal long ReadyUtcTicks => readyUtcTicks;
 
         private void Awake()
@@ -67,6 +81,7 @@ namespace MixMaster.World
             }
             activeChest = null;
             activeMap = null;
+            CancelSearch();
             nextSearchAt = 0f;
         }
 
@@ -74,30 +89,119 @@ namespace MixMaster.World
             save != null && save.IsInitialized && !save.IsWriteProtected &&
             game != null && game.CurrentMode == GameMode.Exploration;
 
+        private void CancelSearch()
+        {
+            searchPlayer = null;
+            searchCandidates = null;
+            nextSearchCandidate = 0;
+            ClearCandidate();
+        }
+
+        private void ClearCandidate()
+        {
+            search = null;
+            searchMap = null;
+            searchGround = null;
+        }
+
+        private void FinishSearch()
+        {
+            CancelSearch();
+            nextSearchAt = Time.unscaledTime + 1f;
+        }
+
         private void LateUpdate()
         {
-            if (!CanPlaceOrOpen || claiming) return;
+            if (!CanPlaceOrOpen || claiming)
+            {
+                CancelSearch();
+                return;
+            }
             if (activeChest != null)
             {
                 if (activeChest.isActiveAndEnabled && IsMatchingField(activeMap)) return;
                 ClearActiveChest();
             }
-            if (!FieldTreasureRules.IsReady(readyUtcTicks, DateTime.UtcNow.Ticks) ||
-                Time.unscaledTime < nextSearchAt)
-                return;
-
-            nextSearchAt = Time.unscaledTime + 1f;
-            var player = FindFirstObjectByType<PlayerController>();
-            if (player == null || GetComponent<PlayerManager>()?.CurrentHp == 0L) return;
-            foreach (var map in FindObjectsByType<TilemapMapRoot>(FindObjectsSortMode.None))
+            if (!FieldTreasureRules.IsReady(readyUtcTicks, DateTime.UtcNow.Ticks))
             {
-                if (!IsMatchingField(map) || map.gameObject.scene != player.gameObject.scene ||
-                    !TryChooseSpawn(map, player.transform.position, out var position))
-                    continue;
+                CancelSearch();
+                return;
+            }
 
+            if (searchCandidates == null)
+            {
+                if (Time.unscaledTime < nextSearchAt) return;
+                nextSearchAt = Time.unscaledTime + 1f;
+                var player = FindFirstObjectByType<PlayerController>();
+                if (player == null || GetComponent<PlayerManager>()?.CurrentHp == 0L) return;
+
+                searchPlayer = player;
+                // Keep the original start tile even if the player moves while
+                // the traversal runs. Do not restart every frame.
+                searchArrivalWorld = player.transform.position;
+                searchCandidates = FindObjectsByType<TilemapMapRoot>(FindObjectsSortMode.None);
+                nextSearchCandidate = 0;
+            }
+            ContinueSearch();
+        }
+
+        private void ContinueSearch()
+        {
+            if (searchPlayer == null || !searchPlayer.isActiveAndEnabled ||
+                GetComponent<PlayerManager>()?.CurrentHp == 0L)
+            {
+                FinishSearch();
+                return;
+            }
+
+            // A map can also be disabled without raising a change event.
+            if (search != null && (!IsMatchingField(searchMap) || searchGround == null ||
+                searchMap.gameObject.scene != searchPlayer.gameObject.scene))
+                ClearCandidate();
+
+            double deadline = Time.realtimeSinceStartupAsDouble + SearchSecondsPerFrame;
+            if (search == null)
+            {
+                while (nextSearchCandidate < searchCandidates.Length)
+                {
+                    var candidate = searchCandidates[nextSearchCandidate++];
+                    if (IsMatchingField(candidate) &&
+                        candidate.gameObject.scene == searchPlayer.gameObject.scene &&
+                        TryBeginMapSearch(candidate, searchArrivalWorld))
+                        break;
+                }
+                if (search == null)
+                {
+                    FinishSearch();
+                    return;
+                }
+            }
+
+            // Check elapsed real time in small chunks, and never exceed the
+            // fixed cell budget. Completing a full traversal preserves the
+            // uniform random selection over all legal reachable cells.
+            int remaining = SearchCellsPerFrame;
+            while (!search.IsComplete && remaining > 0)
+            {
+                remaining -= search.Advance(Math.Min(SearchChunkCells, remaining));
+                if (Time.realtimeSinceStartupAsDouble >= deadline) break;
+            }
+            if (!search.IsComplete) return;
+
+            if (search.TryGetResult(out var chosen))
+            {
+                TilemapMapRoot map = searchMap;
+                Vector3 position = searchGround.GetCellCenterWorld(new Vector3Int(chosen.x, chosen.y, searchZ));
+                FinishSearch();
                 SpawnChest(map, position);
                 return;
             }
+
+            // Retry another matching root on a later frame, never begin a
+            // second traversal within this frame. If none remain, wait a
+            // full retry interval rather than repeating a failed BFS at once.
+            ClearCandidate();
+            if (nextSearchCandidate >= searchCandidates.Length) FinishSearch();
         }
 
         private bool IsMatchingField(TilemapMapRoot map)
@@ -110,9 +214,8 @@ namespace MixMaster.World
                 maps.CurrentMapId, StringComparison.OrdinalIgnoreCase);
         }
 
-        private bool TryChooseSpawn(TilemapMapRoot map, Vector3 arrivalWorld, out Vector3 world)
+        private bool TryBeginMapSearch(TilemapMapRoot map, Vector3 arrivalWorld)
         {
-            world = default;
             Tilemap ground = map.Ground;
             Tilemap collision = map.Collision;
             if (ground == null) return false;
@@ -148,25 +251,28 @@ namespace MixMaster.World
                 Vector3 point = ground.GetCellCenterWorld(cell);
                 if (collision != null && collision.HasTile(collision.WorldToCell(point))) return false;
                 foreach (var block in obstacles)
-                    if (block.OverlapPoint(point)) return false;
+                    if (block != null && block.isActiveAndEnabled && block.OverlapPoint(point)) return false;
                 return true;
             }
             bool CanSetChest(int x, int y)
             {
                 Vector2 point = ground.GetCellCenterWorld(Cell(x, y));
                 foreach (var marker in avoid)
-                    if (((Vector2)marker.position - point).sqrMagnitude < avoidDistance * avoidDistance)
+                    if (marker != null && marker.gameObject.activeInHierarchy &&
+                        ((Vector2)marker.position - point).sqrMagnitude < avoidDistance * avoidDistance)
                         return false;
                 foreach (var block in obstacles)
-                    if ((block.ClosestPoint(point) - point).sqrMagnitude < clearance * clearance)
+                    if (block != null && block.isActiveAndEnabled &&
+                        (block.ClosestPoint(point) - point).sqrMagnitude < clearance * clearance)
                         return false;
                 return true;
             }
 
-            if (!FieldTreasureRules.TryPickCell((arrival.x, arrival.y), Walkable,
-                    CanSetChest, random.Next, out var chosen))
-                return false;
-            world = ground.GetCellCenterWorld(Cell(chosen.x, chosen.y));
+            searchMap = map;
+            searchGround = ground;
+            searchZ = arrival.z;
+            search = new FieldTreasureRules.CellSearch((arrival.x, arrival.y), Walkable,
+                CanSetChest, random.Next);
             return true;
         }
 
