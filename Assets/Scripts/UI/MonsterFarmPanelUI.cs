@@ -38,7 +38,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text upgradeLabel;
         [SerializeField] private Button targetLevelButton, acknowledgeButton, trainingButton;
         private ProgressionPanelUI targetPanel;
-        private Button recommendedEquipmentButton;
+        private Button recommendedEquipmentButton, unequipEquipmentButton;
 
         private void Awake()
         {
@@ -186,10 +186,13 @@ namespace MixMaster.UI
         {
             if (recommendedEquipmentButton != null || countText == null) return;
             var countRect = countText.rectTransform;
-            RecommendedEquipmentUI.Place(countRect, new Vector2(.04f, .82f), new Vector2(.53f, .88f));
-            recommendedEquipmentButton = AddFarmButton("RecommendedEquipment", "ファームおすすめ装備（一括）",
-                new Vector2(.55f, .82f), new Vector2(.96f, .88f));
+            RecommendedEquipmentUI.Place(countRect, new Vector2(.04f, .82f), new Vector2(.34f, .88f));
+            recommendedEquipmentButton = AddFarmButton("RecommendedEquipment", "おすすめ装備（一括）",
+                new Vector2(.36f, .82f), new Vector2(.68f, .88f));
             recommendedEquipmentButton.onClick.AddListener(EquipRecommendedFarm);
+            unequipEquipmentButton = AddFarmButton("UnequipEquipment", "装備一括解除",
+                new Vector2(.70f, .82f), new Vector2(.96f, .88f));
+            unequipEquipmentButton.onClick.AddListener(UnequipFarm);
         }
 
         private void EquipRecommendedFarm()
@@ -208,6 +211,22 @@ namespace MixMaster.UI
                 });
         }
 
+        private void UnequipFarm()
+        {
+            if (monsters == null || monsters.FarmMonsters.Count == 0) return;
+            int farm = monsters.ActiveFarmIndex;
+            RecommendedEquipmentUI.Show(transform, countText,
+                $"ファーム{farm + 1}の登録個体の装備を全て解除します。\nロック・お気に入りの装備も解除しますが、所持品と保護設定は残ります。\nパーティと共通の個体は装備が共有されます。",
+                () =>
+                {
+                    var equipment = FindFirstObjectByType<EquipmentManager>();
+                    string message = "装備データを取得できません。";
+                    if (equipment != null) equipment.UnequipFarm(farm, out message);
+                    Refresh();
+                    RecommendedEquipmentUI.Show(transform, countText, message, title: "装備一括解除");
+                }, title: "装備一括解除", confirmLabel: "解除する");
+        }
+
         private void SaveFarm()
         {
             if (detail != null) detail.Hide();
@@ -220,8 +239,9 @@ namespace MixMaster.UI
             dirty = false;
             int count = monsters != null ? monsters.FarmMonsters.Count : 0;
             countText.text = monsters == null ? "" :
-                $"稼働中 ファーム{monsters.ActiveFarmIndex + 1}　{count} / {MonsterManager.MaxFarmSize}体";
+                $"稼働中 ファーム{monsters.ActiveFarmIndex + 1}\n{count} / {MonsterManager.MaxFarmSize}体";
             if (recommendedEquipmentButton != null) recommendedEquipmentButton.interactable = count > 0;
+            if (unequipEquipmentButton != null) unequipEquipmentButton.interactable = count > 0;
             targetLevelButton.GetComponentInChildren<TMP_Text>().text = monsters == null ? "育成目標" :
                 $"目標Lv {monsters.FarmTargetLevel(monsters.ActiveFarmIndex)}（変更）";
             acknowledgeButton.interactable = monsters != null && monsters.FarmNotificationCount(monsters.ActiveFarmIndex) > 0;

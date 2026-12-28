@@ -53,6 +53,108 @@ namespace MixMaster.Core
             return RecommendEquipment(false, monsters.GetFarm(index), true, out message);
         }
 
+        public int UnequipParty(out string message)
+        {
+            var monsters = Monsters;
+            if (monsters == null)
+            {
+                message = "パーティの情報を取得できません。";
+                return 0;
+            }
+            var members = new List<OwnedMonsterRecord>();
+            foreach (string id in monsters.PartyMonsterUniqueIds)
+            {
+                var record = monsters.FindOwnedMonster(id);
+                if (record != null) members.Add(record);
+            }
+            return UnequipGroup(true, members, out message);
+        }
+
+        public int UnequipFarm(int index, out string message)
+        {
+            var monsters = Monsters;
+            if (monsters == null || index != monsters.ActiveFarmIndex ||
+                index < 0 || index >= MonsterManager.FarmPresetCount)
+            {
+                message = "稼働中のファームを選び直してください。";
+                return 0;
+            }
+            return UnequipGroup(false, monsters.GetFarm(index), out message);
+        }
+
+        // An explicit unequip operation follows the existing individual
+        // unequip rules, including locked/favorited copies. Only the owner
+        // slots change; inventory records, protection flags and saved presets
+        // remain intact. Shared party/farm individuals have the same slots.
+        private int UnequipGroup(bool includePlayer, IEnumerable<OwnedMonsterRecord> members,
+            out string message)
+        {
+            message = "装備を変更できません。";
+            if (recommending) return 0;
+            SaveManager save = GetComponent<SaveManager>();
+            if (save == null || !save.IsInitialized)
+            {
+                message = "セーブが利用できないため装備は変更していません。";
+                return 0;
+            }
+
+            recommending = true;
+            try
+            {
+                var targets = new List<RecommendationTarget>();
+                int slotsChanged = 0;
+                void AddTarget(OwnedMonsterRecord monster, List<string> original)
+                {
+                    if (original == null) return;
+                    int count = 0;
+                    foreach (string id in original)
+                        if (!string.IsNullOrWhiteSpace(id)) count++;
+                    if (count == 0) return;
+                    slotsChanged += count;
+                    targets.Add(new RecommendationTarget { monster = monster, original = original });
+                }
+
+                if (includePlayer)
+                    AddTarget(null, new List<string>(playerEquipmentUniqueIds));
+                var monsters = Monsters;
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                if (members != null && monsters != null)
+                    foreach (var record in members)
+                    {
+                        if (record == null || string.IsNullOrWhiteSpace(record.uniqueId) ||
+                            !seen.Add(record.uniqueId) ||
+                            monsters.FindOwnedMonster(record.uniqueId) != record) continue;
+                        AddTarget(record, record.equippedItemUniqueIds);
+                    }
+
+                if (targets.Count == 0)
+                {
+                    message = "解除する装備はありません。";
+                    return 0;
+                }
+
+                foreach (var target in targets)
+                {
+                    var desired = new List<string>(target.original);
+                    ClearEquippedSlots(desired);
+                    SetRecommendedSlots(target, desired);
+                }
+
+                if (!save.SaveGame())
+                {
+                    foreach (var target in targets)
+                        SetRecommendedSlots(target, target.original);
+                    message = "保存に失敗したため装備を元に戻しました。";
+                    return 0;
+                }
+
+                NotifyPresetEquipmentChanged();
+                message = $"装備一括解除：{targets.Count}体・{slotsChanged}枠を解除しました。";
+                return slotsChanged;
+            }
+            finally { recommending = false; }
+        }
+
         private sealed class RecommendationTarget
         {
             public OwnedMonsterRecord monster;
