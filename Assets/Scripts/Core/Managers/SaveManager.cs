@@ -57,6 +57,7 @@ namespace MixMaster.Core
 
             // Other manager components are created by the bootstrap before
             // Start. Restore once; no save is made over existing data first.
+            RuntimeMemoryDiagnostics.Mark("world-save-start");
             bool loaded = LoadGame();
             if (IsWriteProtected)
             {
@@ -73,6 +74,7 @@ namespace MixMaster.Core
             OfflineRewardManager offline = GetComponent<OfflineRewardManager>();
             if (offline != null) offline.InitializeAfterLoad();
             StartCoroutine(SpawnAtVillage());
+            RuntimeMemoryDiagnostics.Mark("world-save-ready");
         }
 
         private void ReturnToTitleAfterLoadFailure()

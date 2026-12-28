@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using MixMaster.Core;
@@ -22,13 +24,28 @@ namespace MixMaster.UI
         private readonly List<(int id, MapSO map)> regionEntries = new List<(int id, MapSO map)>();
         private readonly List<(int id, MapSO map, int filled, int total)> equipmentRegions =
             new List<(int id, MapSO map, int filled, int total)>();
-        private int regionPage, candidatePage, renderedRegionPage = -1;
+        private int regionPage, candidatePage;
         private RectTransform viewport, pagingBar;
         private Button previousPage, nextPage;
         private TMP_Text pageLabel;
         private System.Action<int> pageChange;
         private readonly RegionDeliveryDraft draft = new RegionDeliveryDraft();
-        private readonly List<(int id, TMP_Text label)> regionProgress = new List<(int id, TMP_Text label)>();
+        private sealed class RegionRow
+        {
+            public RectTransform Root;
+            public Image Icon;
+            public TMP_Text Name, Effect, Progress;
+            public int Id;
+            public MapSO Map;
+        }
+
+        private readonly List<RegionRow> regionRows = new List<RegionRow>(RegionPageSize);
+        private Coroutine rowBuild;
+        private FrameSlicedRowWork pendingRows;
+        private CanvasGroup viewportInteraction;
+        private Button[] rowDependentButtons;
+        private bool[] buttonStates;
+        private bool loadingRows;
         private MapBuildingUIRouter router;
         private RegionDeliveryManager deliveries;
         private MaterialInventoryManager inventory;
@@ -83,25 +100,36 @@ namespace MixMaster.UI
             regionPage = candidatePage = 0;
             regionEntries.Clear();
             equipmentRegions.Clear();
-            renderedRegionPage = -1;
-            regionProgress.Clear();
-            ClearRows(regionsContent);
-            // Only lightweight definitions are gathered; rows and sprites are bound per page.
+            // Only lightweight definitions are gathered here. The panel is still inactive;
+            // build/bind rows after its shell has appeared, at most one per rendered frame.
             if (deliveries != null)
                 for (int id = 1; id <= RegionDeliveryRules.RegionCount; id++)
                 {
                     MapSO map = RegionDeliveryManager.GetRegion(id);
                     if (map != null) regionEntries.Add((id, map));
                 }
+        }
+
+        private void OnEnable()
+        {
+            RuntimeMemoryDiagnostics.Mark("delivery-open");
             ShowRegions();
         }
 
-        private void OnEnable() => SetScrollPosition(listPosition);
-
-        private void OnDisable() => draft.Clear();
+        private void OnDisable()
+        {
+            CancelRowBuild();
+            // Heavy input/candidate controls are not needed while the facility is closed.
+            region = 0;
+            HideRegionRows();
+            ClearRows(materialsContent);
+            ClearRows(equipmentContent);
+            draft.Clear();
+        }
 
         private void ShowRegions()
         {
+            CancelRowBuild();
             region = 0;
             draft.Clear();
             collectionMode.gameObject.SetActive(true);
@@ -129,33 +157,27 @@ namespace MixMaster.UI
             back.gameObject.SetActive(false);
             submit.gameObject.SetActive(false);
 
+            HideRegionRows();
             if (deliveries == null || inventory == null)
-                status.text = "納品データを読み込めません。";
-            else
             {
-                if (renderedRegionPage != regionPage)
-                {
-                    ClearRows(regionsContent);
-                    regionProgress.Clear();
-                    int start = regionPage * RegionPageSize;
-                    for (int i = start; i < Mathf.Min(start + RegionPageSize, regionEntries.Count); i++)
-                    {
-                        var entry = regionEntries[i];
-                        AddRegionRow(entry.id, entry.map);
-                    }
-                    renderedRegionPage = regionPage;
-                }
-                foreach (var entry in regionProgress)
-                {
-                    long delivered = deliveries.GetDelivered(entry.id);
-                    bool unlocked = delivered >= RegionDeliveryRules.Target;
-                    entry.label.text = unlocked ? "永久強化 獲得済み" : $"{delivered:N0} / {RegionDeliveryRules.Target:N0}";
-                    entry.label.color = unlocked ? AccentColor : MutedColor;
-                }
-                if (regionProgress.Count == 0) status.text = "納品できる地域がありません。";
+                status.text = "納品データを読み込めません。";
+                return;
             }
 
-            SetScrollPosition(listPosition);
+            int start = regionPage * RegionPageSize;
+            int count = Mathf.Min(RegionPageSize, regionEntries.Count - start);
+            var work = new List<Action>(Mathf.Max(0, count));
+            for (int i = 0; i < count; i++)
+            {
+                int rowIndex = i;
+                var entry = regionEntries[start + i];
+                work.Add(() => BindRegionRow(rowIndex, entry.id, entry.map));
+            }
+            RenderRows(work, listPosition, () =>
+            {
+                status.text = count == 0 ? "納品できる地域がありません。" : string.Empty;
+                RuntimeMemoryDiagnostics.Mark("delivery-regions-ready");
+            });
         }
 
 
@@ -168,6 +190,8 @@ namespace MixMaster.UI
 
         private void BeginEquipmentPage(string name, string summary, bool hasBack = true)
         {
+            CancelRowBuild();
+            HideRegionRows();
             ClearRows(equipmentContent);
             ClearRows(materialsContent);
             SwitchContent(equipmentContent);
@@ -210,20 +234,21 @@ namespace MixMaster.UI
                 ShowEquipmentRegions();
             });
             int start = regionPage * RegionPageSize;
+            var work = new List<Action>(RegionPageSize);
             for (int i = start; i < Mathf.Min(start + RegionPageSize, equipmentRegions.Count); i++)
             {
                 var entry = equipmentRegions[i];
                 int target = entry.id;
-                AddCollectionRow(entry.map.thumbnail,
+                work.Add(() => AddCollectionRow(entry.map.thumbnail,
                     MapSO.FormatNumberedName(entry.map.mapId, entry.map.displayName),
                     $"納品済み {entry.filled} / {entry.total}", () =>
                     {
                         listPosition = scroll.verticalNormalizedPosition;
                         ShowEquipmentSlots(target);
-                    });
+                    }));
             }
-            status.text = $"全地域：{deliveries.EquipmentCollectionCount}枠納品済み ／ 素材ドロップ率＋{deliveries.EquipmentCollectionCount * EquipmentDeliveryRules.BonusPercentagePointsPerSlot}％";
-            SetScrollPosition(listPosition);
+            RenderRows(work, listPosition, () =>
+                status.text = $"全地域：{deliveries.EquipmentCollectionCount}枠納品済み ／ 素材ドロップ率＋{deliveries.EquipmentCollectionCount * EquipmentDeliveryRules.BonusPercentagePointsPerSlot}％");
         }
 
         private void ShowEquipmentSlots(int id)
@@ -236,18 +261,19 @@ namespace MixMaster.UI
             pendingEquipment = null;
             BeginEquipmentPage(MapSO.FormatNumberedName(map.mapId, map.displayName),
                 "装備を選ぶと納品した個体の詳細を確認できます。");
+            var work = new List<Action>();
             foreach (EquipmentSO definition in RegionDeliveryManager.GetEligibleEquipment(map))
             {
                 EquipmentRecord item = deliveries.GetDeliveredEquipment(id, definition.equipmentId);
                 string summary = item == null ? "未納品" :
                     EquipmentRarityUtility.FormatInventoryName(definition.displayName, item) + "　納品済み＋10％";
-                AddCollectionRow(definition.icon, definition.displayName, summary,
-                    () => ShowEquipmentDetail(definition));
+                work.Add(() => AddCollectionRow(definition.icon, definition.displayName, summary,
+                    () => ShowEquipmentDetail(definition)));
             }
-            SetScrollPosition(1f);
+            RenderRows(work, 1f, () => status.text = string.Empty);
         }
 
-        private void ShowEquipmentDetail(EquipmentSO definition, EquipmentRecord candidate = null)
+        private void ShowEquipmentDetail(EquipmentSO definition, EquipmentRecord candidate = null, string notice = null)
         {
             if (selectedEquipment != definition) candidatePage = 0;
             selectedEquipment = definition;
@@ -257,17 +283,19 @@ namespace MixMaster.UI
                 ? current == null ? "この個体をコレクションへ移します。" : "この個体に取り替え、現在の個体を所持欄へ戻します。"
                 : current == null ? "未納品 ／ 納品すると素材ドロップ率＋10％" : "納品済み ／ 素材ドロップ率＋10％");
 
+            var work = new List<Action>();
+            string resultStatus = string.Empty;
             if (candidate != null)
             {
-                AddEquipmentDetails(definition, candidate, current == null ? "納品する個体" : "取替後の個体");
-                if (current != null) AddEquipmentDetails(definition, current, "所持欄へ戻る個体");
+                work.Add(() => AddEquipmentDetails(definition, candidate, current == null ? "納品する個体" : "取替後の個体"));
+                if (current != null) work.Add(() => AddEquipmentDetails(definition, current, "所持欄へ戻る個体"));
                 submitLabel.text = current == null ? "納品する" : "取り替える";
                 submit.gameObject.SetActive(true);
                 submit.interactable = true;
             }
             else
             {
-                if (current != null) AddEquipmentDetails(definition, current, "納品した個体");
+                if (current != null) work.Add(() => AddEquipmentDetails(definition, current, "納品した個体"));
                 var candidates = equipment.GetDeliveryCandidates(definition.equipmentId);
                 int pages = PageCount(candidates.Count, CandidatePageSize);
                 candidatePage = Mathf.Clamp(candidatePage, 0, pages - 1);
@@ -280,14 +308,14 @@ namespace MixMaster.UI
                 for (int i = start; i < Mathf.Min(start + CandidatePageSize, candidates.Count); i++)
                 {
                     EquipmentRecord item = candidates[i];
-                    AddCollectionRow(definition.icon, EquipmentRarityUtility.FormatInventoryName(definition.displayName, item),
+                    work.Add(() => AddCollectionRow(definition.icon, EquipmentRarityUtility.FormatInventoryName(definition.displayName, item),
                         InventoryStatFilter.FormatEquipmentModifiers(equipment, item),
-                        () => ShowEquipmentDetail(definition, item));
+                        () => ShowEquipmentDetail(definition, item)));
                 }
-                status.text = candidates.Count == 0 ? "納品可能なゴッドレア装備がありません。" :
+                resultStatus = candidates.Count == 0 ? "納品可能なゴッドレア装備がありません。" :
                     $"納品・取替に使う個体を選択（{candidates.Count:N0}件）";
             }
-            SetScrollPosition(1f);
+            RenderRows(work, 1f, () => status.text = notice ?? resultStatus);
         }
 
         private void SubmitEquipment()
@@ -301,8 +329,8 @@ namespace MixMaster.UI
                 GameAudio.Play(SoundCue.Error);
                 return;
             }
-            ShowEquipmentDetail(definition);
-            status.text = replacing ? "取り替えました。前の装備は所持欄に戻りました。" : "納品しました。素材ドロップ率＋10％。";
+            ShowEquipmentDetail(definition, notice: replacing
+                ? "取り替えました。前の装備は所持欄に戻りました。" : "納品しました。素材ドロップ率＋10％。");
             GameAudio.Play(SoundCue.Clear);
         }
 
@@ -332,30 +360,59 @@ namespace MixMaster.UI
             button.onClick.AddListener(action);
         }
 
-        private void AddRegionRow(int id, MapSO map)
+        private RegionRow CreateRegionRow()
         {
-            RectTransform row = Row(regionsContent, "Region_" + id, 134f);
+            RectTransform row = Row(regionsContent, "RegionRow", 134f);
+            row.gameObject.SetActive(false);
             Button button = row.gameObject.AddComponent<Button>();
             button.targetGraphic = row.GetComponent<Image>();
-            AddIcon(row, map.thumbnail);
-
-            Label(Place(row, "MapName", 0f, .65f, 1f, .96f, 128f, -16f),
-                MapSO.FormatNumberedName(map.mapId, map.displayName), 38f, TextAlignmentOptions.MidlineLeft);
-            Label(Place(row, "Effect", 0f, .28f, 1f, .65f, 128f, -16f),
-                RegionDeliveryRules.Describe(id), 32f, TextAlignmentOptions.MidlineLeft);
-            var label = Label(Place(row, "Progress", 0f, .03f, 1f, .29f, 128f, -16f),
-                "", 27f, TextAlignmentOptions.MidlineLeft);
-            regionProgress.Add((id, label));
-
+            var view = new RegionRow
+            {
+                Root = row,
+                Icon = AddIcon(row, null),
+                Name = Label(Place(row, "MapName", 0f, .65f, 1f, .96f, 128f, -16f),
+                    "", 38f, TextAlignmentOptions.MidlineLeft),
+                Effect = Label(Place(row, "Effect", 0f, .28f, 1f, .65f, 128f, -16f),
+                    "", 32f, TextAlignmentOptions.MidlineLeft),
+                Progress = Label(Place(row, "Progress", 0f, .03f, 1f, .29f, 128f, -16f),
+                    "", 27f, TextAlignmentOptions.MidlineLeft)
+            };
             button.onClick.AddListener(() =>
             {
+                if (loadingRows || view.Map == null) return;
                 listPosition = scroll.verticalNormalizedPosition;
-                ShowMaterials(id, map);
+                ShowMaterials(view.Id, view.Map);
             });
+            regionRows.Add(view);
+            return view;
         }
 
-        private void ShowMaterials(int id, MapSO map)
+        private void BindRegionRow(int index, int id, MapSO map)
         {
+            RegionRow row = index < regionRows.Count ? regionRows[index] : CreateRegionRow();
+            row.Id = id;
+            row.Map = map;
+            row.Icon.sprite = map.thumbnail;
+            row.Icon.enabled = map.thumbnail != null;
+            row.Name.text = MapSO.FormatNumberedName(map.mapId, map.displayName);
+            row.Effect.text = RegionDeliveryRules.Describe(id);
+            long delivered = deliveries.GetDelivered(id);
+            bool unlocked = delivered >= RegionDeliveryRules.Target;
+            row.Progress.text = unlocked ? "永久強化 獲得済み" : $"{delivered:N0} / {RegionDeliveryRules.Target:N0}";
+            row.Progress.color = unlocked ? AccentColor : MutedColor;
+            row.Root.gameObject.SetActive(true);
+        }
+
+        private void HideRegionRows()
+        {
+            foreach (var row in regionRows)
+                if (row.Root != null) row.Root.gameObject.SetActive(false);
+        }
+
+        private void ShowMaterials(int id, MapSO map, string notice = null)
+        {
+            CancelRowBuild();
+            HideRegionRows();
             region = id;
             collectionMode.gameObject.SetActive(false);
             submitLabel.text = "納品する";
@@ -367,13 +424,16 @@ namespace MixMaster.UI
             back.gameObject.SetActive(true);
             submit.gameObject.SetActive(true);
             var materials = RegionDeliveryManager.GetEligibleMaterials(map);
+            var work = new List<Action>(materials.Count);
+            submit.interactable = false;
             foreach (MaterialSO material in materials)
-                AddMaterialRow(material);
-            RefreshSelection();
-            if (materials.Count == 0)
-                status.text = "この地域の納品素材が未設定です。";
-
-            SetScrollPosition(1f);
+                work.Add(() => AddMaterialRow(material));
+            RenderRows(work, 1f, () =>
+            {
+                RefreshSelection();
+                if (materials.Count == 0) status.text = "この地域の納品素材が未設定です。";
+                else if (notice != null) status.text = notice;
+            });
         }
 
         private void AddMaterialRow(MaterialSO material)
@@ -427,6 +487,7 @@ namespace MixMaster.UI
 
         private void Submit()
         {
+            if (loadingRows) return;
             if (browsingEquipment)
             {
                 SubmitEquipment();
@@ -442,9 +503,8 @@ namespace MixMaster.UI
             }
 
             bool unlocked = deliveries.GetDelivered(id) == RegionDeliveryRules.Target;
-            ShowMaterials(id, RegionDeliveryManager.GetRegion(id));
+            ShowMaterials(id, RegionDeliveryManager.GetRegion(id), unlocked ? "永久強化を獲得しました。" : null);
             GameAudio.Play(unlocked ? SoundCue.Clear : SoundCue.Material);
-            if (unlocked) status.text = "永久強化を獲得しました。";
         }
 
         private void SwitchContent(RectTransform target)
@@ -464,6 +524,7 @@ namespace MixMaster.UI
 
         private void ClearRows(RectTransform content)
         {
+            if (content == null) return;
             for (int i = content.childCount - 1; i >= 0; i--)
             {
                 Transform child = content.GetChild(i);
@@ -473,13 +534,78 @@ namespace MixMaster.UI
             }
         }
 
-        private void SetScrollPosition(float position)
+        private void RenderRows(List<Action> work, float position, Action completed)
         {
-            if (!isActiveAndEnabled) return;
+            // Close is always available; controls bound to partially rendered rows cannot be used.
+            SetRowLoading(true);
+            status.text = "読み込み中…";
+            pendingRows = new FrameSlicedRowWork(work);
+            rowBuild = StartCoroutine(RenderRowsRoutine(pendingRows, position, completed));
+        }
+
+        private IEnumerator RenderRowsRoutine(FrameSlicedRowWork work, float position, Action completed)
+        {
+            // First show the shell, and allow Unity to rebuild canvases naturally between rows.
+            yield return null;
+            while (!work.Cancelled)
+            {
+                bool added = false;
+                bool failed = false;
+                try { added = work.TryRenderNext(); }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception, this);
+                    failed = true;
+                }
+                if (failed)
+                {
+                    rowBuild = null;
+                    pendingRows = null;
+                    SetRowLoading(false);
+                    viewportInteraction.interactable = viewportInteraction.blocksRaycasts = false;
+                    submit.interactable = false;
+                    status.text = "一覧の表示に失敗しました。閉じて開き直してください。";
+                    yield break;
+                }
+                if (!added) break;
+                yield return null;
+            }
+            if (work.Cancelled) yield break;
+            // Last row has now passed a normal canvas layout cycle. Do not force a second rebuild.
             scroll.StopMovement();
-            LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
-            scroll.Rebuild(CanvasUpdate.PostLayout);
             scroll.verticalNormalizedPosition = Mathf.Clamp01(position);
+            rowBuild = null;
+            pendingRows = null;
+            SetRowLoading(false);
+            completed?.Invoke();
+        }
+
+        private void CancelRowBuild()
+        {
+            pendingRows?.Cancel();
+            pendingRows = null;
+            if (rowBuild != null)
+            {
+                StopCoroutine(rowBuild);
+                rowBuild = null;
+            }
+            SetRowLoading(false);
+        }
+
+        private void SetRowLoading(bool value)
+        {
+            if (loadingRows == value) return;
+            loadingRows = value;
+            viewportInteraction.interactable = viewportInteraction.blocksRaycasts = !value;
+            for (int i = 0; i < rowDependentButtons.Length; i++)
+            {
+                if (value)
+                {
+                    buttonStates[i] = rowDependentButtons[i].interactable;
+                    rowDependentButtons[i].interactable = false;
+                }
+                else rowDependentButtons[i].interactable = buttonStates[i];
+            }
         }
 
         private static int PageCount(int count, int size) => Mathf.Max(1, (count + size - 1) / size);
@@ -520,6 +646,7 @@ namespace MixMaster.UI
             viewport = Place(card, "Viewport", .025f, .134f, .975f, .838f);
             viewport.gameObject.AddComponent<Image>().color = new Color(.047f, .074f, .104f);
             viewport.gameObject.AddComponent<RectMask2D>();
+            viewportInteraction = viewport.gameObject.AddComponent<CanvasGroup>();
             scroll = viewport.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = viewport;
             scroll.horizontal = false;
@@ -558,6 +685,8 @@ namespace MixMaster.UI
             submit = ActionButton(Place(card, "Submit", .58f, .025f, .965f, .076f), "納品する");
             submitLabel = submit.GetComponentInChildren<TMP_Text>(true);
             submit.onClick.AddListener(Submit);
+            rowDependentButtons = new[] { previousPage, nextPage, back, collectionMode, submit };
+            buttonStates = new bool[rowDependentButtons.Length];
         }
 
         private static RectTransform CreateContent(RectTransform viewport, string name)
@@ -581,7 +710,7 @@ namespace MixMaster.UI
             return row;
         }
 
-        private static void AddIcon(RectTransform row, Sprite sprite)
+        private static Image AddIcon(RectTransform row, Sprite sprite)
         {
             var icon = Place(row, "Icon", 0f, .5f, 0f, .5f);
             icon.offsetMin = new Vector2(12f, -49f);
@@ -591,6 +720,7 @@ namespace MixMaster.UI
             image.enabled = sprite != null;
             image.preserveAspect = true;
             image.raycastTarget = false;
+            return image;
         }
 
         private static RectTransform Place(Transform parent, string name, float left, float bottom,

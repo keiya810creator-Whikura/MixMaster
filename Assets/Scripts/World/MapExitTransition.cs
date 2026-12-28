@@ -165,6 +165,7 @@ namespace MixMaster.World
                  !destinationMap.transform.parent.gameObject.activeInHierarchy))
                 return false;
 
+            RuntimeMemoryDiagnostics.Mark("map-transition-start");
             // Cooldown also protects against immediate reverse triggering
             // when the two maps overlap at the same world coordinates.
             nextTransitionAllowedAt = Time.time + 0.65f;
@@ -229,6 +230,7 @@ namespace MixMaster.World
             else
                 MixMaster.UI.MenuTutorialPanelUI.ShowFieldArrival(mapDefinition?.mapId);
 
+            RuntimeMemoryDiagnostics.Mark("map-transition-ready");
             return true;
         }
 
