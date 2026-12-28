@@ -24,15 +24,18 @@ namespace MixMaster.Core
                 EnsureInitialized();
         }
 
-        /// <summary>Queues the assets read during manager and scene startup.</summary>
-        internal static ResourceRequest[] PreloadGameplayAssets() => new[]
+        // The title queues only one catalog at a time. Its dependencies may include
+        // textures/prefabs, so avoid a batch of outstanding loads on low-memory phones.
+        internal const int GameplayAssetPreloadCount = 6;
+        internal static ResourceRequest BeginGameplayAssetPreload(int index) => index switch
         {
-            Resources.LoadAsync<GameObject>(SettingsPrefabResourcePath),
-            Resources.LoadAsync<MonsterCatalogSO>(MonsterCatalogSO.ResourcesPath),
-            Resources.LoadAsync<SkillCatalogSO>(SkillCatalogSO.ResourcesPath),
-            Resources.LoadAsync<BreedingRecipeCatalogSO>(BreedingRecipeCatalogSO.ResourcesPath),
-            Resources.LoadAsync<MapCatalogSO>(MapCatalogSO.ResourcesPath),
-            Resources.LoadAsync<EquipmentCatalogSO>(EquipmentCatalogSO.ResourcesPath)
+            0 => Resources.LoadAsync<GameObject>(SettingsPrefabResourcePath),
+            1 => Resources.LoadAsync<MonsterCatalogSO>(MonsterCatalogSO.ResourcesPath),
+            2 => Resources.LoadAsync<SkillCatalogSO>(SkillCatalogSO.ResourcesPath),
+            3 => Resources.LoadAsync<BreedingRecipeCatalogSO>(BreedingRecipeCatalogSO.ResourcesPath),
+            4 => Resources.LoadAsync<MapCatalogSO>(MapCatalogSO.ResourcesPath),
+            5 => Resources.LoadAsync<EquipmentCatalogSO>(EquipmentCatalogSO.ResourcesPath),
+            _ => throw new System.ArgumentOutOfRangeException(nameof(index))
         };
 
         // Called before MainScene's Awake/OnEnable so its actors can bind the managers.

@@ -33,6 +33,8 @@ namespace MixMaster.UI
         private GameObject previousSelection;
         private bool loading;
         private ResourceRequest[] gameplayAssets;
+        private bool preloadingGameplayAssets;
+        private bool gameplayAssetsQueued;
         private ThreadPriority? previousLoadingPriority;
 
         private void Awake()
@@ -105,20 +107,42 @@ namespace MixMaster.UI
 
         private IEnumerator PreloadGameplayAssets()
         {
-            try
+            // Background warm-up and an immediate Adventure tap share a single producer.
+            // The latter waits for it instead of issuing competing ResourceRequests.
+            if (preloadingGameplayAssets)
             {
-                gameplayAssets ??= GameManagersBootstrap.PreloadGameplayAssets();
-            }
-            catch (Exception exception)
-            {
-                // The normal startup also supports loading the assets on demand.
-                Debug.LogException(exception, this);
+                while (preloadingGameplayAssets) yield return null;
                 yield break;
             }
-
-            foreach (ResourceRequest asset in gameplayAssets)
-                if (!asset.isDone)
-                    yield return asset;
+            if (gameplayAssetsQueued) yield break;
+            preloadingGameplayAssets = true;
+            gameplayAssets ??= new ResourceRequest[GameManagersBootstrap.GameplayAssetPreloadCount];
+            RuntimeMemoryDiagnostics.Mark("preload-start");
+            try
+            {
+                for (int i = 0; i < gameplayAssets.Length; i++)
+                {
+                    try
+                    {
+                        gameplayAssets[i] ??= GameManagersBootstrap.BeginGameplayAssetPreload(i);
+                    }
+                    catch (Exception exception)
+                    {
+                        // Normal startup also supports loading an unavailable prefetch on demand.
+                        Debug.LogException(exception, this);
+                        break;
+                    }
+                    if (gameplayAssets[i] != null && !gameplayAssets[i].isDone)
+                        yield return gameplayAssets[i];
+                    RuntimeMemoryDiagnostics.Mark("preload-" + i + "-ready");
+                    // Leave a rendered frame between requests; keep the handles alive until
+                    // the real managers own their catalog references.
+                    yield return null;
+                }
+                gameplayAssetsQueued = true;
+                RuntimeMemoryDiagnostics.Mark("preload-complete");
+            }
+            finally { preloadingGameplayAssets = false; }
         }
 
         private void SetLoadingPriority(ThreadPriority priority)
