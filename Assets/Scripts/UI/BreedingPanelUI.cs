@@ -131,7 +131,11 @@ namespace MixMaster.UI
             flowPaging, flowCandidates, flowActions, flowChipsOne, flowChipsTwo;
         private TMP_Text[] flowSteps;
         private Button flowBack, flowRestart, advancedFilterButton;
-        private Toggle eligibleOnlyToggle, perfectIvToggle;
+        private Toggle eligibleOnlyToggle;
+        private Button perfectIvButton;
+        private MaxIvFilterPicker perfectIvPicker;
+        private int minimumPerfectIv = MaxIvFilterPicker.DefaultMinimum;
+        private bool perfectIvFilterActive;
         private InventoryBottomSheet advancedFilterSheet;
         private RectTransform confirmationScrollContent, confirmationCard;
         private ScrollRect confirmationScroll, flowReviewScroll;
@@ -163,6 +167,7 @@ namespace MixMaster.UI
         {
             confirmationVersion++;
             if (advancedFilterSheet != null) advancedFilterSheet.HideImmediate();
+            perfectIvPicker?.Hide();
             CancelDiscoverySearch();
             discoveryChildren.Clear();
             discoveryTypes.Clear();
@@ -215,7 +220,7 @@ namespace MixMaster.UI
             PrepareFlow();
             flowStep = 1;
             if (eligibleOnlyToggle != null) eligibleOnlyToggle.SetIsOnWithoutNotify(false);
-            if (perfectIvToggle != null) perfectIvToggle.SetIsOnWithoutNotify(false);
+            perfectIvFilterActive = false;
             if (recipeOnlyToggle != null) recipeOnlyToggle.SetIsOnWithoutNotify(false);
             if (newMonsterToggle != null) newMonsterToggle.SetIsOnWithoutNotify(false);
             EnsureReferences();
@@ -1214,8 +1219,8 @@ namespace MixMaster.UI
                     (!IsEligibleForDiscovery(record) || record.uniqueId ==
                         (selectingParent == 0 ? parentBUniqueId : parentAUniqueId)))
                     continue;
-                if (perfectIvToggle != null && perfectIvToggle.isOn &&
-                    (record == null || MonsterNameBadge.CountMax(record.individualValues) < 3))
+                if (perfectIvFilterActive &&
+                    (record == null || MonsterNameBadge.CountMax(record.individualValues) < minimumPerfectIv))
                     continue;
                 if (recipeParent != null && record != null)
                 {
@@ -1769,12 +1774,32 @@ namespace MixMaster.UI
             }
             eligibleOnlyToggle = CreateIndividualValuesToggle(flowChipsOne.transform,
                 "EligibleOnly", "選択可のみ");
-            perfectIvToggle = CreateIndividualValuesToggle(flowChipsOne.transform,
-                "PerfectIvOnly", "◆3以上");
+            perfectIvButton = ActionButton(flowChipsOne.transform, "PerfectIvOnly",
+                MaxIvFilterPicker.Caption(minimumPerfectIv), 76f);
+            StyleFlowButton(perfectIvButton, 27f);
+            var perfectIvLayout = perfectIvButton.GetComponent<LayoutElement>();
+            perfectIvLayout.minWidth = perfectIvLayout.preferredWidth = 0f;
+            perfectIvLayout.flexibleWidth = 1f;
+            perfectIvPicker = new MaxIvFilterPicker(transform, "BreedingPerfectIv");
+            var perfectIvHold = FilterChipLongPress.Attach(perfectIvButton, () =>
+            {
+                if (flowStep != 1) return;
+                perfectIvPicker.Show(minimumPerfectIv, value =>
+                {
+                    minimumPerfectIv = value;
+                    PaintPerfectIvChip();
+                    if (perfectIvFilterActive) HandleFilterChanged(0);
+                });
+            });
+            perfectIvButton.onClick.AddListener(() =>
+            {
+                if (perfectIvHold.SuppressTap || flowStep != 1) return;
+                perfectIvFilterActive = !perfectIvFilterActive;
+                HandleFilterChanged(0);
+            });
             eligibleOnlyToggle.onValueChanged.AddListener(_ => HandleFilterChanged(0));
-            perfectIvToggle.onValueChanged.AddListener(_ => HandleFilterChanged(0));
             MoveChip(eligibleOnlyToggle, flowChipsOne.transform);
-            MoveChip(perfectIvToggle, flowChipsOne.transform);
+            perfectIvButton.transform.SetSiblingIndex(1);
             MoveChip(newMonsterToggle, flowChipsOne.transform);
             MoveChip(individualValuesToggle, flowChipsTwo.transform);
             MoveChip(recipeOnlyToggle, flowChipsTwo.transform);
@@ -1934,6 +1959,17 @@ namespace MixMaster.UI
                     chip.isOn ? new Color(.16f, .43f, .34f) : new Color(.19f, .28f, .36f);
         }
 
+        private void PaintPerfectIvChip()
+        {
+            if (perfectIvButton == null) return;
+            SetButtonText(perfectIvButton, (perfectIvFilterActive ? "ON " : "") +
+                MaxIvFilterPicker.Caption(minimumPerfectIv));
+            Image background = perfectIvButton.GetComponent<Image>();
+            if (background != null)
+                background.color = perfectIvFilterActive
+                    ? new Color(.16f, .43f, .34f) : new Color(.19f, .28f, .36f);
+        }
+
         private static void StyleFlowButton(Button button, float size)
         {
             if (button == null) return;
@@ -1969,6 +2005,7 @@ namespace MixMaster.UI
             if (flowReady)
             {
                 if (step != 1 && advancedFilterSheet != null) advancedFilterSheet.HideImmediate();
+                if (step != 1) perfectIvPicker?.Hide();
                 RefreshFlowLayout();
                 if (changed && flowReviewScroll != null && (step == 2 || step == 5))
                 {
@@ -2010,8 +2047,9 @@ namespace MixMaster.UI
             Visible(flowBack.gameObject, previewing);
             Visible(flowRestart.gameObject, result);
 
-            foreach (var toggle in new[] { eligibleOnlyToggle, perfectIvToggle,
+            foreach (var toggle in new[] { eligibleOnlyToggle,
                 newMonsterToggle, individualValuesToggle, recipeOnlyToggle }) PaintChip(toggle);
+            PaintPerfectIvChip();
             if (flowSteps != null)
                 for (int i = 0; i < flowSteps.Length; i++)
                 {

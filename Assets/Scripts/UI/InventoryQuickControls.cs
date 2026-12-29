@@ -36,7 +36,11 @@ namespace MixMaster.UI
             for (int i = 0; i < captions.Length; i++)
             {
                 int index = i;
-                chips[i] = NewButton(toolbar, id + "Chip" + i, captions[i], () => toggle(index));
+                chips[i] = NewButton(toolbar, id + "Chip" + i, captions[i], () =>
+                {
+                    var hold = chips[index].GetComponent<FilterChipLongPress>();
+                    if (hold == null || !hold.SuppressTap) toggle(index);
+                });
             }
 
             filterSheet = InventoryBottomSheet.Create(host, id + "AdvancedFilters", null,
@@ -77,6 +81,16 @@ namespace MixMaster.UI
             var button = InventoryUiFactory.Button(parent, name, caption, Vector2.zero, new Vector2(160f, 68f));
             button.onClick.AddListener(() => click?.Invoke());
             return button;
+        }
+
+        internal void SetChipCaption(int index, string caption)
+        {
+            if (index >= 0 && index < captions.Length) captions[index] = caption;
+        }
+
+        internal void AttachLongPress(int index, Action held)
+        {
+            if (index >= 0 && index < chips.Length) FilterChipLongPress.Attach(chips[index], held);
         }
 
         internal void RefreshChips(bool[] active, int detailedCount)
