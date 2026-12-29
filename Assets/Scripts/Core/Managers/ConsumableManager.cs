@@ -34,8 +34,7 @@ namespace MixMaster.Core
         private PlayerAutoAttack actor;
         private bool busy, savePending;
         private float saveAt, nextAutoUse;
-        private NormalLureSession lureSession;
-        public const int LureMaximumSeconds = NormalLureSession.MaximumSeconds;
+        private double lureUntil;
         private bool permanentLure;
         public bool PermanentLureActive => permanentLure && PurchaseManager.Instance?.UnlimitedTools == true;
         private int actorSearchFrame = -1;
@@ -67,34 +66,7 @@ namespace MixMaster.Core
                 return catalog;
             }
         }
-        public float LureSecondsRemaining => (float)lureSession.Remaining(Time.realtimeSinceStartupAsDouble);
-        public float LureAllocatedSeconds => (float)lureSession.Allocated(Time.realtimeSinceStartupAsDouble);
-        public bool NormalLureLocked => lureSession.Locked(Time.realtimeSinceStartupAsDouble);
-        public bool NormalLureInTown => (game ?? GameManager.Instance)?.CurrentMode == GameMode.Town;
-
-        public float NormalLureNextAddition(ConsumableDefinition item)
-        {
-            if (item == null || item.effect != ConsumableEffect.MonsterLure ||
-                PermanentLureActive || NormalLureInTown) return 0f;
-            return (float)lureSession.Additional(Time.realtimeSinceStartupAsDouble, LureDuration(item));
-        }
-
-        public static string FormatLureTime(float seconds)
-        {
-            int total = Mathf.Clamp(Mathf.CeilToInt(seconds), 0, LureMaximumSeconds);
-            return (total / 60).ToString("00") + ":" + (total % 60).ToString("00");
-        }
-
-        internal void CancelNormalLureForTownReturn()
-        {
-            bool active = LureSecondsRemaining > 0f;
-            lureSession = default;
-            if (!active) return;
-            // Do not save midway through a wing/death return transaction.
-            // RequestSave runs after the synchronous transition has finished.
-            RequestSave();
-            Changed?.Invoke();
-        }
+        public float LureSecondsRemaining => (float)Math.Max(0d, lureUntil - Time.realtimeSinceStartupAsDouble);
         public PlayerAutoAttack LureTarget
         {
             get
@@ -221,12 +193,15 @@ namespace MixMaster.Core
             if (item.effect == ConsumableEffect.RestoreMp && (item.recoveryAmount <= 0 || player.CurrentMp >= player.Stats.maxMp))
             { message = "MPは満タンです。"; return false; }
             if (item.effect == ConsumableEffect.MonsterLure)
-                return TryUseNormalLure(item, out message);
+            {
+                if (ResolveLureActor() == null || item.durationSeconds <= 0 || float.IsNaN(item.durationSeconds) ||
+                    float.IsInfinity(item.durationSeconds)) return false;
+            }
             if (item.effect == ConsumableEffect.PermanentMonsterLure)
             {
                 if (!permanentLure && ResolveLureActor() == null) return false;
                 permanentLure = !permanentLure;
-                // The unlimited toggle does not cancel or replenish a finite session.
+                if (!permanentLure) lureUntil = 0;
                 message = permanentLure ? "敵の引き寄せをオンにしました。" : "敵の引き寄せをオフにしました。";
                 Changed?.Invoke();
                 return true;
@@ -254,6 +229,7 @@ namespace MixMaster.Core
                         (float)RegionDeliveryManager.Amount(DeliveryBonus.RecoveryCooldown);
                 if (item.effect == ConsumableEffect.RestoreHp) player.Heal(RecoveryAmount(item));
                 else if (item.effect == ConsumableEffect.RestoreMp) player.RecoverMp(RecoveryAmount(item));
+                else if (item.effect == ConsumableEffect.MonsterLure) lureUntil = Time.realtimeSinceStartupAsDouble + LureDuration(item);
                 Changed?.Invoke();
                 RequestSave();
                 message = item.displayName + "を使用しました。";
@@ -262,50 +238,6 @@ namespace MixMaster.Core
             }
             finally { busy = false; }
         }
-        private bool TryUseNormalLure(ConsumableDefinition item, out string message)
-        {
-            message = "鈴を使用できません。";
-            if (NormalLureInTown)
-            { message = "村では通常の鈴を使用できません。"; return false; }
-            if (PermanentLureActive)
-            { message = "無制限の鈴が有効です。通常の鈴は消費していません。"; return false; }
-            if (ResolveLureActor() == null || !NormalLureSession.ValidDuration(item.durationSeconds)) return false;
-            double requested = LureDuration(item);
-            if (!NormalLureSession.ValidDuration(requested)) return false;
-            double now = Time.realtimeSinceStartupAsDouble;
-            if (!lureSession.TryAdd(now, requested, out NormalLureSession next, out double added))
-            {
-                message = "累計10分に達しました。効果が終了するまで追加できません。";
-                return false;
-            }
-            SaveManager save = GetComponent<SaveManager>() ?? FindFirstObjectByType<SaveManager>();
-            if (save == null || !save.IsInitialized)
-            { message = "セーブできないため鈴は消費していません。"; return false; }
-
-            long previousQuantity = Quantity(item.itemId);
-            NormalLureSession previous = lureSession;
-            busy = true;
-            try
-            {
-                inventory[item.itemId] = previousQuantity - 1L;
-                lureSession = next;
-                // Atomically save the consumed item and its finite allocation.
-                // Never grant a time stack when the item deduction failed to save.
-                if (!save.SaveGame())
-                {
-                    inventory[item.itemId] = previousQuantity;
-                    lureSession = previous;
-                    message = "保存に失敗したため鈴は消費していません。";
-                    return false;
-                }
-                Changed?.Invoke();
-                message = item.displayName + "を使用し、" + added.ToString("0.##") + "秒追加しました。" +
-                    (next.Locked(now) ? "累計10分に達しました。効果終了まで追加不可です。" : "");
-                return true;
-            }
-            finally { busy = false; }
-        }
-
         public bool SetShortcut(int slot, string id)
         {
             if (slot < 0 || slot >= ShortcutCount || (id != null && (Catalog == null || Catalog.Get(id) == null))) return false;
@@ -335,7 +267,6 @@ namespace MixMaster.Core
             var data = new ConsumableSaveData { hpAutoUse = hpAutoUse.Copy(), mpAutoUse = mpAutoUse.Copy() };
             foreach (var pair in inventory) if (pair.Value > 0) data.inventory.Add(new ConsumableStack { itemId = pair.Key, quantity = pair.Value });
             data.shortcuts.AddRange(shortcuts);
-            lureSession.Capture(data, Time.realtimeSinceStartupAsDouble, DateTime.UtcNow.Ticks);
             return data;
         }
         public void Restore(ConsumableSaveData data)
@@ -354,9 +285,7 @@ namespace MixMaster.Core
                 }
             hpAutoUse = NormalizeRule(data?.hpAutoUse, ConsumableEffect.RestoreHp, "hp_low");
             mpAutoUse = NormalizeRule(data?.mpAutoUse, ConsumableEffect.RestoreMp, "mp_low");
-            permanentLure = false;
-            lureSession = NormalLureSession.Restore(data, Time.realtimeSinceStartupAsDouble, DateTime.UtcNow.Ticks);
-            recoveryReadyAt = 0; savePending = false;
+            permanentLure = false; lureUntil = 0; recoveryReadyAt = 0; savePending = false;
             Changed?.Invoke();
         }
         private ConsumableAutoUseRule NormalizeRule(ConsumableAutoUseRule saved, ConsumableEffect effect, string fallback)

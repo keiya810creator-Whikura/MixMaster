@@ -28,8 +28,7 @@ namespace MixMaster.Core
             : effect == ConsumableEffect.ReturnToTown
             ? "街へ帰還する。ダンジョン探索中は探索を終了する"
             : effect == ConsumableEffect.MonsterLure
-            ? "敵を引き寄せる。1個" + ConsumableManager.LureDuration(this).ToString("0.##") +
-                "秒、1回の効果につき累計最大10分。上限到達後は効果終了まで追加不可。村への帰還で終了"
+            ? "マップ上の全魔物を" + ConsumableManager.LureDuration(this).ToString("0") + "秒間引き寄せる"
             : (effect == ConsumableEffect.RestoreHp ? "HP" : "MP") + "を" + ConsumableManager.RecoveryAmount(this).ToString("N0") + "回復";
     }
 
@@ -63,12 +62,6 @@ namespace MixMaster.Core
     {
         public List<ConsumableStack> inventory = new List<ConsumableStack>();
         public List<string> shortcuts = new List<string>();
-        // Finite bell time and consumed allocation are committed together with
-        // the inventory. Older saves have no active finite session.
-        public double normalLureAllocatedSeconds;
-        public double normalLureRemainingSeconds;
-        public long normalLureSavedUtcTicks;
-        public long normalLureDeadlineUtcTicks;
         public ConsumableAutoUseRule hpAutoUse = new ConsumableAutoUseRule { itemId = "hp_low" };
         public ConsumableAutoUseRule mpAutoUse = new ConsumableAutoUseRule { itemId = "mp_low" };
     }

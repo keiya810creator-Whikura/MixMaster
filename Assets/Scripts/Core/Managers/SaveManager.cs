@@ -573,9 +573,7 @@ namespace MixMaster.Core
                 if (GetComponent<PlayerManager>()?.CurrentHp == 0L) yield break;
                 MixMaster.World.VillageSpawnPoint spawn =
                     FindFirstObjectByType<MixMaster.World.VillageSpawnPoint>(FindObjectsInactive.Include);
-                // Mandatory startup placement is not an intentional return
-                // to town: preserve the remaining finite bell on relaunch.
-                if (spawn != null && spawn.TryRespawnPlayer(false, preserveNormalLure: true))
+                if (spawn != null && spawn.TryRespawnPlayer())
                 {
                     if (GetComponent<MapManager>()?.HasVisitedMap("MAP_001") != true)
                         MixMaster.UI.MenuTutorialPanelUI.ShowAdventureStart();
