@@ -162,6 +162,7 @@ namespace MixMaster.UI
         }
         private static void ScrollText(ScrollRect scroll, TMP_Text label, string value)
         {
+            label.fontSize = 38f;
             label.text = value; Canvas.ForceUpdateCanvases();
             label.rectTransform.sizeDelta = new Vector2(0, Math.Max(scroll.viewport.rect.height, label.preferredHeight + 40));
             scroll.StopMovement(); scroll.verticalNormalizedPosition = 1;

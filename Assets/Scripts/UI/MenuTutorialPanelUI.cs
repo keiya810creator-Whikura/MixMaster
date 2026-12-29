@@ -123,6 +123,8 @@ namespace MixMaster.UI
 
                 var copy = MenuTutorialContent.Get(visit.id);
                 titleText.text = copy.title;
+                // The scroll body expands to its preferred height; do not shrink instructions to fit.
+                bodyText.fontSize = 42f;
                 bodyText.text = copy.body;
                 gameObject.SetActive(true);
                 SetFieldPaused(visit.id == MenuTutorialId.FirstField);

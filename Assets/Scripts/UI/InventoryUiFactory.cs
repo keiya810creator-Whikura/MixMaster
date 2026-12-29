@@ -118,7 +118,8 @@ namespace MixMaster.UI
             label.fontSize = fontSize;
             label.enableAutoSizing = true;
             label.fontSizeMin = Mathf.Max(14f, fontSize - 7f);
-            label.fontSizeMax = fontSize;
+            label.fontSizeMax = UiTextReadability.TryGetTarget(fontSize, out float readableSize)
+                ? readableSize : fontSize;
             label.color = Color.white;
             label.raycastTarget = false;
             return label;
