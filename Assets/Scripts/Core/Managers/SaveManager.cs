@@ -330,6 +330,8 @@ namespace MixMaster.Core
                 data.monsterAutoSellUntitled = monster.AutoSellUntitled;
                 data.monsterAutoSellIvThreshold = monster.AutoSellIvThreshold;
                 data.monsterAutoSellRequiredStats = monster.AutoSellRequiredStats;
+                data.monsterAutoSellTotalIvEnabled = monster.AutoSellTotalIvEnabled;
+                data.monsterAutoSellTotalIvThreshold = monster.AutoSellTotalIvThreshold;
                 data.monsterAutoSellSkipConfirmation = monster.AutoSellSkipConfirmation;
                 data.monsterAutoSellSpeciesIds = monster.CaptureAutoSellMonsters();
                 data.monsterAutoSellTitleIds = monster.CaptureAutoSellTitles();
@@ -541,6 +543,8 @@ namespace MixMaster.Core
                     data.version >= 7 && data.monsterAutoSellUntitled,
                     data.version >= 7 ? data.monsterAutoSellIvThreshold : 90,
                     data.version >= 7 ? data.monsterAutoSellRequiredStats : 1);
+                monster.SetAutoSellTotalIvSettings(data.monsterAutoSellTotalIvEnabled,
+                    data.monsterAutoSellTotalIvThreshold);
                 monster.SetAutoSellSkipConfirmation(data.monsterAutoSellSkipConfirmation);
                 monster.RestoreAutoSellTargets(data.monsterAutoSellSpeciesIds, data.monsterAutoSellTitleIds);
             }
@@ -569,7 +573,9 @@ namespace MixMaster.Core
                 if (GetComponent<PlayerManager>()?.CurrentHp == 0L) yield break;
                 MixMaster.World.VillageSpawnPoint spawn =
                     FindFirstObjectByType<MixMaster.World.VillageSpawnPoint>(FindObjectsInactive.Include);
-                if (spawn != null && spawn.TryRespawnPlayer())
+                // Mandatory startup placement is not an intentional return
+                // to town: preserve the remaining finite bell on relaunch.
+                if (spawn != null && spawn.TryRespawnPlayer(false, preserveNormalLure: true))
                 {
                     if (GetComponent<MapManager>()?.HasVisitedMap("MAP_001") != true)
                         MixMaster.UI.MenuTutorialPanelUI.ShowAdventureStart();

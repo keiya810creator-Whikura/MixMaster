@@ -48,6 +48,8 @@ namespace MixMaster.UI
         private MonsterManager monsters;
         private bool monsterMode;
         private bool dirty;
+        private Button totalIvButton;
+        private AutoSellIvTotalPicker totalIvPicker;
 
         public static InventoryAutoSellDialog Ensure(Transform parent)
         {
@@ -152,6 +154,7 @@ namespace MixMaster.UI
             }
             monsterMode = true;
             dirty = false;
+            EnsureTotalIvControls();
             Refresh();
             gameObject.SetActive(true);
             transform.SetAsLastSibling();
@@ -175,13 +178,28 @@ namespace MixMaster.UI
                 ruleText.text = "個体値 " + monsters.AutoSellIvThreshold +
                     " 以上のステータスが";
                 noticeText.text = monsters.AutoSellRequiredStats +
-                    " か所以上ある個体を残します。\n" +
-                    $"称号なしONは個体値より優先。図鑑指定（種族{monsters.AutoSellMonsterCount}／称号{monsters.AutoSellTitleCount}）は通常設定より優先し、OFFでも売却。\n" +
-                    "※ 新規入手のみ。編成・お気に入り・ロック、確定入手などは保護。";
+                    " か所以上を満たさない個体は売却。\n" +
+                    "合計条件ONなら、満たしていても指定合計以下を売却します。\n" +
+                    $"称号なしONは個体値より優先。図鑑指定（種族{monsters.AutoSellMonsterCount}／称号{monsters.AutoSellTitleCount}）は通常OFFでも売却。\n" +
+                    "※ 新規入手のみ。編成・お気に入り・ロック・確定入手などは保護。";
+                if (totalIvButton != null)
+                {
+                    totalIvButton.gameObject.SetActive(true);
+                    var label = totalIvButton.GetComponentInChildren<TMP_Text>(true);
+                    label.text = monsters.AutoSellTotalIvEnabled
+                        ? $"個体値合計 {monsters.AutoSellTotalIvThreshold:N0} / 1,100 以下（ON・変更）"
+                        : "個体値合計による売却（OFF・変更）";
+                    if (monsters.AutoSellTotalIvEnabled && !monsters.AutoSellEnabled)
+                        label.text += " ※通常OFF";
+                    totalIvButton.GetComponent<Image>().color = monsters.AutoSellTotalIvEnabled
+                        ? new Color(.18f, .46f, .36f) : new Color(.23f, .34f, .42f);
+                }
             }
             else if (!monsterMode && equipment != null)
             {
                 heading.text = "装備自動売却設定";
+                if (totalIvButton != null) totalIvButton.gameObject.SetActive(false);
+                totalIvPicker?.Hide();
                 var enabledLabel = enabledToggle.GetComponentInChildren<TMP_Text>(true);
                 if (enabledLabel != null) enabledLabel.text = "通常の自動売却を利用する";
                 enabledToggle.SetIsOnWithoutNotify(equipment.AutoSellEnabled);
@@ -196,6 +214,44 @@ namespace MixMaster.UI
                     $"図鑑指定（{equipment.AutoSellEquipmentCount}種）は通常条件より優先し、OFFでも売却。\n" +
                     "※ 新規入手のみ。装備中・お気に入り・ロック・初期配布は保護。";
             }
+        }
+
+        private void EnsureTotalIvControls()
+        {
+            if (totalIvButton != null || noticeText == null) return;
+            Transform card = noticeText.transform.parent;
+            totalIvButton = InventoryUiFactory.Button(card, "TotalIvRule",
+                "個体値合計による売却（OFF・変更）", new Vector2(24f, -906f),
+                new Vector2(872f, 90f));
+            totalIvButton.transform.SetSiblingIndex(noticeText.transform.GetSiblingIndex() + 1);
+            if (card.GetComponent<VerticalLayoutGroup>() != null)
+                AddLayout(totalIvButton.gameObject, 84f, 1f);
+            else
+            {
+                // Authored AutoSellSettings prefab: notice ends at y=890,
+                // close button starts at y=1020; place the new control here.
+                var rect = (RectTransform)totalIvButton.transform;
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(1f, 1f);
+                rect.offsetMin = new Vector2(24f, -996f);
+                rect.offsetMax = new Vector2(-24f, -906f);
+            }
+            var label = totalIvButton.GetComponentInChildren<TMP_Text>(true);
+            MonsterInventoryLayout.Style(label, 30f, TextAlignmentOptions.Center);
+            MonsterInventoryLayout.Stretch(label.rectTransform, 10f, 6f, 10f, 6f);
+            totalIvPicker = new AutoSellIvTotalPicker(transform);
+            totalIvButton.onClick.AddListener(() =>
+            {
+                if (!monsterMode || monsters == null) return;
+                totalIvPicker.Show(monsters.AutoSellTotalIvEnabled, monsters.AutoSellTotalIvThreshold,
+                    (enabled, threshold) =>
+                    {
+                        if (!monsterMode || monsters == null) return;
+                        monsters.SetAutoSellTotalIvSettings(enabled, threshold);
+                        dirty = true;
+                        Refresh();
+                    });
+            });
         }
 
         private void SetEnabled(bool enabled)
@@ -259,12 +315,14 @@ namespace MixMaster.UI
 
         public void Close()
         {
+            totalIvPicker?.Hide();
             FlushSave();
             gameObject.SetActive(false);
         }
 
         private void OnDisable()
         {
+            totalIvPicker?.Hide();
             // Also save when the whole inventory is closed without using
             // this dialog's own Close button.
             FlushSave();

@@ -60,10 +60,21 @@ namespace MixMaster.UI
                 LayoutWidePanel();
         }
         private int lastCooldown = -1;
+        private int lastLureSeconds = -1;
+        private bool lastLureTown, lastLurePermanent;
         private void Update()
         {
             if (manager == null) { Connect(); Refresh(); return; }
-            if (!shopMode && Mathf.CeilToInt(manager.RecoveryCooldownRemaining) != lastCooldown) Refresh();
+            if (shopMode) return;
+            if (Mathf.CeilToInt(manager.RecoveryCooldownRemaining) != lastCooldown) { Refresh(); return; }
+            int seconds = Mathf.CeilToInt(manager.LureSecondsRemaining);
+            bool town = manager.NormalLureInTown, permanent = manager.PermanentLureActive;
+            if (seconds == lastLureSeconds && town == lastLureTown && permanent == lastLurePermanent) return;
+            bool resized = (seconds > 0) != (lastLureSeconds > 0) || town != lastLureTown || permanent != lastLurePermanent;
+            lastLureSeconds = seconds; lastLureTown = town; lastLurePermanent = permanent;
+            foreach (var row in rows)
+                if (row != null && row.gameObject.activeSelf) row.RefreshLureState(manager);
+            if (resized) LayoutWidePanel();
         }
         private void OnDisable()
         {
@@ -107,6 +118,9 @@ namespace MixMaster.UI
         public void Refresh()
         {
             lastCooldown = manager != null ? Mathf.CeilToInt(manager.RecoveryCooldownRemaining) : 0;
+            lastLureSeconds = manager != null ? Mathf.CeilToInt(manager.LureSecondsRemaining) : 0;
+            lastLureTown = manager != null && manager.NormalLureInTown;
+            lastLurePermanent = manager != null && manager.PermanentLureActive;
             if (goldText != null) goldText.text = "所持ゴールド " + (game != null ? game.Gold : 0L).ToString("N0") + " G";
             if (manager == null || manager.Catalog == null || manager.Catalog.items == null || rowsRoot == null || rowPrefab == null)
             {
@@ -126,6 +140,7 @@ namespace MixMaster.UI
                     game.Gold >= price * amount && manager.Quantity(id) <= long.MaxValue - amount;
                 row.Bind(item, manager.UsableQuantity(item), shopMode, amount, canBuy,
                     () => Act(id), () => Select(id), shopMode ? 0f : manager.CooldownRemaining(id));
+                row.RefreshLureState(manager);
             }
             for (int i = index; i < rows.Count; i++) rows[i].gameObject.SetActive(false);
             if (hpAutoUse != null) hpAutoUse.Bind(manager);
