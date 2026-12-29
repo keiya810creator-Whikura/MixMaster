@@ -12,12 +12,12 @@ namespace MixMaster.UI
     {
         internal readonly struct Entry
         {
-            public readonly string Id, Name, Details, LearnLabel, EnhanceLabel, EnhanceTenLabel, EnhanceMaxLabel;
+            public readonly string Id, Name, Summary, Details, LearnLabel, EnhanceLabel, EnhanceTenLabel, EnhanceMaxLabel;
             public readonly bool Learned, Favorite, CanLearn, CanEnhance, Passive;
-            public Entry(string id, string name, string details, string learnLabel, string enhanceLabel,
+            public Entry(string id, string name, string summary, string details, string learnLabel, string enhanceLabel,
                 string enhanceTenLabel, string enhanceMaxLabel, bool learned, bool favorite, bool canLearn, bool canEnhance, bool passive)
             {
-                Id = id; Name = name; Details = details; LearnLabel = learnLabel; EnhanceLabel = enhanceLabel;
+                Id = id; Name = name; Summary = summary; Details = details; LearnLabel = learnLabel; EnhanceLabel = enhanceLabel;
                 EnhanceTenLabel = enhanceTenLabel; EnhanceMaxLabel = enhanceMaxLabel;
                 Learned = learned; Favorite = favorite; CanLearn = canLearn; CanEnhance = canEnhance; Passive = passive;
             }
@@ -30,7 +30,11 @@ namespace MixMaster.UI
             public Button Learn, Favorite, Enhance, EnhanceTen, EnhanceMax;
             public TMP_Text FavoriteLabel;
             public HoldToUpgradeButton HoldOne, HoldTen;
-            public string Id, OwnerId, FullDetails;
+            public string Id, OwnerId, FullDetails, DisplayName, Summary;
+            public Button Select, CompactExpand;
+            public TMP_Text CompactExpandLabel;
+            public LayoutElement HeaderSize;
+            public bool Learned;
             public Button Expand;
             public TMP_Text ExpandLabel;
             public bool Expanded;
@@ -40,12 +44,12 @@ namespace MixMaster.UI
         private readonly GameObject root;
         private readonly ScrollRect scroll;
         private readonly RectTransform content;
-        private readonly Toggle learnedOnly, favoriteOnly;
+        private readonly Toggle learnedOnly, favoriteOnly, compact;
         private readonly CatalogueSegments categoryTabs;
         private readonly TMP_Text owner, notice, empty;
         private readonly TMP_FontAsset font;
         private readonly List<Row> rows = new List<Row>();
-        private readonly Action<string, string> learn, toggleFavorite;
+        private readonly Action<string, string> learn, toggleFavorite, select;
         private readonly Func<string, string, int, bool, bool> enhance;
         private readonly Action saveEnhancements;
         public bool IsOpen => root.activeSelf;
@@ -54,11 +58,12 @@ namespace MixMaster.UI
         public int Category => categoryTabs.Value;
 
         public SkillListPanel(RectTransform parent, TMP_FontAsset font, Action refilter, Action<string, string> learn,
-            Action<string, string> toggleFavorite, Func<string, string, int, bool, bool> enhance, Action saveEnhancements)
+            Action<string, string> toggleFavorite, Action<string, string> select, Func<string, string, int, bool, bool> enhance, Action saveEnhancements)
         {
             this.font = font;
             this.learn = learn;
             this.toggleFavorite = toggleFavorite;
+            this.select = select;
             this.enhance = enhance;
             this.saveEnhancements = saveEnhancements;
             var shell = CreateImage(parent, "SkillList", new Color(.04f, .065f, .10f, 1f));
@@ -78,8 +83,10 @@ namespace MixMaster.UI
             owner.overflowMode = TextOverflowModes.Ellipsis;
             learnedOnly = MakeFilter(shell, "LearnedOnly", "習得済みのみ", font);
             favoriteOnly = MakeFilter(shell, "FavoriteOnly", "お気に入りのみ", font);
-            Place((RectTransform)learnedOnly.transform, new Vector2(0, 1), new Vector2(.5f, 1), 24, -184, -6, -132);
-            Place((RectTransform)favoriteOnly.transform, new Vector2(.5f, 1), Vector2.one, 6, -184, -24, -132);
+            compact = MakeFilter(shell, "Compact", "簡易表示", font);
+            Place((RectTransform)learnedOnly.transform, new Vector2(0, 1), new Vector2(.36f, 1), 24, -184, -4, -132);
+            Place((RectTransform)favoriteOnly.transform, new Vector2(.36f, 1), new Vector2(.72f, 1), 4, -184, -4, -132);
+            Place((RectTransform)compact.transform, new Vector2(.72f, 1), Vector2.one, 4, -184, -24, -132);
             void Refilter(bool _)
             {
                 GameAudio.Play(SoundCue.Confirm);
@@ -89,6 +96,11 @@ namespace MixMaster.UI
             }
             learnedOnly.onValueChanged.AddListener(Refilter);
             favoriteOnly.onValueChanged.AddListener(Refilter);
+            compact.onValueChanged.AddListener(_ =>
+            {
+                foreach (var row in rows) { row.CancelHolds(); row.Expanded = false; }
+                Refilter(true);
+            });
             categoryTabs = new CatalogueSegments(shell, "SkillCategoryTabs", font,
                 new[] { "すべて", "アクティブ", "パッシブ" }, () => Refilter(true));
             Place(categoryTabs.Rect, new Vector2(0, 1), Vector2.one, 24, -244, -24, -190);
@@ -158,7 +170,9 @@ namespace MixMaster.UI
                 if (row.OwnerId != ownerId || row.Id != entry.Id) { row.CancelHolds(); row.Expanded = false; }
                 row.OwnerId = ownerId;
                 row.Id = entry.Id;
-                row.Name.text = entry.Name;
+                row.DisplayName = entry.Name;
+                row.Summary = entry.Summary;
+                row.Learned = entry.Learned;
                 row.FavoriteLabel.text = entry.Favorite ? "★" : "☆";
                 row.FavoriteLabel.color = entry.Favorite ? new Color(1f, .81f, .24f, 1f) : new Color(.82f, .87f, .94f, 1f);
                 row.FullDetails = entry.Details;
@@ -194,7 +208,8 @@ namespace MixMaster.UI
             Column(card, new RectOffset(14, 14, 10, 12), 6);
             var row = new Row { Root = card.gameObject };
             var header = Rect(card, "Header");
-            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 140;
+            row.HeaderSize = header.gameObject.AddComponent<LayoutElement>();
+            row.HeaderSize.preferredHeight = 140;
             row.Name = Label(header, "SkillName", "", 28);
             row.Name.textWrappingMode = TextWrappingModes.Normal;
             row.Name.enableAutoSizing = true;
@@ -216,6 +231,15 @@ namespace MixMaster.UI
             Place((RectTransform)row.Learn.transform, new Vector2(.73f, .5f), Vector2.one, 0, 3, 0, 0);
             row.LearnLabel = row.Learn.GetComponentInChildren<TMP_Text>(true);
             row.Learn.onClick.AddListener(() => { if (IsOpen && row.Learn.interactable) learn(row.OwnerId, row.Id); });
+            row.Select = MakeButton(header, "SelectSkillForSettings", "設定");
+            row.Select.onClick.AddListener(() =>
+            {
+                if (IsOpen && row.Root.activeInHierarchy && row.Learned)
+                    select?.Invoke(row.OwnerId, row.Id);
+            });
+            row.CompactExpand = MakeButton(header, "CompactDetails", "詳細");
+            row.CompactExpandLabel = row.CompactExpand.GetComponentInChildren<TMP_Text>(true);
+            row.CompactExpand.onClick.AddListener(() => ToggleDetails(row));
             // Three full-width segments directly below the Learn button/name.
             row.Enhance = MakeButton(header, "Enhance", "＋1");
             Place((RectTransform)row.Enhance.transform, new Vector2(0, 0), new Vector2(1f / 3f, .5f), 0, 0, -4, -3);
@@ -244,24 +268,45 @@ namespace MixMaster.UI
             row.Expand.gameObject.AddComponent<LayoutElement>().preferredHeight = 60;
             row.ExpandLabel = row.Expand.GetComponentInChildren<TMP_Text>(true);
             InventoryTextStyle.Fixed(row.ExpandLabel, 30);
-            row.Expand.onClick.AddListener(() =>
-            {
-                if (!IsOpen || !row.Root.activeInHierarchy) return;
-                row.Expanded = !row.Expanded;
-                UpdateRowDetails(row);
-                LayoutRebuilder.MarkLayoutForRebuild(content);
-            });
+            row.Expand.onClick.AddListener(() => ToggleDetails(row));
             rows.Add(row);
             return row;
         }
 
-        private static void UpdateRowDetails(Row row)
+        private void ToggleDetails(Row row)
         {
+            if (!IsOpen || !row.Root.activeInHierarchy) return;
+            row.CancelHolds();
+            row.Expanded = !row.Expanded;
+            UpdateRowDetails(row);
+            LayoutRebuilder.MarkLayoutForRebuild(content);
+        }
+
+        private void UpdateRowDetails(Row row)
+        {
+            bool small = compact.isOn;
+            bool ups = !small || row.Expanded;
+            row.HeaderSize.preferredHeight = ups ? 140f : 70f;
+            float bottom = ups ? .5f : 0f;
+            row.Name.text = small ? row.DisplayName + "\n" + row.Summary : row.DisplayName;
+            Place(row.Name.rectTransform, new Vector2(.13f, bottom), new Vector2(small ? .55f : .73f, 1), 5, 0, -8, 0);
+            Place((RectTransform)row.Favorite.transform, new Vector2(0, bottom), new Vector2(.13f, 1), 0, 3, -4, 0);
+            Place((RectTransform)row.Learn.transform, new Vector2(small ? .55f : .73f, bottom), new Vector2(small ? .72f : 1f, 1), 0, 3, small ? -3 : 0, 0);
+            Place((RectTransform)row.Select.transform, new Vector2(.72f, bottom), new Vector2(.86f, 1), 3, 3, -3, 0);
+            Place((RectTransform)row.CompactExpand.transform, new Vector2(.86f, bottom), Vector2.one, 3, 3, 0, 0);
+            row.Select.gameObject.SetActive(small);
+            row.Select.interactable = row.Learned;
+            row.CompactExpand.gameObject.SetActive(small);
+            row.CompactExpandLabel.text = row.Expanded ? "閉じる" : "詳細";
+            row.Enhance.gameObject.SetActive(ups);
+            row.EnhanceTen.gameObject.SetActive(ups);
+            row.EnhanceMax.gameObject.SetActive(ups);
             string overviewText = SkillSectionText.Overview(row.FullDetails);
             bool hasDetails = overviewText.Length < (row.FullDetails?.Length ?? 0);
-            row.Expand.gameObject.SetActive(hasDetails);
+            row.Expand.gameObject.SetActive(!small && hasDetails);
             row.ExpandLabel.text = row.Expanded ? "▼ 詳細を閉じる" : "▶ 詳細を表示";
-            row.Details.text = row.Expanded && hasDetails ? row.FullDetails : overviewText;
+            row.Details.gameObject.SetActive(ups);
+            if (ups) row.Details.text = row.Expanded ? row.FullDetails : overviewText;
         }
 
         private static TMP_Text UpgradeLabel(Button button)

@@ -435,7 +435,7 @@ namespace MixMaster.UI
             if (!BindManager() || Owner == null) return;
             skillList ??= new SkillListPanel(settingsWindow, details.font,
                 () => RefreshSkillList(force: true, resetScroll: true),
-                ApplyListLearn, ApplyListFavorite, ApplyListEnhance, () => manager?.FlushEnhancementSave());
+                ApplyListLearn, ApplyListFavorite, SelectListSkill, ApplyListEnhance, () => manager?.FlushEnhancementSave());
             renderedList = default;
             GameAudio.Play(SoundCue.Confirm);
             skillList.Open();
@@ -490,12 +490,41 @@ namespace MixMaster.UI
                     (rank >= maximum ? "（上限）" : string.Empty) : "習得済み") :
                     "未習得" + (level < skill.requiredLevel ? "（Lv不足）" : points < skill.skillPointCost ? "（SP不足）" : "");
                 string detailsText = requirement + "\n" + EncyclopediaContent.SkillDetails(skill, element, rank, stats);
-                listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, enhanceLabel,
+                listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, requirement, detailsText, button, enhanceLabel,
                     tenLabel, maxLabel, learned, favorite, canLearn, max > 0, skill.category == SkillCategory.Passive));
             }
             string name = owner.IsPlayer ? "主人公" : record == null ? owner.Name :
                 DescribeOwner(record, MonsterCatalogSO.Load()).Name;
             skillList.Render(id, name + "　所持SP " + points.ToString("N0", CultureInfo.InvariantCulture), listEntries, resetScroll);
+        }
+
+        // Jump into the existing slot settings; never save or overwrite a slot
+        // automatically. The player still chooses the trigger and presses 設定.
+        private void SelectListSkill(string boundOwnerId, string skillId)
+        {
+            var owner = Owner;
+            if (skillList?.IsOpen != true || owner == null || owner.OwnerId != boundOwnerId ||
+                manager == null || !manager.Learned(owner.OwnerId, skillId)) return;
+            if (!availableOptions.Exists(skill => skill.skillId == skillId)) return;
+            int index = options.FindIndex(skill => skill.skillId == skillId);
+            if (index < 0)
+            {
+                // Clear only filters that actually exclude this selected skill.
+                var skill = availableOptions.Find(item => item.skillId == skillId);
+                if (favoriteOnly != null && favoriteOnly.isOn && !manager.IsFavorite(skillId))
+                    favoriteOnly.SetIsOnWithoutNotify(false);
+                if (!CatalogueCategoryRules.MatchesSkill(skillCategoryTabs?.Value ?? 0, skill.category == SkillCategory.Passive))
+                    skillCategoryTabs?.SetValueWithoutNotify(0);
+                RefreshSkillDropdown();
+                index = options.FindIndex(item => item.skillId == skillId);
+            }
+            if (index < 0) return;
+            skillList.Close();
+            skillDropdown.SetValueWithoutNotify(index);
+            skillDropdown.RefreshShownValue();
+            RefreshDetails();
+            GameAudio.Play(SoundCue.Confirm);
+            message.text = "スキルを選択しました。登録枠・条件を確認して保存してください。";
         }
 
         private void ApplyListFavorite(string boundOwnerId, string skillId)

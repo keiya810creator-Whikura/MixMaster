@@ -52,6 +52,12 @@ namespace MixMaster.UI
             Refresh();
         }
 
+        public void SetValueWithoutNotify(int value)
+        {
+            Value = Mathf.Clamp(value, 0, buttons.Length - 1);
+            Refresh();
+        }
+
         private void Refresh()
         {
             for (int i = 0; i < buttons.Length; i++)

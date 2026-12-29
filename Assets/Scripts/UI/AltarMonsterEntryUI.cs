@@ -36,6 +36,7 @@ namespace MixMaster.UI
         private MaterialInventoryManager inventoryManager;
         private SpawnManager spawnManager;
         private FacilityAccordionCard card;
+        private Button spawnMaxButton, dropMaxButton;
 
         public void Bind(
             string currentMapId,
@@ -89,6 +90,8 @@ namespace MixMaster.UI
             FacilityAccordionCard.MoveText(card.Body, dropValueText, 34f);
             FacilityAccordionCard.MoveText(card.Body, dropCostText, 32f);
             FacilityAccordionCard.MoveButton(card.Body, dropUpgradeButton, 72f, 32f, "獲得率強化（長押し可）");
+            spawnMaxButton = MaxUpgradeButton.Beside(spawnUpgradeButton, () => UpgradeMaximum(true));
+            dropMaxButton = MaxUpgradeButton.Beside(dropUpgradeButton, () => UpgradeMaximum(false));
             card.HideUnusedOriginals();
         }
 
@@ -129,6 +132,7 @@ namespace MixMaster.UI
                 record,
                 material,
                 owned);
+            UpdateMaximum(record, material, owned);
 
             if (card != null)
             {
@@ -338,121 +342,44 @@ namespace MixMaster.UI
             }
         }
 
-        private bool TryUpgradeSpawn()
+        private void UpdateMaximum(AltarProgressRecord record, MaterialSO material, long owned)
         {
-            if (!CanUpgrade(
-                    true,
-                    out AltarProgressRecord record,
-                    out MaterialSO material,
-                    out long cost))
+            int countSpawn = 0, countDrop = 0;
+            long spawnCost = 0L, dropCost = 0L;
+            if (material != null)
             {
-                return false;
+                countSpawn = UpgradeBatchBudget.AffordableLevels(Mathf.Clamp(record.spawnEfficiencyLevel, 0, AltarBalance.SpawnEfficiencyMaxLevel),
+                    AltarBalance.SpawnEfficiencyMaxLevel, owned, AltarBalance.GetUpgradeCost, out spawnCost);
+                countDrop = UpgradeBatchBudget.AffordableLevels(Mathf.Clamp(record.dropRateLevel, 0, AltarBalance.MonsterDropRateMaxLevel),
+                    AltarBalance.MonsterDropRateMaxLevel, owned, AltarBalance.GetRecruitmentUpgradeCost, out dropCost);
             }
-
-            if (!inventoryManager.TryConsume(
-                    material,
-                    cost))
-            {
-                return false;
-            }
-
-            altarManager.DonateMaterial(
-                mapId,
-                monster.monsterId,
-                cost);
-
-            altarManager.SetSpawnEfficiencyLevel(
-                mapId,
-                monster.monsterId,
-                record.spawnEfficiencyLevel + 1);
-
-            Refresh();
-            return true;
+            MaxUpgradeButton.Set(spawnMaxButton, countSpawn, "素材 ×" + spawnCost.ToString("N0"));
+            MaxUpgradeButton.Set(dropMaxButton, countDrop, "素材 ×" + dropCost.ToString("N0"));
         }
 
-        private bool TryUpgradeDrop()
+        private bool TryUpgradeSpawn() => Upgrade(false, true) > 0;
+        private bool TryUpgradeDrop() => Upgrade(false, false) > 0;
+
+        private int Upgrade(bool maximum, bool spawn)
         {
-            if (!CanUpgrade(
-                    false,
-                    out AltarProgressRecord record,
-                    out MaterialSO material,
-                    out long cost))
-            {
-                return false;
-            }
-
-            if (!inventoryManager.TryConsume(
-                    material,
-                    cost))
-            {
-                return false;
-            }
-
-            altarManager.DonateMaterial(
-                mapId,
-                monster.monsterId,
-                cost);
-
-            altarManager.SetDropRateLevel(
-                mapId,
-                monster.monsterId,
-                record.dropRateLevel + 1);
-
+            if (!isActiveAndEnabled || monster == null || altarManager == null || inventoryManager == null)
+                return 0;
+            int count = altarManager.TryUpgradeMonster(mapId, monster, spawn, inventoryManager, maximum);
             Refresh();
-            return true;
+            return count;
+        }
+
+        private void UpgradeMaximum(bool spawn)
+        {
+            if (Upgrade(true, spawn) <= 0) return;
+            GameAudio.Play(SoundCue.Confirm);
+            SaveUpgradeProgress();
         }
 
         private void SaveUpgradeProgress()
         {
             SaveManager save = FindFirstObjectByType<SaveManager>();
             save?.SaveGame();
-        }
-
-        private bool CanUpgrade(
-            bool spawn,
-            out AltarProgressRecord record,
-            out MaterialSO material,
-            out long cost)
-        {
-            record = null;
-            material = null;
-            cost = 0L;
-
-            if (monster == null ||
-                altarManager == null ||
-                inventoryManager == null)
-            {
-                return false;
-            }
-
-            material =
-                monster.uniqueMaterial;
-
-            if (material == null)
-                return false;
-
-            record =
-                altarManager.GetOrCreateMonster(
-                    mapId,
-                    monster.monsterId);
-
-            int level =
-                spawn
-                    ? record.spawnEfficiencyLevel
-                    : record.dropRateLevel;
-
-            int maxLevel =
-                spawn
-                    ? AltarBalance.SpawnEfficiencyMaxLevel
-                    : AltarBalance.MonsterDropRateMaxLevel;
-
-            if (level >= maxLevel)
-                return false;
-
-            cost = spawn ? AltarBalance.GetUpgradeCost(level)
-                : AltarBalance.GetRecruitmentUpgradeCost(level);
-
-            return inventoryManager.GetAmount(material) >= cost;
         }
 
         private void SetButtonsInteractable(
@@ -464,6 +391,8 @@ namespace MixMaster.UI
 
             if (dropUpgradeButton != null)
                 dropUpgradeButton.interactable = drop;
+            if (!spawn) MaxUpgradeButton.Set(spawnMaxButton, 0, "");
+            if (!drop) MaxUpgradeButton.Set(dropMaxButton, 0, "");
         }
 
         public void SetMonsterIcon(Image value) => monsterIcon = value;
