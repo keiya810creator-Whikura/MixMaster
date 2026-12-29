@@ -773,6 +773,14 @@ namespace MixMaster.UI
             RefreshFarmHint();
         }
 
+        // Notebook borrows this exact view while this inventory stays closed.
+        internal OwnedMonsterDetailUI ResolveDetailPanel()
+        {
+            if (detailPanel == null)
+                detailPanel = GetComponentInChildren<OwnedMonsterDetailUI>(true);
+            return detailPanel;
+        }
+
         public void OpenDetail(OwnedMonsterRecord record)
         {
             if (record == null)
@@ -780,12 +788,7 @@ namespace MixMaster.UI
 
             CacheReferences();
 
-            if (detailPanel == null)
-            {
-                detailPanel = GetComponentInChildren<OwnedMonsterDetailUI>(true);
-            }
-
-            if (detailPanel == null)
+            if (ResolveDetailPanel() == null)
             {
                 Debug.LogWarning(
                     "[OwnedMonsterListUI] 詳細パネルが未接続です。" +

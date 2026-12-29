@@ -83,3 +83,10 @@ MonoBehaviour:
     recoveryAmount: 0
     durationSeconds: 60
     purchasePrice: -1
+  - itemId: selection_notebook
+    displayName: "厳選ノート"
+    icon: {fileID: 0}
+    effect: 6
+    recoveryAmount: 0
+    durationSeconds: 60
+    purchasePrice: -1

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace MixMaster.Core
 {
-    public enum ConsumableEffect { RestoreHp, RestoreMp, MonsterLure, ReturnToTown, PermanentMonsterLure, PermanentReturnToTown }
+    public enum ConsumableEffect { RestoreHp, RestoreMp, MonsterLure, ReturnToTown, PermanentMonsterLure, PermanentReturnToTown, SelectionNotebook }
 
     [Serializable]
     public sealed class ConsumableDefinition
@@ -17,8 +17,11 @@ namespace MixMaster.Core
         [Min(0.1f)] public float durationSeconds = 60f;
         [Tooltip("-1: 価格未設定で販売停止。0以上で販売します。")]
         [Min(-1)] public long purchasePrice = -1;
-        public bool IsUnlimited => effect == ConsumableEffect.PermanentMonsterLure || effect == ConsumableEffect.PermanentReturnToTown;
-        public string Description => effect == ConsumableEffect.PermanentMonsterLure
+        public bool IsFreeKeyItem => effect == ConsumableEffect.SelectionNotebook;
+        public bool IsUnlimited => IsFreeKeyItem || effect == ConsumableEffect.PermanentMonsterLure || effect == ConsumableEffect.PermanentReturnToTown;
+        public string Description => IsFreeKeyItem
+            ? "直近の所持中の獲得モンスターの個体値・合計を確認。何度でも使用できる"
+            : effect == ConsumableEffect.PermanentMonsterLure
             ? "オンの間、敵を引き寄せる。使用またはショートカットで切替"
             : effect == ConsumableEffect.PermanentReturnToTown
             ? "何度でも街へ帰還できる。ダンジョン探索中は探索を終了する"
