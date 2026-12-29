@@ -299,9 +299,7 @@ namespace MixMaster.Monsters
                     GetAttackSlotTolerance()))
                 follower.StopCombatMovement();
 
-            // Actual movement controls the single-sprite facing until a strike.
-            if (!follower.IsMoving || attackGauge >= 1f)
-                follower.FaceDirection(toTarget);
+            follower.FaceDirection(toTarget);
 
             if (attackGauge < 1f)
                 return;
