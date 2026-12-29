@@ -815,7 +815,7 @@ namespace MixMaster.UI
             heading = Label(Place(card, "Heading", .03f, .93f, .78f, .99f),
                 "", 52f, TextAlignmentOptions.MidlineLeft);
             var close = ActionButton(Place(card, "Close", .81f, .939f, .97f, .985f), "閉じる");
-            close.onClick.AddListener(() => router?.CloseAll());
+            EdgeBackNavigation.Bind(close, transform).onClick.AddListener(() => router?.CloseAll());
             progress = Label(Place(card, "Progress", .03f, .843f, .97f, .927f),
                 "", 35f, TextAlignmentOptions.MidlineLeft);
             progress.color = MutedColor;
@@ -847,7 +847,7 @@ namespace MixMaster.UI
             status = Label(Place(card, "Status", .035f, .082f, .965f, .129f), "", 31f);
             status.color = AccentColor;
             back = ActionButton(Place(card, "Back", .035f, .025f, .33f, .076f), "地域一覧");
-            back.onClick.AddListener(Back);
+            EdgeBackNavigation.Bind(back, transform, 10).onClick.AddListener(Back);
             collectionMode = ActionButton(Place(card, "CollectionMode", .58f, .025f, .965f, .076f), "装備納品へ");
             collectionModeLabel = collectionMode.GetComponentInChildren<TMP_Text>(true);
             collectionMode.onClick.AddListener(() =>

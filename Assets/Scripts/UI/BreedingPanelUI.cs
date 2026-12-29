@@ -328,12 +328,12 @@ namespace MixMaster.UI
             individualValuesToggle.onValueChanged.AddListener(ChangeIvDisplay);
             previewButton.onClick.AddListener(Preview);
             breedButton.onClick.AddListener(OpenConfirmation);
-            closeButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             previousPageButton.onClick.AddListener(PreviousPage);
             nextPageButton.onClick.AddListener(NextPage);
             confirmButton.onClick.AddListener(Confirm);
             if (confirmAdButton != null) confirmAdButton.onClick.AddListener(ConfirmWithAd);
-            cancelButton.onClick.AddListener(CancelConfirmation);
+            EdgeBackNavigation.Bind(cancelButton, transform, 30).onClick.AddListener(CancelConfirmation);
             materialAPlusButton.onClick.AddListener(AddMaterialA);
             materialAMinusButton.onClick.AddListener(RemoveMaterialA);
             materialBPlusButton.onClick.AddListener(AddMaterialB);
@@ -1848,7 +1848,7 @@ namespace MixMaster.UI
             }
 
             flowBack = ActionButton(flowActions.transform, "BackToParents", "親を選び直す", 76f);
-            flowBack.onClick.AddListener(() =>
+            EdgeBackNavigation.Bind(flowBack, transform, 10).onClick.AddListener(() =>
             {
                 SetFlowStep(1);
                 RefreshAll();

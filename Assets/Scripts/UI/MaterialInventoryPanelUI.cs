@@ -37,7 +37,7 @@ namespace MixMaster.UI
         private float quantityFont = MaterialFontSize, quantityHeight = 52f;
         private bool largeLayoutReady;
 
-        private void Awake() { if (backButton != null) backButton.onClick.AddListener(Back); }
+        private void Awake() { if (backButton != null) EdgeBackNavigation.Bind(backButton, transform, 10).onClick.AddListener(Back); }
         private void Start() { if (!opened) gameObject.SetActive(false); }
         private void OnDestroy() { if (backButton != null) backButton.onClick.RemoveListener(Back); }
         private void OnDisable() { Unsubscribe(); opened = false; }

@@ -39,7 +39,7 @@ namespace MixMaster.UI
         }
         private void Awake()
         {
-            if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (closeButton != null) EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             if (purchaseQuantityDropdown != null)
             {
                 purchaseQuantityDropdown.ClearOptions();

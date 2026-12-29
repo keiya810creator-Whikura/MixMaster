@@ -30,7 +30,7 @@ namespace MixMaster.UI
         {
             if (bound || closeButton == null) return;
             bound = true;
-            closeButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             enabledToggle.onValueChanged.AddListener(SetEnabled);
             untitledToggle.onValueChanged.AddListener(SetUntitled);
             for (int i = 0; i < thresholdButtons.Length; i++)
@@ -120,7 +120,7 @@ namespace MixMaster.UI
                 card.transform, "CloseAutoSell", "設定を閉じる",
                 Vector2.zero, new Vector2(400f, 64f));
             AddLayout(close.gameObject, 64f, 0f);
-            close.onClick.AddListener(view.Close);
+            EdgeBackNavigation.Bind(close, view.transform).onClick.AddListener(view.Close);
 
             backdrop.SetActive(false);
             return view;

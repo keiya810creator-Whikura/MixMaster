@@ -42,7 +42,7 @@ namespace MixMaster.UI
 
         private void Awake()
         {
-            closeButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             for (int i = 0; i < presetButtons.Length; i++)
             {
                 int index = i;

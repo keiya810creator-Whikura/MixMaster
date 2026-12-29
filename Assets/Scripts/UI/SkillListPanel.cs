@@ -75,7 +75,7 @@ namespace MixMaster.UI
             Place(title.rectTransform, new Vector2(0, 1), new Vector2(.70f, 1), 24, -75, 0, -16);
             var close = MakeButton(shell, "Close", "閉じる");
             Place((RectTransform)close.transform, new Vector2(.74f, 1), Vector2.one, 0, -75, -24, -16);
-            close.onClick.AddListener(() => { GameAudio.Play(SoundCue.Back); Close(); });
+            EdgeBackNavigation.Bind(close, root.transform).onClick.AddListener(() => { GameAudio.Play(SoundCue.Back); Close(); });
 
             owner = Label(shell, "Owner", "", 23);
             Place(owner.rectTransform, new Vector2(0, 1), Vector2.one, 24, -128, -24, -82);

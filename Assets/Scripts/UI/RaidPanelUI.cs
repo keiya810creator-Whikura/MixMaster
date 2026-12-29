@@ -51,7 +51,7 @@ namespace MixMaster.UI
             previous.onClick.AddListener(() => { tier--; RefreshReception(); });
             next.onClick.AddListener(() => { tier++; RefreshReception(); });
             start.onClick.AddListener(StartBattle);
-            close.onClick.AddListener(CloseOrRetreat);
+            EdgeBackNavigation.Bind(close, transform, 0, () => battle == null).onClick.AddListener(CloseOrRetreat);
             performanceButton.onClick.AddListener(ShowPerformance);
             retryButton.onClick.AddListener(() => { ReturnToReception(); StartBattle(); });
             receptionButton.onClick.AddListener(ReturnToReception);

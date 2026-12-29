@@ -100,7 +100,7 @@ namespace MixMaster.UI
             HoldToUpgradeButton.Attach(
                 upgradeButton, TryUpgradeTitleRate, SaveUpgradeProgress);
             challengeButton.onClick.AddListener(Challenge);
-            closeButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
             {
                 if (row == null) continue;

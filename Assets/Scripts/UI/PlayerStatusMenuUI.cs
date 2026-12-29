@@ -98,13 +98,13 @@ namespace MixMaster.UI
             EnsureRecommendedEquipmentButton();
             if (autoAttackToggle != null)
                 autoAttackToggle.onValueChanged.AddListener(SetAutoAttack);
-            if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (closeButton != null) EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             if (equipmentButton != null)
                 equipmentButton.onClick.AddListener(OpenEquipment);
             if (backButton != null)
-                backButton.onClick.AddListener(BackToStatus);
+                EdgeBackNavigation.Bind(backButton, transform, 10).onClick.AddListener(BackToStatus);
             if (equipmentCloseButton != null)
-                equipmentCloseButton.onClick.AddListener(Close);
+                EdgeBackNavigation.Bind(equipmentCloseButton, transform).onClick.AddListener(Close);
         }
 
         private void OnEnable()

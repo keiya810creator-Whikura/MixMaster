@@ -64,8 +64,8 @@ namespace MixMaster.UI
 
         private void Awake()
         {
-            if (backButton != null) backButton.onClick.AddListener(Back);
-            if (popupCloseButton != null) popupCloseButton.onClick.AddListener(ClosePopup);
+            if (backButton != null) EdgeBackNavigation.Bind(backButton, transform, 10).onClick.AddListener(Back);
+            if (popupCloseButton != null) EdgeBackNavigation.Bind(popupCloseButton, transform, 30).onClick.AddListener(ClosePopup);
             if (sortDropdown != null)
             {
                 sortDropdown.ClearOptions();

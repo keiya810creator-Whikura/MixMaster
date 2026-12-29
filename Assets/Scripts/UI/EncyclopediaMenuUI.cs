@@ -26,7 +26,7 @@ namespace MixMaster.UI
         {
             if (monsterButton != null) monsterButton.onClick.AddListener(ShowMonsters);
             if (equipmentButton != null) equipmentButton.onClick.AddListener(ShowEquipment);
-            if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (closeButton != null) EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             if (rewardsButton == null && selectionRoot != null)
             {
                 rewardsButton = selectionRoot.transform.Find("CollectionRewards")?.GetComponent<Button>();

@@ -125,7 +125,7 @@ namespace MixMaster.UI
             autoSetupButton.GetComponentInChildren<TMP_Text>(true).font = message.font;
             autoSetupButton.onClick.AddListener(OpenAutoSetup);
             openButton.onClick.AddListener(ToggleSettingsWindow);
-            closeButton.onClick.AddListener(()=>{GameAudio.Play(SoundCue.Back);skillList?.Close();panel.SetActive(false);if(autoSetupPanel!=null)autoSetupPanel.Close();});
+            EdgeBackNavigation.Bind(closeButton, panel.transform).onClick.AddListener(()=>{GameAudio.Play(SoundCue.Back);skillList?.Close();panel.SetActive(false);if(autoSetupPanel!=null)autoSetupPanel.Close();});
             actorDropdown.onValueChanged.AddListener(_=>{individualSelection=false;individualOwner=null;selectedOwnerId=Owner?.OwnerId??"player";slotIndex=0;RefreshSkills();});
             skillDropdown.onValueChanged.AddListener(_=>{GameAudio.Play(SoundCue.Confirm);RefreshDetails();});
             learnButtonLabel = learnButton.GetComponentInChildren<TMP_Text>(true);

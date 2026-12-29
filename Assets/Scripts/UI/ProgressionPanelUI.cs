@@ -60,7 +60,7 @@ namespace MixMaster.UI
         {
             if (bound || closeButton == null) return;
             bound = true;
-            closeButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             previous.onClick.AddListener(() => { page--; Render(); });
             next.onClick.AddListener(() => { page++; Render(); });
             for (int i = 0; i < rows.Count; i++)
