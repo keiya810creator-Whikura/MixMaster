@@ -226,7 +226,7 @@ namespace MixMaster.UI
             row.HoldOne.LimitPurchasesPerFrame(1);
             row.HoldTen.LimitPurchasesPerFrame(1);
             row.EnhanceMax.onClick.AddListener(() => { if (IsOpen && row.EnhanceMax.interactable) enhance(row.OwnerId, row.Id, int.MaxValue, true); });
-            row.Details = Label(card, "SkillDetails", "", 23);
+            row.Details = Label(card, "SkillDetails", "", 30);
             row.Details.richText = true;
             row.Details.alignment = TextAlignmentOptions.TopLeft;
             row.Details.textWrappingMode = TextWrappingModes.Normal;
