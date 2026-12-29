@@ -29,7 +29,7 @@ namespace MixMaster.UI
         private MonsterCatalogSO catalog;
         private int selectedSlot, confirmationRevision, rowsRevision = -1;
         private Action confirmedAction;
-        private bool opened, dirty;
+        private bool opened, dirty, wideLayoutReady;
 
         private void Awake()
         {
@@ -63,6 +63,7 @@ namespace MixMaster.UI
         public void Open()
         {
             gameObject.SetActive(true); transform.SetAsLastSibling(); opened = true;
+            EnsureWideLayout();
             Unsubscribe(); manager = PartyPresetManager.Instance;
             if (manager != null)
             {
@@ -146,6 +147,77 @@ namespace MixMaster.UI
             unequipEquipmentButton = RecommendedEquipmentUI.Button(countText.transform.parent,
                 "UnequipEquipment", "装備一括解除", new Vector2(694f, -99f),
                 new Vector2(278f, 48f), countText, UnequipParty);
+        }
+
+        private void EnsureWideLayout()
+        {
+            if (wideLayoutReady || countText == null) return;
+            var card = countText.transform.parent as RectTransform;
+            if (card == null) return;
+            CollectionWideLayout.SafeCard(card, true);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(card, "Title"), 16f, 164f, 12f, 76f);
+            CollectionWideLayout.RightTop(CollectionWideLayout.Rect(closeButton), 12f, 12f, 150f, 74f);
+            CollectionWideLayout.Label(CollectionWideLayout.Rect(card, "Title")?.GetComponent<TMP_Text>(),
+                30f, 44f, TextAlignmentOptions.MidlineLeft);
+            CollectionWideLayout.ButtonLabel(closeButton);
+
+            // The old fixed coordinates fit the old 1000x1760 card. The
+            // scroll list and saved-content area now divide the available
+            // height; only the compact input/operation bands remain fixed.
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(countText), 0f, .24f, 1f, 1f,
+                16f, -174f, -6f, -96f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(recommendedEquipmentButton), .24f, .72f, 1f, 1f,
+                6f, -174f, -6f, -96f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(unequipEquipmentButton), .72f, 1f, 1f, 1f,
+                6f, -174f, -16f, -96f);
+            CollectionWideLayout.Label(countText, 26f, 34f, TextAlignmentOptions.MidlineLeft);
+            CollectionWideLayout.ButtonLabel(recommendedEquipmentButton, 24f, 30f);
+            CollectionWideLayout.ButtonLabel(unequipEquipmentButton, 24f, 30f);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(card, "Guide"), 16f, 16f, 182f, 62f);
+            CollectionWideLayout.Label(CollectionWideLayout.Rect(card, "Guide")?.GetComponent<TMP_Text>(),
+                24f, 30f, TextAlignmentOptions.MidlineLeft);
+            var listScroll = listContent != null ? listContent.GetComponentInParent<ScrollRect>(true) : null;
+            const float split = .52f;
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(listScroll), 0f, 1f, split, 1f,
+                16f, 0f, -16f, -252f);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(selectedText), 16f, 16f, 12f, 72f, split);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(card, "NameHint"), 16f, 16f, 86f, 38f, split);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(nameInput), 16f, 16f, 132f, 76f, split);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(summaryScroll), 0f, 1f, 0f, split,
+                16f, 278f, -16f, -220f);
+            CollectionWideLayout.Bottom(CollectionWideLayout.Rect(messageText), 16f, 16f, 192f, 78f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(applyButton), 0f, .5f, 0f, 0f,
+                16f, 104f, -8f, 184f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(saveButton), .5f, 1f, 0f, 0f,
+                8f, 104f, -16f, 184f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(renameButton), 0f, .5f, 0f, 0f,
+                16f, 12f, -8f, 92f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(deleteButton), .5f, 1f, 0f, 0f,
+                8f, 12f, -16f, 92f);
+            CollectionWideLayout.Label(selectedText, 26f, 36f, TextAlignmentOptions.MidlineLeft);
+            CollectionWideLayout.Label(messageText, 24f, 30f, TextAlignmentOptions.MidlineLeft);
+            if (nameInput != null)
+                CollectionWideLayout.Label(nameInput.textComponent, 28f, 36f, TextAlignmentOptions.MidlineLeft);
+            foreach (var button in new[] { applyButton, saveButton, renameButton, deleteButton })
+                CollectionWideLayout.ButtonLabel(button);
+
+            // Keep confirmation modal visible and centered without expanding
+            // its destructive action to the entire screen height.
+            var window = confirmationRoot != null ? CollectionWideLayout.Rect(confirmationRoot.transform, "Window") : null;
+            if (window != null)
+            {
+                CollectionWideLayout.SafeCard(window);
+                CollectionWideLayout.Band(window, 0f, 1f, .5f, .5f, 8f, -320f, -8f, 320f);
+                CollectionWideLayout.Top(CollectionWideLayout.Rect(confirmationTitle), 20f, 20f, 20f, 80f);
+                CollectionWideLayout.Stretch(CollectionWideLayout.Rect(confirmationText), 20f, 114f, 20f, 126f);
+                CollectionWideLayout.Band(CollectionWideLayout.Rect(cancelButton), 0f, .5f, 0f, 0f, 20f, 20f, -8f, 104f);
+                CollectionWideLayout.Band(CollectionWideLayout.Rect(confirmButton), .5f, 1f, 0f, 0f, 8f, 20f, -20f, 104f);
+                CollectionWideLayout.Label(confirmationTitle, 30f, 42f, TextAlignmentOptions.Center);
+                CollectionWideLayout.Label(confirmationText, 28f, 36f, TextAlignmentOptions.MidlineLeft);
+                CollectionWideLayout.ButtonLabel(cancelButton);
+                CollectionWideLayout.ButtonLabel(confirmButton);
+            }
+            wideLayoutReady = true;
         }
 
         private void EquipRecommendedParty()

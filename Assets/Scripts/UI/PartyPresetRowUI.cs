@@ -19,6 +19,18 @@ namespace MixMaster.UI
         private void Awake()
         {
             normalColor = background != null ? background.color : Color.white;
+            // Keep the three icons pinned to the right while name space grows
+            // with the preset card. The list's existing layout group owns width.
+            var layout = GetComponent<LayoutElement>();
+            if (layout != null) layout.minHeight = layout.preferredHeight = 92f;
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(nameLabel), 88f, 252f, 8f, 76f);
+            CollectionWideLayout.Label(nameLabel, 24f, 36f, TextAlignmentOptions.MidlineLeft);
+            if (memberIcons != null)
+                for (int i = 0; i < memberIcons.Length; i++)
+                {
+                    float right = 12f + 78f * (memberIcons.Length - 1 - i);
+                    CollectionWideLayout.RightTop(CollectionWideLayout.Rect(memberIcons[i]), right, 10f, 72f, 72f);
+                }
             if (button != null) button.onClick.AddListener(Select);
         }
         private void OnDestroy() { if (button != null) button.onClick.RemoveListener(Select); }
