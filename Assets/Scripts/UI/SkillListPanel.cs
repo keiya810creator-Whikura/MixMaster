@@ -13,13 +13,13 @@ namespace MixMaster.UI
         internal readonly struct Entry
         {
             public readonly string Id, Name, Details, LearnLabel, EnhanceLabel, EnhanceTenLabel, EnhanceMaxLabel;
-            public readonly bool Learned, Favorite, CanLearn, CanEnhance;
+            public readonly bool Learned, Favorite, CanLearn, CanEnhance, Passive;
             public Entry(string id, string name, string details, string learnLabel, string enhanceLabel,
-                string enhanceTenLabel, string enhanceMaxLabel, bool learned, bool favorite, bool canLearn, bool canEnhance)
+                string enhanceTenLabel, string enhanceMaxLabel, bool learned, bool favorite, bool canLearn, bool canEnhance, bool passive)
             {
                 Id = id; Name = name; Details = details; LearnLabel = learnLabel; EnhanceLabel = enhanceLabel;
                 EnhanceTenLabel = enhanceTenLabel; EnhanceMaxLabel = enhanceMaxLabel;
-                Learned = learned; Favorite = favorite; CanLearn = canLearn; CanEnhance = canEnhance;
+                Learned = learned; Favorite = favorite; CanLearn = canLearn; CanEnhance = canEnhance; Passive = passive;
             }
         }
 
@@ -30,7 +30,10 @@ namespace MixMaster.UI
             public Button Learn, Favorite, Enhance, EnhanceTen, EnhanceMax;
             public TMP_Text FavoriteLabel;
             public HoldToUpgradeButton HoldOne, HoldTen;
-            public string Id, OwnerId;
+            public string Id, OwnerId, FullDetails;
+            public Button Expand;
+            public TMP_Text ExpandLabel;
+            public bool Expanded;
             public void CancelHolds() { HoldOne?.CancelPendingPress(); HoldTen?.CancelPendingPress(); }
         }
 
@@ -38,6 +41,7 @@ namespace MixMaster.UI
         private readonly ScrollRect scroll;
         private readonly RectTransform content;
         private readonly Toggle learnedOnly, favoriteOnly;
+        private readonly CatalogueSegments categoryTabs;
         private readonly TMP_Text owner, notice, empty;
         private readonly TMP_FontAsset font;
         private readonly List<Row> rows = new List<Row>();
@@ -47,6 +51,7 @@ namespace MixMaster.UI
         public bool IsOpen => root.activeSelf;
         public bool LearnedOnly => learnedOnly.isOn;
         public bool FavoriteOnly => favoriteOnly.isOn;
+        public int Category => categoryTabs.Value;
 
         public SkillListPanel(RectTransform parent, TMP_FontAsset font, Action refilter, Action<string, string> learn,
             Action<string, string> toggleFavorite, Func<string, string, int, bool, bool> enhance, Action saveEnhancements)
@@ -84,6 +89,9 @@ namespace MixMaster.UI
             }
             learnedOnly.onValueChanged.AddListener(Refilter);
             favoriteOnly.onValueChanged.AddListener(Refilter);
+            categoryTabs = new CatalogueSegments(shell, "SkillCategoryTabs", font,
+                new[] { "すべて", "アクティブ", "パッシブ" }, () => Refilter(true));
+            Place(categoryTabs.Rect, new Vector2(0, 1), Vector2.one, 24, -244, -24, -190);
 
             var holdHint = Label(shell, "HoldUpgradeHint", "☆：お気に入り登録・解除　＋1・＋10：長押しで連続レベルアップ", 22);
             holdHint.color = new Color(.75f, .88f, 1f, 1f);
@@ -91,10 +99,10 @@ namespace MixMaster.UI
             holdHint.fontSizeMin = 14;
             holdHint.fontSizeMax = 22;
             holdHint.alignment = TextAlignmentOptions.Center;
-            Place(holdHint.rectTransform, new Vector2(0, 1), Vector2.one, 24, -230, -24, -190);
+            Place(holdHint.rectTransform, new Vector2(0, 1), Vector2.one, 24, -290, -24, -250);
 
             var view = CreateImage(shell, "ScrollView", new Color(.025f, .045f, .072f, 1f));
-            Place(view, Vector2.zero, Vector2.one, 24, 66, -24, -238);
+            Place(view, Vector2.zero, Vector2.one, 24, 66, -24, -298);
             view.gameObject.AddComponent<RectMask2D>();
             scroll = view.gameObject.AddComponent<ScrollRect>();
             scroll.viewport = view;
@@ -144,15 +152,17 @@ namespace MixMaster.UI
             int i = 0;
             foreach (var entry in entries)
             {
-                if (!SkillFavorites.Matches(LearnedOnly, FavoriteOnly, entry.Learned, entry.Favorite)) continue;
+                if (!SkillFavorites.Matches(LearnedOnly, FavoriteOnly, entry.Learned, entry.Favorite) ||
+                    !CatalogueCategoryRules.MatchesSkill(Category, entry.Passive)) continue;
                 var row = i < rows.Count ? rows[i] : AddRow();
-                if (row.OwnerId != ownerId || row.Id != entry.Id) row.CancelHolds();
+                if (row.OwnerId != ownerId || row.Id != entry.Id) { row.CancelHolds(); row.Expanded = false; }
                 row.OwnerId = ownerId;
                 row.Id = entry.Id;
                 row.Name.text = entry.Name;
                 row.FavoriteLabel.text = entry.Favorite ? "★" : "☆";
                 row.FavoriteLabel.color = entry.Favorite ? new Color(1f, .81f, .24f, 1f) : new Color(.82f, .87f, .94f, 1f);
-                row.Details.text = entry.Details;
+                row.FullDetails = entry.Details;
+                UpdateRowDetails(row);
                 row.LearnLabel.text = entry.LearnLabel;
                 row.EnhanceLabel.text = entry.EnhanceLabel;
                 row.EnhanceTenLabel.text = entry.EnhanceTenLabel;
@@ -169,9 +179,7 @@ namespace MixMaster.UI
             }
 
             empty.gameObject.SetActive(i == 0);
-            empty.text = FavoriteOnly
-                ? (LearnedOnly ? "習得済みのお気に入りスキルはありません。" : "お気に入りのスキルはありません。\nフィルターをオフにして☆をタップしてください。")
-                : LearnedOnly ? "習得済みのスキルはありません。" : "表示できるスキルはありません。";
+            empty.text = "条件に合うスキルはありません。\n絞り込みを解除すると再表示できます。";
             scroll.StopMovement();
             Canvas.ForceUpdateCanvases();
             LayoutRebuilder.ForceRebuildLayoutImmediate(content);
@@ -226,12 +234,34 @@ namespace MixMaster.UI
             row.HoldOne.LimitPurchasesPerFrame(1);
             row.HoldTen.LimitPurchasesPerFrame(1);
             row.EnhanceMax.onClick.AddListener(() => { if (IsOpen && row.EnhanceMax.interactable) enhance(row.OwnerId, row.Id, int.MaxValue, true); });
-            row.Details = Label(card, "SkillDetails", "", 30);
+            row.Details = Label(card, "SkillDetails", "", 34);
+            InventoryTextStyle.Fixed(row.Details, 34);
             row.Details.richText = true;
             row.Details.alignment = TextAlignmentOptions.TopLeft;
             row.Details.textWrappingMode = TextWrappingModes.Normal;
+            row.Details.overflowMode = TextOverflowModes.Overflow;
+            row.Expand = MakeButton(card, "ExpandDetails", "▶ 詳細を表示");
+            row.Expand.gameObject.AddComponent<LayoutElement>().preferredHeight = 60;
+            row.ExpandLabel = row.Expand.GetComponentInChildren<TMP_Text>(true);
+            InventoryTextStyle.Fixed(row.ExpandLabel, 30);
+            row.Expand.onClick.AddListener(() =>
+            {
+                if (!IsOpen || !row.Root.activeInHierarchy) return;
+                row.Expanded = !row.Expanded;
+                UpdateRowDetails(row);
+                LayoutRebuilder.MarkLayoutForRebuild(content);
+            });
             rows.Add(row);
             return row;
+        }
+
+        private static void UpdateRowDetails(Row row)
+        {
+            string overviewText = SkillSectionText.Overview(row.FullDetails);
+            bool hasDetails = overviewText.Length < (row.FullDetails?.Length ?? 0);
+            row.Expand.gameObject.SetActive(hasDetails);
+            row.ExpandLabel.text = row.Expanded ? "▼ 詳細を閉じる" : "▶ 詳細を表示";
+            row.Details.text = row.Expanded && hasDetails ? row.FullDetails : overviewText;
         }
 
         private static TMP_Text UpgradeLabel(Button button)

@@ -34,6 +34,8 @@ namespace MixMaster.UI
         private readonly List<SkillSO> options=new List<SkillSO>();
         private readonly List<SkillSO> availableOptions = new List<SkillSO>();
         private Toggle favoriteOnly;
+        private CatalogueSegments skillCategoryTabs;
+        private SkillDetailAccordion detailAccordion;
         private SkillProgressionManager manager;
         private MonsterManager monsters;
         private Color[] originalSlotColors;
@@ -248,12 +250,13 @@ namespace MixMaster.UI
             foreach (var skill in availableOptions)
             {
                 if (favoriteOnly != null && favoriteOnly.isOn && !manager.IsFavorite(skill.skillId)) continue;
+                if (!CatalogueCategoryRules.MatchesSkill(skillCategoryTabs?.Value ?? 0, skill.category == SkillCategory.Passive)) continue;
                 options.Add(skill);
                 names.Add(SkillLabel(skill));
             }
             skillDropdown.interactable = options.Count != 0;
             if (options.Count == 0)
-                names.Add(favoriteOnly != null && favoriteOnly.isOn ? "お気に入りなし" : "スキルなし");
+                names.Add("条件に合うスキルなし");
             skillDropdown.ClearOptions();
             skillDropdown.AddOptions(names);
             int index = options.FindIndex(skill => skill.skillId == id);
@@ -298,8 +301,8 @@ namespace MixMaster.UI
             triggerDropdown.interactable=andDropdown.interactable=threshold.interactable=andThreshold.interactable=priority.interactable=active;
             if (owner == null || skill == null)
             {
-                string empty = favoriteOnly != null && favoriteOnly.isOn && owner != null
-                    ? "お気に入りのスキルがありません。一覧表示から☆で登録するか、絞り込みを解除してください。"
+                string empty = owner != null && (favoriteOnly != null && favoriteOnly.isOn || (skillCategoryTabs?.Value ?? 0) != 0)
+                    ? "条件に合うスキルがありません。絞り込みを解除してください。お気に入りは一覧の☆から登録できます。"
                     : "使用可能なスキルがありません。スキル表・転生先の習得可能一覧を確認してください。";
                 if (details.text != empty) SetDetailsText(empty, true);
                 renderedDetails = default;
@@ -378,19 +381,28 @@ namespace MixMaster.UI
                 "FavoriteOnly", "お気に入りのみ", details.font);
             var rect = (RectTransform)favoriteOnly.transform;
             rect.anchorMin = new Vector2(min.x, splitAnchor);
-            rect.anchorMax = new Vector2(Mathf.Lerp(min.x, max.x, .46f), max.y);
+            rect.anchorMax = new Vector2(Mathf.Lerp(min.x, max.x, .38f), max.y);
             rect.offsetMin = new Vector2(lower.x, splitOffset + 3);
-            rect.offsetMax = new Vector2(Mathf.Lerp(lower.x, upper.x, .46f), upper.y);
+            rect.offsetMax = new Vector2(Mathf.Lerp(lower.x, upper.x, .38f) - 3, upper.y);
             view.anchorMax = new Vector2(max.x, splitAnchor);
             view.offsetMin = lower;
             view.offsetMax = new Vector2(upper.x, splitOffset - 3);
-            favoriteOnly.onValueChanged.AddListener(_ =>
+            void Refilter()
             {
                 if (!BindManager()) return;
                 GameAudio.Play(SoundCue.Confirm);
                 RefreshSkillDropdown();
                 RefreshDetails();
-            });
+            }
+            favoriteOnly.onValueChanged.AddListener(_ => Refilter());
+
+            skillCategoryTabs = new CatalogueSegments(view.parent, "SkillCategoryTabs", details.font,
+                new[] { "すべて", "アクティブ", "パッシブ" }, Refilter, 26);
+            var tabs = skillCategoryTabs.Rect;
+            tabs.anchorMin = new Vector2(Mathf.Lerp(min.x, max.x, .38f), splitAnchor);
+            tabs.anchorMax = max;
+            tabs.offsetMin = new Vector2(Mathf.Lerp(lower.x, upper.x, .38f) + 3, splitOffset + 3);
+            tabs.offsetMax = upper;
         }
 
         private void AddSkillListButton()
@@ -460,7 +472,8 @@ namespace MixMaster.UI
             {
                 bool learned = manager.Learned(id, skill.skillId);
                 bool favorite = manager.IsFavorite(skill.skillId);
-                if (!SkillFavorites.Matches(skillList.LearnedOnly, skillList.FavoriteOnly, learned, favorite)) continue;
+                if (!SkillFavorites.Matches(skillList.LearnedOnly, skillList.FavoriteOnly, learned, favorite) ||
+                    !CatalogueCategoryRules.MatchesSkill(skillList.Category, skill.category == SkillCategory.Passive)) continue;
                 bool canLearn = !learned && level >= skill.requiredLevel && points >= skill.skillPointCost;
                 string button = learned ? "習得済み" : "習得";
                 int rank = learned ? manager.EnhancementRank(id, skill.skillId) : 0;
@@ -478,7 +491,7 @@ namespace MixMaster.UI
                     "未習得" + (level < skill.requiredLevel ? "（Lv不足）" : points < skill.skillPointCost ? "（SP不足）" : "");
                 string detailsText = requirement + "\n" + EncyclopediaContent.SkillDetails(skill, element, rank, stats);
                 listEntries.Add(new SkillListPanel.Entry(skill.skillId, skill.displayName, detailsText, button, enhanceLabel,
-                    tenLabel, maxLabel, learned, favorite, canLearn, max > 0));
+                    tenLabel, maxLabel, learned, favorite, canLearn, max > 0, skill.category == SkillCategory.Passive));
             }
             string name = owner.IsPlayer ? "主人公" : record == null ? owner.Name :
                 DescribeOwner(record, MonsterCatalogSO.Load()).Name;
@@ -584,6 +597,8 @@ namespace MixMaster.UI
         {
             details.richText = true;
             details.text = text;
+            detailAccordion ??= SkillDetailAccordion.Attach(detailsScroll, details);
+            detailAccordion?.SetText(text, resetScroll);
             if (!resetScroll || detailsScroll == null || detailsScroll.content == null) return;
             detailsScroll.StopMovement();
             var content = detailsScroll.content;
