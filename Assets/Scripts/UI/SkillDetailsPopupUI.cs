@@ -14,7 +14,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text heading, description;
         [SerializeField] private ScrollRect scroll;
         private SkillDetailAccordion accordion;
-        private void Awake() { if (closeButton != null) closeButton.onClick.AddListener(Hide); }
+        private void Awake() { if (closeButton != null) EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Hide); }
         private void OnDestroy() { if (closeButton != null) closeButton.onClick.RemoveListener(Hide); }
         public static SkillDetailsPopupUI Create(Transform parent)
         {

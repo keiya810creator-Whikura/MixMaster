@@ -164,12 +164,12 @@ namespace MixMaster.UI
                 farmButton.onClick.AddListener(ToggleFarmRegistration);
                 compareButton.onClick.AddListener(OpenComparison);
                 renameButton.onClick.AddListener(OpenNicknameEditor);
-                cancelSellButton.onClick.AddListener(CloseSellConfirmation);
+                EdgeBackNavigation.Bind(cancelSellButton, transform, 30).onClick.AddListener(CloseSellConfirmation);
                 confirmSellButton.onClick.AddListener(ConfirmSale);
-                familyCloseButton.onClick.AddListener(CloseFamilyTree);
-                nicknameCancelButton.onClick.AddListener(() => nicknamePanel.gameObject.SetActive(false));
+                EdgeBackNavigation.Bind(familyCloseButton, transform, 30).onClick.AddListener(CloseFamilyTree);
+                EdgeBackNavigation.Bind(nicknameCancelButton, transform, 30).onClick.AddListener(() => nicknamePanel.gameObject.SetActive(false));
                 nicknameSaveButton.onClick.AddListener(SaveNickname);
-                comparisonCloseButton.onClick.AddListener(CloseComparison);
+                EdgeBackNavigation.Bind(comparisonCloseButton, transform, 30).onClick.AddListener(CloseComparison);
                 comparisonPrevious.onClick.AddListener(() => { comparisonIndex--; RefreshComparison(); });
                 comparisonNext.onClick.AddListener(() => { comparisonIndex++; RefreshComparison(); });
                 comparisonLeftFavorite.onClick.AddListener(() => ToggleComparisonProtection(false, false));
@@ -191,7 +191,7 @@ namespace MixMaster.UI
                 attackRangeToggle.onValueChanged.AddListener(HandleAttackRangeChanged);
 
             if (closeButton != null)
-                closeButton.onClick.AddListener(Hide);
+                EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Hide);
 
             if (partyButton != null)
             {
@@ -963,7 +963,7 @@ namespace MixMaster.UI
             Button close = InventoryUiFactory.Button(familyTreePanel, "Close", "閉じる", Vector2.zero, Vector2.zero);
             FamilyBounds((RectTransform)close.transform, new Vector2(.25f, .04f), new Vector2(.75f, .13f));
             if (monsterNameText != null) close.GetComponentInChildren<TMP_Text>().font = monsterNameText.font;
-            close.onClick.AddListener(CloseFamilyTree);
+            EdgeBackNavigation.Bind(close, transform, 30).onClick.AddListener(CloseFamilyTree);
 
             FamilyBranch(.25f, .75f, .68f, .61f);
             FamilyBranch(.14f, .36f, .41f, .34f);
@@ -1656,7 +1656,7 @@ namespace MixMaster.UI
                 () => { appearancePage++; RefreshAppearanceRows(); });
             MakeDetailButton(appearancePanel, "Reset", "元の外見に戻す", .05f, .56f, .075f,
                 () => ApplyAppearance(string.Empty));
-            MakeDetailButton(appearancePanel, "Close", "閉じる", .59f, .95f, .075f, CloseAppearancePicker);
+            EdgeBackNavigation.Bind(MakeDetailButton(appearancePanel, "Close", "閉じる", .59f, .95f, .075f, CloseAppearancePicker), appearancePanel, 30);
             appearancePanel.gameObject.SetActive(false);
         }
 
@@ -1965,7 +1965,7 @@ namespace MixMaster.UI
             confirmSellButton.GetComponent<Image>().color =
                 new Color(0.52f, 0.22f, 0.21f, 1f);
 
-            cancel.onClick.AddListener(CloseSellConfirmation);
+            EdgeBackNavigation.Bind(cancel, transform, 30).onClick.AddListener(CloseSellConfirmation);
             confirmSellButton.onClick.AddListener(ConfirmSale);
             sellConfirmOverlay = overlay;
             overlay.SetActive(false);

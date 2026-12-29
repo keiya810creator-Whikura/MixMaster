@@ -144,7 +144,7 @@ namespace MixMaster.UI
             saleDialog = InventoryBulkSaleDialog.Ensure(SafeAreaLayout.ContentRoot(transform));
             autoSellDialog = InventoryAutoSellDialog.Ensure(SafeAreaLayout.ContentRoot(transform));
             if (closeButton != null)
-                closeButton.onClick.AddListener(Close);
+                EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
         }
 
         private void OnEnable()

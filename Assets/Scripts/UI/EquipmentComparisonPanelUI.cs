@@ -45,7 +45,7 @@ namespace MixMaster.UI
         {
             if (bound || cancelButton == null) return;
             bound = true;
-            cancelButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(cancelButton, transform, 30).onClick.AddListener(Close);
             confirmButton.onClick.AddListener(Confirm);
         }
         private Action accept;
@@ -193,7 +193,7 @@ namespace MixMaster.UI
                 "キャンセル", new Vector2(0f, 0f), new Vector2(250f, 68f));
             RectTransform cancelRect = cancel.GetComponent<RectTransform>();
             SetBottomButton(cancelRect, -285f, 250f);
-            cancel.onClick.AddListener(panel.Close);
+            EdgeBackNavigation.Bind(cancel, panel.transform, 30).onClick.AddListener(panel.Close);
 
             Button confirm = InventoryUiFactory.Button(card, "Confirm",
                 "この装備で確定", Vector2.zero, new Vector2(305f, 68f));

@@ -66,14 +66,14 @@ namespace MixMaster.UI
 
         private void Awake()
         {
-            if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (closeButton != null) EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             if (humanButton != null) humanButton.onClick.AddListener(SelectHuman);
             BuildSortDropdown();
             if (directionButton != null) directionButton.onClick.AddListener(ReverseSort);
             if (favoritesFilterButton != null) favoritesFilterButton.onClick.AddListener(ToggleFavoritesFilter);
             if (reincarnateButton != null) reincarnateButton.onClick.AddListener(RequestReincarnation);
             if (confirmButton != null) confirmButton.onClick.AddListener(ConfirmReincarnation);
-            if (cancelButton != null) cancelButton.onClick.AddListener(CancelConfirmation);
+            if (cancelButton != null) EdgeBackNavigation.Bind(cancelButton, transform, 30).onClick.AddListener(CancelConfirmation);
             EnsureSkillsUI();
         }
         private void OnEnable()

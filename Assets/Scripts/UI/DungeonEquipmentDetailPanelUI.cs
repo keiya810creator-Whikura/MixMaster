@@ -24,7 +24,7 @@ namespace MixMaster.UI
         {
             if (bound || closeButton == null) return;
             bound = true;
-            closeButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
         }
 
         public static DungeonEquipmentDetailPanelUI Show(
@@ -256,7 +256,7 @@ namespace MixMaster.UI
             closeHeight.preferredHeight = 96f;
             close.GetComponent<Image>().color =
                 new Color(0.23f, 0.41f, 0.46f, 1f);
-            close.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(close, transform).onClick.AddListener(Close);
         }
 
         private static TMP_Text AddText(Transform parent,

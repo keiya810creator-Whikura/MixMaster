@@ -66,7 +66,9 @@ namespace MixMaster.UI
                 confirm != null ? new Vector2(.52f,.05f) : new Vector2(.25f,.05f),
                 confirm != null ? new Vector2(.94f,.23f) : new Vector2(.75f,.23f));
             applyButton.GetComponentInChildren<TMP_Text>(true).text = confirm != null ? confirmLabel : "閉じる";
-            cancelButton.onClick.AddListener(() => overlay.gameObject.SetActive(false));
+            EdgeBackNavigation.Bind(cancelButton, overlay, 30).onClick.AddListener(() => overlay.gameObject.SetActive(false));
+            // The apply button is only a dismiss action for a result (no confirmation).
+            EdgeBackNavigation.Bind(applyButton, overlay, 0, () => confirm == null);
             applyButton.onClick.AddListener(() =>
             {
                 overlay.gameObject.SetActive(false);

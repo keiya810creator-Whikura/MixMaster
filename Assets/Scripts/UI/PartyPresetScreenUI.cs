@@ -33,14 +33,14 @@ namespace MixMaster.UI
 
         private void Awake()
         {
-            if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (closeButton != null) EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             if (saveButton != null) saveButton.onClick.AddListener(Save);
             if (applyButton != null) applyButton.onClick.AddListener(Apply);
             if (renameButton != null) renameButton.onClick.AddListener(Rename);
             if (deleteButton != null) deleteButton.onClick.AddListener(Delete);
             EnsureRecommendedEquipmentButton();
             if (confirmButton != null) confirmButton.onClick.AddListener(Confirm);
-            if (cancelButton != null) cancelButton.onClick.AddListener(CancelConfirmation);
+            if (cancelButton != null) EdgeBackNavigation.Bind(cancelButton, transform, 30).onClick.AddListener(CancelConfirmation);
             CancelConfirmation();
         }
         private void Start() { if (!opened) gameObject.SetActive(false); }

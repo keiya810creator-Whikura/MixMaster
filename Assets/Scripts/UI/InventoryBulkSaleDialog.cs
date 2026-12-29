@@ -24,7 +24,7 @@ namespace MixMaster.UI
         {
             if (bound || cancelButton == null) return;
             bound = true;
-            cancelButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(cancelButton, transform, 30).onClick.AddListener(Close);
             confirmButton.onClick.AddListener(Confirm);
         }
 

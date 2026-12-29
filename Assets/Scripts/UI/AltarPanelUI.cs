@@ -45,7 +45,7 @@ namespace MixMaster.UI
             if (closeButton != null)
             {
                 closeButton.onClick.RemoveListener(Close);
-                closeButton.onClick.AddListener(Close);
+                EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             }
         }
 
@@ -194,7 +194,7 @@ namespace MixMaster.UI
             if (closeButton != null)
             {
                 closeButton.onClick.RemoveListener(Close);
-                closeButton.onClick.AddListener(Close);
+                EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             }
         }
 

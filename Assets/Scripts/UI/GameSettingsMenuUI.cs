@@ -67,8 +67,8 @@ namespace MixMaster.UI
             if (otherButton != null) otherButton.onClick.AddListener(ShowOther);
             if (creditsButton != null) creditsButton.onClick.AddListener(ShowCredits);
             if (contactButton != null) contactButton.onClick.AddListener(ShowContact);
-            if (backButton != null) backButton.onClick.AddListener(Back);
-            if (closeButton != null) closeButton.onClick.AddListener(Close);
+            if (backButton != null) EdgeBackNavigation.Bind(backButton, transform, 10).onClick.AddListener(Back);
+            if (closeButton != null) EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             if (materialLogToggle != null) materialLogToggle.onValueChanged.AddListener(SetMaterialLog);
             if (damageTextToggle != null) damageTextToggle.onValueChanged.AddListener(SetDamageText);
             if (healingTextToggle != null) healingTextToggle.onValueChanged.AddListener(SetHealingText);

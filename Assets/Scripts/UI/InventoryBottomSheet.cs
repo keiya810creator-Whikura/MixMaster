@@ -102,7 +102,7 @@ namespace MixMaster.UI
             closeImage.color = new Color(.24f, .36f, .46f, 1f);
             var closeButton = close.GetComponent<Button>();
             closeButton.targetGraphic = closeImage;
-            closeButton.onClick.AddListener(RequestClose);
+            EdgeBackNavigation.Bind(closeButton, transform, 0, () => IsOpen && !closing && CanDismiss()).onClick.AddListener(RequestClose);
             TMP_Text closeLabel = Label(close, "Label", "閉じる", 30f);
             Stretch(closeLabel.rectTransform, 0f, 0f, 0f, 0f);
             closeLabel.alignment = TextAlignmentOptions.Center;

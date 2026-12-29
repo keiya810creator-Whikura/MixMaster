@@ -37,7 +37,7 @@ namespace MixMaster.UI
         {
             if (bound || closeButton == null) return;
             bound = true;
-            closeButton.onClick.AddListener(Close);
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(Close);
             reforgeButton.onClick.AddListener(ConfirmReforge);
             HoldToUpgradeButton.Attach(upgradeButton, TryUpgrade, SaveProgress);
             maxUpgradeButton = MaxUpgradeButton.Beside(upgradeButton, UpgradeMaximum);

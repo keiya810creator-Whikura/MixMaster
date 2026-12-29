@@ -22,7 +22,7 @@ namespace MixMaster.UI
         {
             if (bound || closeButton == null) return;
             bound = true;
-            closeButton.onClick.AddListener(() => router?.CloseAll());
+            EdgeBackNavigation.Bind(closeButton, transform).onClick.AddListener(() => router?.CloseAll());
         }
         private MapBuildingUIRouter router;
         private PlayerController player;
@@ -224,7 +224,7 @@ namespace MixMaster.UI
             closeRect.sizeDelta = new Vector2(270f, 76f);
             closeRect.anchoredPosition = new Vector2(0f, 54f);
             AddText(closeRect, "Label", "閉じる", 36f);
-            close.onClick.AddListener(() => router.CloseAll());
+            EdgeBackNavigation.Bind(close, transform).onClick.AddListener(() => router.CloseAll());
         }
 
         private static RectTransform AddRect(Transform parent, string name, Vector2 min, Vector2 max)

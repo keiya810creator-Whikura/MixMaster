@@ -31,7 +31,7 @@ namespace MixMaster.UI
         {
             if (bound || backButton == null) return;
             bound = true;
-            backButton.onClick.AddListener(Back);
+            EdgeBackNavigation.Bind(backButton, transform, 10).onClick.AddListener(Back);
             statsTab.onClick.AddListener(() => { history = false; offset = 0; Refresh(); });
             historyTab.onClick.AddListener(() => { history = true; offset = 0; Refresh(); });
             previous.onClick.AddListener(() => { offset = Math.Max(0, offset - PageSize); Refresh(); });
@@ -39,7 +39,7 @@ namespace MixMaster.UI
             addButton.onClick.AddListener(AddGoal);
             clearTrackedButton.onClick.AddListener(ClearTrackedGoals);
             deleteButton.onClick.AddListener(DeleteGoal);
-            closeDetailButton.onClick.AddListener(() => { selectedGoal = null; detailRoot.SetActive(false); Refresh(); });
+            EdgeBackNavigation.Bind(closeDetailButton, transform, 30).onClick.AddListener(() => { selectedGoal = null; detailRoot.SetActive(false); Refresh(); });
             kindPicker.onValueChanged.AddListener(_ => UpdateChoices());
             helpPicker.onValueChanged.AddListener(ShowHelp);
             for (int i = 0; i < rows.Length; i++)
@@ -213,7 +213,7 @@ namespace MixMaster.UI
             detailRoot.AddComponent<Image>().color = new Color(.08f, .12f, .18f, 1);
             detailScroll = Scroll(detailRoot.transform, "DetailText", -120, 1050, out detailText);
             deleteButton = Button(detailRoot.transform, "DeleteGoal", "この目標を削除", 28, -1200, 944, 80, DeleteGoal);
-            Button(detailRoot.transform, "CloseDetail", "一覧へ戻る", 28, -1320, 944, 100, () => { selectedGoal = null; detailRoot.SetActive(false); Refresh(); });
+            EdgeBackNavigation.Bind(Button(detailRoot.transform, "CloseDetail", "一覧へ戻る", 28, -1320, 944, 100, () => { selectedGoal = null; detailRoot.SetActive(false); Refresh(); }), detailRoot.transform, 30);
             foreach (var child in GetComponentsInChildren<Transform>(true)) child.gameObject.layer = gameObject.layer;
             // Match the configured Japanese font on the existing settings prefab.
             var parentLabel = transform.parent.GetComponentInChildren<TMP_Text>(true);
