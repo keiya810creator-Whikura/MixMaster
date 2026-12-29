@@ -33,6 +33,7 @@ namespace MixMaster.UI
         private RectTransform card;
         private float measuredWidth = -1f, detailWidth = -1f, materialIconSize = 132f;
         private string measuredCount;
+        private float quantityFont = MaterialFontSize, quantityHeight = 52f;
         private bool largeLayoutReady;
 
         private void Awake() { if (backButton != null) backButton.onClick.AddListener(Back); }
@@ -204,6 +205,7 @@ namespace MixMaster.UI
             if (detailIcon != null) detailIcon.preserveAspect = true;
             FixedText(detailName, 42f, TextAlignmentOptions.TopLeft);
             FixedText(amountText, 36f, TextAlignmentOptions.TopLeft);
+            if (amountText != null) amountText.textWrappingMode = TextWrappingModes.NoWrap;
             FixedText(sourcesText, 38f, TextAlignmentOptions.TopLeft);
             if (sourcesText != null) sourcesText.margin = new Vector4(10f, 8f, 10f, ScrollViewLayout.DefaultEndPadding);
 
@@ -269,14 +271,37 @@ namespace MixMaster.UI
                 captionHeights.Clear();
                 measuredWidth = width; measuredCount = count;
             }
-            float height = 108f;
+            float height = 54f;
             float captionWidth = Mathf.Max(1f, width - 12f);
+            // The amount has a separate full-width, non-wrapping line. Measure
+            // the widest repeated digit pattern at the maximum possible count
+            // and use the largest font size which fits that single line.
+            measureCaption.textWrappingMode = TextWrappingModes.NoWrap;
+            InventoryTextStyle.Fixed(measureCaption, MaterialFontSize);
+            float widest = 1f;
+            for (char digit = '0'; digit <= '9'; digit++)
+            {
+                string sample = count.Replace('8', digit);
+                float preferredWidth = measureCaption.GetPreferredValues(sample,
+                    float.PositiveInfinity, float.PositiveInfinity).x;
+                if (!float.IsNaN(preferredWidth) && !float.IsInfinity(preferredWidth))
+                    widest = Mathf.Max(widest, preferredWidth);
+            }
+            quantityFont = Mathf.Clamp(Mathf.Floor(MaterialFontSize * (captionWidth - 4f) / widest),
+                1f, MaterialFontSize);
+            InventoryTextStyle.Fixed(measureCaption, quantityFont);
+            float amountHeight = measureCaption.GetPreferredValues(count,
+                float.PositiveInfinity, float.PositiveInfinity).y;
+            quantityHeight = float.IsNaN(amountHeight) || float.IsInfinity(amountHeight)
+                ? quantityFont + 16f : Mathf.Max(quantityFont + 12f, Mathf.Ceil(amountHeight + 10f));
+            InventoryTextStyle.Fixed(measureCaption, MaterialFontSize);
+            measureCaption.textWrappingMode = TextWrappingModes.Normal;
             foreach (var entry in items)
             {
                 string name = entry.Name;
                 if (!captionHeights.TryGetValue(name, out float preferred))
                 {
-                    preferred = measureCaption.GetPreferredValues(name + "\n" + count, captionWidth, float.PositiveInfinity).y;
+                    preferred = measureCaption.GetPreferredValues(name, captionWidth, float.PositiveInfinity).y;
                     // Extra headroom for fallback glyph baselines and wrapping.
                     preferred = preferred <= 0f || float.IsNaN(preferred) || float.IsInfinity(preferred)
                         ? 108f + name.Length * MaterialFontSize : Mathf.Ceil(preferred + 12f);
@@ -286,7 +311,7 @@ namespace MixMaster.UI
             }
             materialIconSize = Mathf.Min(132f, width - 16f);
             grid.ConfigureLayout(MaterialColumns,
-                new Vector2(width, materialIconSize + 24f + height), new Vector2(GridGap, 10f));
+                new Vector2(width, materialIconSize + 28f + height + quantityHeight), new Vector2(GridGap, 10f));
             return true;
         }
 
@@ -306,7 +331,7 @@ namespace MixMaster.UI
         {
             var entry = items[index];
             cell.BindMaterial(index, entry.Material != null ? entry.Material.icon : null,
-                entry.Name + "\n" + entry.Count, Select, materialIconSize, MaterialFontSize);
+                entry.Name, entry.Count, Select, materialIconSize, MaterialFontSize, quantityFont, quantityHeight);
         }
         private void Select(int index) => ShowDetail(index, true);
         private void ShowDetail(int index, bool resetScroll)
@@ -347,9 +372,17 @@ namespace MixMaster.UI
                 ? Mathf.Max(62f, Mathf.Ceil(detailName.GetPreferredValues(detailName.text, labelWidth, float.PositiveInfinity).y + 10f))
                 : 62f;
             TopBand(detailName != null ? detailName.rectTransform : null, textLeft, 8f, 12f, nameHeight);
-            float amountHeight = amountText != null
-                ? Mathf.Max(52f, Mathf.Ceil(amountText.GetPreferredValues(amountText.text, labelWidth, float.PositiveInfinity).y + 10f))
-                : 52f;
+            float amountHeight = 52f;
+            if (amountText != null)
+            {
+                InventoryTextStyle.Fixed(amountText, 36f);
+                float numberWidth = amountText.GetPreferredValues(amountText.text,
+                    float.PositiveInfinity, float.PositiveInfinity).x;
+                if (!float.IsNaN(numberWidth) && !float.IsInfinity(numberWidth) && numberWidth > labelWidth)
+                    InventoryTextStyle.Fixed(amountText, Mathf.Max(1f, Mathf.Floor(36f * labelWidth / numberWidth)));
+                amountHeight = Mathf.Max(52f, Mathf.Ceil(amountText.GetPreferredValues(amountText.text,
+                    labelWidth, float.PositiveInfinity).y + 10f));
+            }
             TopBand(amountText != null ? amountText.rectTransform : null, textLeft, 16f + nameHeight, 12f, amountHeight);
             if (detailScroll != null)
                 Stretch((RectTransform)detailScroll.transform, 0f, Mathf.Max(icon + 20f, 24f + nameHeight + amountHeight), 0f, 0f);

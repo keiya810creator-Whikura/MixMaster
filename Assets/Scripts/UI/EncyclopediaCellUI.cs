@@ -14,6 +14,8 @@ namespace MixMaster.UI
         [SerializeField] private Image unknownOverlay;
         [SerializeField] private TMP_Text caption;
         private TMP_Text acquiredBadge;
+        private TMP_Text materialQuantity;
+        private float materialQuantityWidth = -1f, materialQuantityBaseFont = -1f;
         [SerializeField] private Sprite autoSellCoinSprite;
         private static Sprite defaultCoinSprite;
         private Image autoSellMark;
@@ -81,7 +83,7 @@ namespace MixMaster.UI
         }
 
         public void Bind(int index, Sprite sprite, string name, bool locked, Action<int> onSelected, bool acquired = false,
-            Action<int> onLongPressed = null, bool autoSell = false, string id = null, bool titlePortrait = false)
+            Action<int> onLongPressed = null, bool autoSell = false, string id = null, bool titlePortrait = false, bool material = false)
         {
             // The grid reuses cells, including the same index after sorting.
             if (!holdTriggered && (Index != index || !string.Equals(boundId, id, StringComparison.Ordinal) || locked))
@@ -93,6 +95,8 @@ namespace MixMaster.UI
             ApplyTitlePortraitLayout(titlePortrait);
             if (icon != null) { icon.sprite = sprite; icon.enabled = sprite != null; }
             if (caption != null) caption.text = locked ? "？？？" : name;
+            if (!material && materialQuantity != null && materialQuantity.gameObject.activeSelf)
+                materialQuantity.gameObject.SetActive(false);
             if (unknownOverlay != null) unknownOverlay.gameObject.SetActive(locked);
             if (button != null) button.interactable = !locked;
             if (acquired && acquiredBadge == null)
@@ -128,9 +132,10 @@ namespace MixMaster.UI
 
         // Only the material inventory requests this layout. Preserve the
         // ordinary encyclopedia cell's small caption and portrait anchors.
-        internal void BindMaterial(int index, Sprite sprite, string nameAndCount, Action<int> onSelected, float iconSize, float fontSize)
+        internal void BindMaterial(int index, Sprite sprite, string materialName, string amount, Action<int> onSelected,
+            float iconSize, float fontSize, float numberFont, float numberHeight)
         {
-            Bind(index, sprite, nameAndCount, false, onSelected);
+            Bind(index, sprite, materialName, false, onSelected, material: true);
             if (icon != null)
             {
                 var rect = icon.rectTransform;
@@ -145,7 +150,7 @@ namespace MixMaster.UI
                 var rect = caption.rectTransform;
                 rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
                 rect.pivot = new Vector2(.5f, .5f);
-                rect.offsetMin = new Vector2(6f, 8f);
+                rect.offsetMin = new Vector2(6f, 12f + numberHeight);
                 rect.offsetMax = new Vector2(-6f, -(iconSize + 16f));
                 InventoryTextStyle.Fixed(caption, fontSize);
                 caption.richText = false;
@@ -154,6 +159,42 @@ namespace MixMaster.UI
                 caption.alignment = TextAlignmentOptions.Top;
                 caption.margin = Vector4.zero;
             }
+            if (materialQuantity == null)
+            {
+                materialQuantity = InventoryUiFactory.Text(transform, "MaterialQuantity", "",
+                    Vector2.zero, Vector2.zero, numberFont);
+                materialQuantity.gameObject.layer = gameObject.layer;
+                if (caption != null && caption.font != null) materialQuantity.font = caption.font;
+                materialQuantity.alignment = TextAlignmentOptions.Center;
+                materialQuantity.richText = false;
+                materialQuantity.raycastTarget = false;
+                materialQuantity.margin = Vector4.zero;
+                materialQuantity.textWrappingMode = TextWrappingModes.NoWrap;
+                materialQuantity.overflowMode = TextOverflowModes.Overflow;
+            }
+            var quantityRect = materialQuantity.rectTransform;
+            quantityRect.anchorMin = Vector2.zero;
+            quantityRect.anchorMax = new Vector2(1f, 0f);
+            quantityRect.pivot = new Vector2(.5f, 0f);
+            quantityRect.offsetMin = new Vector2(6f, 8f);
+            quantityRect.offsetMax = new Vector2(-6f, 8f + numberHeight);
+            string safeAmount = (amount ?? string.Empty).Replace("\r", "").Replace("\n", "");
+            // Guard legacy counts and fallback glyph widths without wrapping or
+            // lowering the font of the material's name. Only remeasure a
+            // visible pooled row when its count or width actually changes.
+            float width = Mathf.Max(1f, Rect.rect.width - 16f);
+            if (materialQuantity.text != safeAmount || materialQuantityWidth != width || materialQuantityBaseFont != numberFont)
+            {
+                InventoryTextStyle.Fixed(materialQuantity, numberFont);
+                float preferred = materialQuantity.GetPreferredValues(safeAmount,
+                    float.PositiveInfinity, float.PositiveInfinity).x;
+                if (!float.IsNaN(preferred) && !float.IsInfinity(preferred) && preferred > width)
+                    InventoryTextStyle.Fixed(materialQuantity, Mathf.Max(1f, Mathf.Floor(numberFont * width / preferred)));
+                materialQuantity.text = safeAmount;
+                materialQuantityWidth = width;
+                materialQuantityBaseFont = numberFont;
+            }
+            if (!materialQuantity.gameObject.activeSelf) materialQuantity.gameObject.SetActive(true);
         }
 
         private void ApplyTitlePortraitLayout(bool enabled)
