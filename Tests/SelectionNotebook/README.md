@@ -1,0 +1,11 @@
+# Selection notebook
+
+Run the linked production history test from the repository root: `dotnet run --project Tests/SelectionNotebook/SelectionNotebook.csproj`. The production helper captures the newest thirty retained IDs from the append-ordered owned monster list. SaveManager copies that list in order, and MonsterManager restores records in order. Ordinary sold/auto-sold records are not retained in the list. No new persistence schema or historical scan is required.
+
+## Unity Play Mode/device checks (not simulated by history test)
+
+1. In both a new game and an old save without purchases, open consumable inventory. 厳選ノート has an icon, is unlimited, and opens without purchase, quantity or cooldown. Register to an empty shortcut and use during combat; no item is consumed and HP/MP recovery cooldown is unchanged. Unregister and restore an existing saved shortcut; existing items and purchased unlimited bell/wing behavior stay unchanged. Shop must not sell the notebook.
+2. Obtain 0, 1, 5, 6, 30 and 31 distinct retained individuals. Open from shortcut; latest 30 in reverse acquisition order, five entries per page. All 11 values and sum accurate, MAX gold/90+ blue, nickname/species/title and sprite readable. An ordinary auto-sold capture is not in the notebook. Reopen after saving and reloading; order unchanged.
+3. On page 2 or later, scroll down, tap a row. Existing detail opens with IV foldout visible while monster inventory stays closed. Close by header/backdrop/swipe; same page and logical scroll offset remain. Check lock/favorite, party actions, comparison and skill/equipment details, close and reopen note; then open regular monster inventory and verify its original detail view still functions.
+4. Capture during browsing: current page stays stable; new-arrival refresh indicator updates once. Press 最新に更新 to recapture. If an individual is sold between snapshot and tap, that row is disabled, never redirected to a different ID. Sell through its detail on a disposable save, then note shows removed row until refresh. 
+5. Open/close repeatedly and transition map/mode; no leaked detail panel or subscription; note UI creates only five pooled rows, no full-inventory opening. Small display: fixed readable fonts and responsive height, independent row tap targets, swipe sheet dismissal and safe-area padding.

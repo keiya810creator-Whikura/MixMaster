@@ -107,7 +107,7 @@ namespace MixMaster.UI
             long price = ConsumableManager.PurchasePrice(item);
             if (priceText != null) priceText.text = shop
                 ? price < 0 ? "価格未設定" : price.ToString("N0") + " G / 個" : "";
-            if (actionText != null) actionText.text = shop ? amount + "個購入" : cooldownRemaining > 0f ? Mathf.CeilToInt(cooldownRemaining).ToString() : item.effect == ConsumableEffect.PermanentMonsterLure ? "切替" : "使用";
+            if (actionText != null) actionText.text = shop ? amount + "個購入" : cooldownRemaining > 0f ? Mathf.CeilToInt(cooldownRemaining).ToString() : item.effect == ConsumableEffect.PermanentMonsterLure ? "切替" : item.IsFreeKeyItem ? "開く" : "使用";
             if (actionButton != null) actionButton.interactable = shop ? canBuy : owned > 0 && cooldownRemaining <= 0f;
             if (shortcutButton != null) shortcutButton.gameObject.SetActive(!shop);
         }

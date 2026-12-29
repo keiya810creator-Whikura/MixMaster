@@ -11,6 +11,8 @@ namespace MixMaster.Core
     public sealed class ConsumableManager : MonoBehaviour
     {
         public const int ShortcutCount = 5;
+        public const string SelectionNotebookId = "selection_notebook";
+        private bool catalogReady;
         public const float RecoveryCooldownSeconds = 5f;
         private float recoveryReadyAt;
         public float RecoveryCooldownRemaining => Mathf.Max(0f, recoveryReadyAt - Time.time);
@@ -44,6 +46,24 @@ namespace MixMaster.Core
             get
             {
                 if (catalog == null) catalog = Resources.Load<ConsumableCatalogSO>("Consumables/ConsumableCatalog");
+                if (!catalogReady && catalog != null)
+                {
+                    // Also supports a custom/older catalog. The free notebook is
+                    // not a stored quantity or a purchase entitlement.
+                    if (catalog.items == null) catalog.items = new List<ConsumableDefinition>();
+                    var note = catalog.Get(SelectionNotebookId);
+                    if (note == null)
+                    {
+                        note = new ConsumableDefinition
+                        {
+                            itemId = SelectionNotebookId, displayName = "厳選ノート",
+                            effect = ConsumableEffect.SelectionNotebook, purchasePrice = -1
+                        };
+                        catalog.items.Add(note);
+                    }
+                    note.icon = MixMaster.UI.SelectionNotebookIcon.GetSprite();
+                    catalogReady = true;
+                }
                 return catalog;
             }
         }
@@ -135,7 +155,8 @@ namespace MixMaster.Core
             if ((double)current / maximum * 100d <= rule.thresholdPercent) TryUse(item.itemId, out _);
         }
         public long Quantity(string id) => id != null && inventory.TryGetValue(id, out long n) ? n : 0;
-        public long UsableQuantity(ConsumableDefinition item) => item.IsUnlimited
+        public long UsableQuantity(ConsumableDefinition item) => item == null ? 0L :
+            item.IsFreeKeyItem ? 1L : item.IsUnlimited
             ? (PurchaseManager.Instance?.UnlimitedTools == true ? 1L : 0L) : Quantity(item.itemId);
         public string Shortcut(int index) => index >= 0 && index < ShortcutCount ? shortcuts[index] : null;
         public ConsumableAutoUseRule AutoUseRule(ConsumableEffect effect) =>
@@ -186,6 +207,12 @@ namespace MixMaster.Core
             Resolve();
             ConsumableDefinition item = Catalog != null ? Catalog.Get(id) : null;
             if (busy || item == null || player == null || player.CurrentHp <= 0) return false;
+            if (item.IsFreeKeyItem)
+            {
+                if (!MixMaster.UI.SelectionNotebookPanel.TryOpen()) { message = "厳選ノートを開けません。"; return false; }
+                message = "厳選ノートを開きました。";
+                return true; // no quantity, recovery cooldown, entitlement or save mutation
+            }
             if ((item.effect == ConsumableEffect.RestoreHp || item.effect == ConsumableEffect.RestoreMp) && RecoveryCooldownRemaining > 0f)
             { message = "回復アイテムはあと" + Mathf.CeilToInt(RecoveryCooldownRemaining) + "秒で使用できます。"; return false; }
             if (UsableQuantity(item) <= 0) { message = "アイテムを所持していません。"; return false; }
@@ -316,7 +343,8 @@ namespace MixMaster.Core
             inventory.Clear(); Array.Clear(shortcuts, 0, shortcuts.Length);
             if (data != null && data.inventory != null)
                 foreach (var stack in data.inventory)
-                    if (stack != null && stack.quantity > 0 && Catalog != null && Catalog.Get(stack.itemId) != null)
+                    if (stack != null && stack.quantity > 0 && Catalog != null &&
+                        Catalog.Get(stack.itemId) is ConsumableDefinition definition && !definition.IsFreeKeyItem)
                         inventory[stack.itemId] = LongMath.SaturatingAdd(Quantity(stack.itemId), stack.quantity);
             if (data != null && data.shortcuts != null)
                 for (int i = 0; i < Math.Min(ShortcutCount, data.shortcuts.Count); i++)
