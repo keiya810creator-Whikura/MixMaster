@@ -41,6 +41,9 @@ namespace MixMaster.Core
         public const int MaxNicknameLength = 20;
         public string nickname;
 
+        // Cosmetic species only. Missing/empty means the individual's original appearance.
+        public string skinMonsterId;
+
         public string DisplayName(string speciesName)
         {
             return string.IsNullOrWhiteSpace(nickname)
