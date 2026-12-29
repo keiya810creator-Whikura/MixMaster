@@ -102,6 +102,8 @@ namespace MixMaster.UI
                 return;
             }
 
+            FacilityAccordionCard.Stack(contentRoot, 12, 12f, true);
+
             List<MonsterSO> monsters =
                 ResolveMonsters();
 
@@ -352,7 +354,10 @@ namespace MixMaster.UI
             for (int i = 0; i < entries.Count; i++)
             {
                 if (entries[i] != null)
+                {
+                    entries[i].gameObject.SetActive(false);
                     Destroy(entries[i].gameObject);
+                }
             }
 
             entries.Clear();

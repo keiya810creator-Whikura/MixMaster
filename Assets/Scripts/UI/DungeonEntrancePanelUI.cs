@@ -46,6 +46,9 @@ namespace MixMaster.UI
         private string currentMapId = string.Empty;
         private bool listening;
         private bool buttonsWired;
+        private FacilityAccordionCard titleRateCard;
+        private ScrollRect upgradeScroll;
+        private string cardMapId;
 
         [Serializable]
         private sealed class DungeonUpgradeRow
@@ -60,6 +63,7 @@ namespace MixMaster.UI
             public Button minusButton;
             public Button plusButton;
             public Button maxButton;
+            [NonSerialized] public FacilityAccordionCard card;
         }
 
         [SerializeField] private DungeonUpgradeRow[] dungeonUpgradeRows = Array.Empty<DungeonUpgradeRow>();
@@ -77,9 +81,11 @@ namespace MixMaster.UI
             ExpandLegacyCard();
             EnsureResearchRow();
             ResizeUpgradeButtons();
+            BuildUpgradeCards();
             var titleUpgradeLabel = upgradeButton.GetComponentInChildren<TMP_Text>(true);
             if (titleUpgradeLabel != null)
-                titleUpgradeLabel.text = "ダンジョン素材を投入して強化（長押しで連続レベルアップ）";
+                titleUpgradeLabel.text = titleRateCard != null ? "称号付与率を強化（長押し可）" :
+                    "ダンジョン素材を投入して強化（長押しで連続レベルアップ）";
             HoldToUpgradeButton.Attach(
                 upgradeButton, TryUpgradeTitleRate, SaveUpgradeProgress);
             challengeButton.onClick.AddListener(Challenge);
@@ -128,6 +134,67 @@ namespace MixMaster.UI
                     cost.offsetMax = new Vector2(-Mathf.Max(204f, buttonRect.sizeDelta.x + 24f),
                         cost.offsetMax.y);
                 }
+            }
+        }
+
+        private void BuildUpgradeCards()
+        {
+            var panelCard = transform.Find("DungeonEntrancePanelCard");
+            upgradeScroll = panelCard != null ?
+                panelCard.Find("DungeonUpgradeScroll")?.GetComponent<ScrollRect>() : null;
+            if (upgradeScroll == null || upgradeScroll.content == null ||
+                levelText == null || rateText == null || upgradeCostText == null) return;
+            RectTransform content = upgradeScroll.content;
+            FacilityAccordionCard.Stack(content, 12, 10f, true);
+            upgradeScroll.horizontal = false;
+
+            // Move the title-rate controls into the same scroll as the other
+            // upgrade categories. Challenge, close and notice stay outside it.
+            RectTransform titleRoot = FacilityAccordionCard.Rect(content, "TitleRateFoldout");
+            titleRoot.SetAsFirstSibling();
+            titleRateCard = new FacilityAccordionCard(titleRoot, levelText);
+            levelText.gameObject.SetActive(false);
+            levelText = titleRateCard.Title;
+            FacilityAccordionCard.MoveText(titleRateCard.Body, rateText, 34f);
+            FacilityAccordionCard.MoveText(titleRateCard.Body, upgradeCostText, 32f);
+            FacilityAccordionCard.MoveButton(titleRateCard.Body, upgradeButton, 76f);
+            if (upgradeScroll.transform is RectTransform listRect)
+                listRect.offsetMax = new Vector2(listRect.offsetMax.x, -284f);
+
+            // Every category has its own measured header and body. Reuse the
+            // actual authored buttons so all existing long-press / Apply
+            // controls and listeners remain wired, including legacy row 7.
+            foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
+            {
+                if (row?.heading == null || !(row.heading.transform.parent is RectTransform root)
+                    || root.parent != content) continue;
+                row.card = new FacilityAccordionCard(root, row.heading);
+                row.heading = row.card.Title;
+                FacilityAccordionCard.MoveText(row.card.Body, row.effect, 34f);
+                FacilityAccordionCard.MoveText(row.card.Body, row.cost, 32f);
+                FacilityAccordionCard.MoveButton(row.card.Body, row.upgradeButton, 68f, 32f, "強化（長押し可）");
+                FacilityAccordionCard.MoveText(row.card.Body, row.applied, 32f);
+                RectTransform line = FacilityAccordionCard.Line(row.card.Body, "AppliedControls", 70f);
+                FacilityAccordionCard.MoveButton(line, row.minButton, 70f);
+                FacilityAccordionCard.MoveButton(line, row.minusButton, 70f);
+                FacilityAccordionCard.MoveButton(line, row.plusButton, 70f);
+                FacilityAccordionCard.MoveButton(line, row.maxButton, 70f);
+                row.card.HideUnusedOriginals();
+            }
+            ScrollViewLayout.Prepare(upgradeScroll);
+        }
+
+        private void ResetCardsForMap()
+        {
+            if (cardMapId == currentMapId) return;
+            cardMapId = currentMapId;
+            titleRateCard?.SetExpanded(false);
+            foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
+                row?.card?.SetExpanded(false);
+            if (upgradeScroll != null)
+            {
+                upgradeScroll.StopMovement();
+                upgradeScroll.verticalNormalizedPosition = 1f;
             }
         }
 
@@ -250,6 +317,7 @@ namespace MixMaster.UI
             CacheManagers();
             if (string.IsNullOrEmpty(currentMapId))
                 ResolveMap();
+            ResetCardsForMap();
 
             if (mapNameText != null)
                 mapNameText.text = resolvedMap != null &&
@@ -290,6 +358,9 @@ namespace MixMaster.UI
             {
                 float collectionBonus = EncyclopediaManager.Instance?.TitleRateBonus ?? 0f;
                 float current = AltarBalance.GetMapTitleRate(level, collectionBonus) * 100f;
+                if (titleRateCard != null)
+                    titleRateCard.Summary.text = "現在 " + current.ToString("0.00") + "%" +
+                        (maxed ? "  MAX" : "");
                 rateText.text = maxed
                     ? "称号付与率  " + current.ToString("0.00") + "%  MAX"
                     : "称号付与率  " + current.ToString("0.00") +
@@ -336,6 +407,10 @@ namespace MixMaster.UI
                     ? altar.GetDungeonAppliedLevel(currentMapId, type) : 0;
                 row.heading.text = DungeonUpgradeBalance.Name(type) +
                     "  購入Lv " + upgradeLevel + " / " + cap;
+                if (row.card != null)
+                    row.card.Summary.text = "適用 Lv " + appliedLevel + " ／ " +
+                        DungeonUpgradeBalance.EffectText(type, appliedLevel) +
+                        (finished ? "  MAX購入済" : "");
                 row.applied.text = "適用 Lv " + appliedLevel +
                     " / " + upgradeLevel;
                 row.minButton.interactable = appliedLevel > 0;
