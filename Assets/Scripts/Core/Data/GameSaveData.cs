@@ -94,5 +94,6 @@ namespace MixMaster.Core
         public string offlineCheckpointUtc = string.Empty;
         public OfflineRewardReport offlineUnclaimedReward;
         public long fieldTreasureReadyUtcTicks;
+        public long fieldEggReadyUtcTicks;
     }
 }

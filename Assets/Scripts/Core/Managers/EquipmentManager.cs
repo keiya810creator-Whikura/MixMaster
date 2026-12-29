@@ -311,11 +311,42 @@ namespace MixMaster.Core
             if (enhancing) return false;
             if (!CanEnhanceEquipment(uniqueId, out EquipmentEnhancementCost cost, out error))
                 return false;
+            return CommitEnhancement(uniqueId, cost, 1, out error);
+        }
+
+        internal int GetMaximumEnhancement(string uniqueId, out EquipmentEnhancementCost cost, out string error)
+        {
+            if (!CanEnhanceEquipment(uniqueId, out cost, out error)) return 0;
+            var record = FindEquipment(uniqueId);
+            var game = GetComponent<GameManager>() ?? FindFirstObjectByType<GameManager>();
+            var materials = GetComponent<MaterialInventoryManager>() ?? FindFirstObjectByType<MaterialInventoryManager>();
+            if (record == null || game == null || materials == null) return 0;
+            long minMaterial = long.MaxValue;
+            foreach (var material in cost.materials)
+                minMaterial = Math.Min(minMaterial, materials.GetAmount(material));
+            return EquipmentEnhancement.MaximumAffordable(record, cost, game.Gold, minMaterial);
+        }
+
+        internal int TryEnhanceMaximum(string uniqueId, out string error)
+        {
+            error = string.Empty;
+            if (enhancing) return 0;
+            int count = GetMaximumEnhancement(uniqueId, out EquipmentEnhancementCost cost, out error);
+            if (count <= 0 || !CommitEnhancement(uniqueId, cost, count, out error)) return 0;
+            return count;
+        }
+
+        private bool CommitEnhancement(string uniqueId, EquipmentEnhancementCost cost, int count, out string error)
+        {
+            error = string.Empty;
             EquipmentRecord record = FindEquipment(uniqueId);
             GameManager game = GetComponent<GameManager>() ??
                 FindFirstObjectByType<GameManager>();
             MaterialInventoryManager materials = GetComponent<MaterialInventoryManager>() ??
                 FindFirstObjectByType<MaterialInventoryManager>();
+            if (enhancing || record == null || game == null || materials == null ||
+                cost == null || count <= 0 || count > EquipmentEnhancement.MaxEnhancements - EquipmentEnhancement.Count(record))
+                return false;
 
             // No callbacks run while resources/level are being committed.
             // Guard the subsequent notifications against recursive purchases.
@@ -331,7 +362,7 @@ namespace MixMaster.Core
                     return false;
                 }
                 EquipmentEnhancement.Normalize(record);
-                record.enhancementCount++;
+                record.enhancementCount += count;
                 record.level = record.originalLevel + record.enhancementCount;
                 record.sourceMapId = cost.map.mapId;
 

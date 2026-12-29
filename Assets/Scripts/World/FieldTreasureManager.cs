@@ -16,11 +16,16 @@ namespace MixMaster.World
 
         private readonly System.Random random = new System.Random();
         private SaveManager save;
+        private MonsterManager monsters;
         private OfflineRewardManager offline;
         private MapManager maps;
         private GameManager game;
         private MapBuildingAccess activeChest;
         private TilemapMapRoot activeMap;
+        private MapBuildingAccess activeEgg;
+        private TilemapMapRoot eggMap;
+        private bool searchForEgg;
+        private long eggReadyUtcTicks;
         private float nextSearchAt;
         private bool claiming;
         private long readyUtcTicks;
@@ -40,10 +45,12 @@ namespace MixMaster.World
         private int searchZ;
 
         internal long ReadyUtcTicks => readyUtcTicks;
+        internal long EggReadyUtcTicks => eggReadyUtcTicks;
 
         private void Awake()
         {
             save = GetComponent<SaveManager>();
+            monsters = GetComponent<MonsterManager>();
             offline = GetComponent<OfflineRewardManager>();
             maps = GetComponent<MapManager>();
             game = GetComponent<GameManager>();
@@ -59,18 +66,38 @@ namespace MixMaster.World
         {
             if (maps != null) maps.MapChanged -= HandleMapChanged;
             if (game != null) game.ModeChanged -= HandleModeChanged;
-            ClearActiveChest();
+            ClearCollectibles();
         }
 
-        internal void Restore(long savedTicks)
+        internal void Restore(long savedTicks, long savedEggTicks = 0L)
         {
             readyUtcTicks = FieldTreasureRules.NormalizeSavedDeadline(
                 savedTicks, DateTime.UtcNow.Ticks);
-            ClearActiveChest();
+            eggReadyUtcTicks = FieldEggRules.NormalizeSavedDeadline(savedEggTicks, DateTime.UtcNow.Ticks);
+            ClearCollectibles();
         }
 
-        private void HandleMapChanged(string _) => ClearActiveChest();
-        private void HandleModeChanged(GameMode _) => ClearActiveChest();
+        private void HandleMapChanged(string _) => ClearCollectibles();
+        private void HandleModeChanged(GameMode _) => ClearCollectibles();
+
+        private void ClearCollectibles()
+        {
+            ClearActiveChest();
+            ClearActiveEgg();
+        }
+
+        private void ClearActiveEgg()
+        {
+            if (activeEgg != null)
+            {
+                activeEgg.gameObject.SetActive(false);
+                Destroy(activeEgg.gameObject);
+            }
+            activeEgg = null;
+            eggMap = null;
+            CancelSearch();
+            nextSearchAt = 0f;
+        }
 
         private void ClearActiveChest()
         {
@@ -117,16 +144,22 @@ namespace MixMaster.World
                 CancelSearch();
                 return;
             }
-            if (activeChest != null)
-            {
-                if (activeChest.isActiveAndEnabled && IsMatchingField(activeMap)) return;
+            if (activeChest != null && (!activeChest.isActiveAndEnabled || !IsMatchingField(activeMap)))
                 ClearActiveChest();
-            }
-            if (!FieldTreasureRules.IsReady(readyUtcTicks, DateTime.UtcNow.Ticks))
+            if (activeEgg != null && (!activeEgg.isActiveAndEnabled || !IsMatchingField(eggMap)))
+                ClearActiveEgg();
+
+            long now = DateTime.UtcNow.Ticks;
+            bool needChest = activeChest == null && FieldTreasureRules.IsReady(readyUtcTicks, now);
+            bool needEgg = activeEgg == null && monsters != null && now >= eggReadyUtcTicks;
+            if (!needChest && !needEgg)
             {
                 CancelSearch();
                 return;
             }
+            // A single shared incremental traversal: a ready chest gets priority,
+            // then a ready egg. Never double the per-frame tile/collider budget.
+            if (searchCandidates != null && (searchForEgg ? !needEgg : !needChest)) CancelSearch();
 
             if (searchCandidates == null)
             {
@@ -135,6 +168,7 @@ namespace MixMaster.World
                 var player = FindFirstObjectByType<PlayerController>();
                 if (player == null || GetComponent<PlayerManager>()?.CurrentHp == 0L) return;
 
+                searchForEgg = !needChest;
                 searchPlayer = player;
                 // Keep the original start tile even if the player moves while
                 // the traversal runs. Do not restart every frame.
@@ -192,8 +226,10 @@ namespace MixMaster.World
             {
                 TilemapMapRoot map = searchMap;
                 Vector3 position = searchGround.GetCellCenterWorld(new Vector3Int(chosen.x, chosen.y, searchZ));
+                bool isEgg = searchForEgg;
                 FinishSearch();
-                SpawnChest(map, position);
+                if (isEgg) SpawnEgg(map, position);
+                else SpawnChest(map, position);
                 return;
             }
 
@@ -216,6 +252,7 @@ namespace MixMaster.World
 
         private bool TryBeginMapSearch(TilemapMapRoot map, Vector3 arrivalWorld)
         {
+            if (searchForEgg && !FieldEggRules.TryGetStage(map.MapDefinition.mapId, out _)) return false;
             Tilemap ground = map.Ground;
             Tilemap collision = map.Collision;
             if (ground == null) return false;
@@ -291,6 +328,77 @@ namespace MixMaster.World
             activeMap = map;
             activeChest = chest.AddComponent<MapBuildingAccess>();
             activeChest.Configure(MapBuildingType.FieldTreasure);
+        }
+
+        private void SpawnEgg(TilemapMapRoot map, Vector3 position)
+        {
+            var egg = new GameObject("FieldMonsterEgg");
+            egg.transform.SetParent(map.transform, false);
+            egg.transform.position = position;
+            var renderer = egg.AddComponent<SpriteRenderer>();
+            renderer.sprite = FieldEggVisual.GetSprite();
+            renderer.sortingOrder = 60;
+            var trigger = egg.AddComponent<CircleCollider2D>();
+            trigger.radius = .65f;
+            trigger.isTrigger = true;
+            eggMap = map;
+            activeEgg = egg.AddComponent<MapBuildingAccess>();
+            activeEgg.Configure(MapBuildingType.FieldEgg);
+        }
+
+        internal void OpenEgg(MapBuildingAccess offered)
+        {
+            if (claiming || offered == null || offered != activeEgg || !offered.isActiveAndEnabled ||
+                !CanPlaceOrOpen || !IsMatchingField(eggMap) || monsters == null ||
+                DateTime.UtcNow.Ticks < eggReadyUtcTicks ||
+                !FieldEggRules.TryGetStage(eggMap.MapDefinition.mapId, out int stage)) return;
+
+            claiming = true;
+            try
+            {
+                var species = FieldEggRules.PickMonster(MonsterCatalogSO.Load()?.Monsters, stage, random);
+                if (species == null)
+                {
+                    StageNameBannerUI.Show("このフィールドでは卵がかえりませんでした。");
+                    return;
+                }
+
+                // Commit the cooldown in memory BEFORE awarding the monster, so
+                // even a UI callback that saves sees both values. The existing
+                // automatic save will retry a failed write with both still set.
+                // If the app closes without a successful write, neither persists.
+                var iv = MonsterDropRoller.RollIndividualValues();
+                long previousDeadline = eggReadyUtcTicks;
+                int previousCount = monsters.OwnedMonsters.Count;
+                eggReadyUtcTicks = FieldEggRules.ReadyAfterClaim(DateTime.UtcNow.Ticks);
+                OwnedMonsterRecord obtained = null;
+                try
+                {
+                    obtained = monsters.ObtainMonster(species.monsterId, iv, bypassAutoSell: true);
+                }
+                catch (Exception error)
+                {
+                    // Event listeners run after the monster has been added.
+                    // Preserve its cooldown if a listener throws, rather than
+                    // duplicating the already granted reward on another press.
+                    Debug.LogException(error, this);
+                    if (monsters.OwnedMonsters.Count > previousCount)
+                        obtained = monsters.OwnedMonsters[monsters.OwnedMonsters.Count - 1];
+                }
+                if (obtained == null)
+                {
+                    eggReadyUtcTicks = previousDeadline;
+                    StageNameBannerUI.Show("卵の報酬を受け取れませんでした。");
+                    return;
+                }
+                ClearActiveEgg();
+                bool saved = save.SaveGame();
+                string name = string.IsNullOrWhiteSpace(species.displayName) ? species.monsterId : species.displayName;
+                if (obtained != null)
+                    StageNameBannerUI.Show("卵がかえった！\n" + name + " が仲間になった！" +
+                        (saved ? string.Empty : "\nセーブは再試行されます。"));
+            }
+            finally { claiming = false; }
         }
 
         internal void OpenChest(MapBuildingAccess offered)

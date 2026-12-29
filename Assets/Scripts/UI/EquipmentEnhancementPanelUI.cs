@@ -24,6 +24,7 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text reforgeText;
         [SerializeField] private Button reforgeButton;
         private InventoryBulkSaleDialog reforgeConfirmation;
+        private Button maxUpgradeButton;
         private EquipmentInventoryUI ownerInventory;
         [SerializeField] private TMP_Text[] materialTexts = new TMP_Text[6];
         [SerializeField] private Image[] materialIcons = new Image[6];
@@ -39,6 +40,7 @@ namespace MixMaster.UI
             closeButton.onClick.AddListener(Close);
             reforgeButton.onClick.AddListener(ConfirmReforge);
             HoldToUpgradeButton.Attach(upgradeButton, TryUpgrade, SaveProgress);
+            maxUpgradeButton = MaxUpgradeButton.Beside(upgradeButton, UpgradeMaximum);
         }
         private static readonly Color Enough = new Color32(190, 224, 209, 255);
         private static readonly Color Missing = new Color32(255, 98, 98, 255);
@@ -118,6 +120,16 @@ namespace MixMaster.UI
             return success;
         }
 
+        private void UpgradeMaximum()
+        {
+            if (equipment == null || !isActiveAndEnabled || ownerInventory == null ||
+                !ownerInventory.isActiveAndEnabled || !ownerInventory.EnhancementAllowed) return;
+            int count = equipment.TryEnhanceMaximum(uniqueId, out string error);
+            if (count > 0) { SaveProgress(); GameAudio.Play(SoundCue.Confirm); }
+            Refresh();
+            noticeText.text = count > 0 ? "一括強化 ＋" + count.ToString("N0") + " 完了" : error;
+        }
+
         private void ConfirmReforge()
         {
             if (equipment == null || !isActiveAndEnabled || ownerInventory == null ||
@@ -166,6 +178,7 @@ namespace MixMaster.UI
             if (record == null)
             {
                 upgradeButton.interactable = false;
+                MaxUpgradeButton.Set(maxUpgradeButton, 0, "");
                 if (reforgeButton != null) reforgeButton.interactable = false;
                 noticeText.text = "装備を選択してください。";
                 return;
@@ -184,6 +197,10 @@ namespace MixMaster.UI
             MapSO map = cost != null ? cost.map : equipment.ResolveEnhancementMap(record);
             mapText.text = "対象マップ：" + (map != null ? map.displayName : "未設定");
             upgradeButton.interactable = affordable;
+            EquipmentEnhancementCost maxCost = null;
+            int batchCount = affordable ? equipment.GetMaximumEnhancement(uniqueId, out maxCost, out _) : 0;
+            MaxUpgradeButton.Set(maxUpgradeButton, batchCount, maxCost == null ? "" :
+                maxCost.gold.ToString("N0") + " G／各素材×" + maxCost.amountPerMaterial.ToString("N0"));
             upgradeLabel.text = max ? "強化完了 ＋50" : "Lvを1上げる";
             goldText.text = cost != null
                 ? "必要ゴールド " + cost.gold.ToString("N0") + " G ／ 所持 " +
@@ -206,7 +223,7 @@ namespace MixMaster.UI
             statusText.text = "現在の補正\n" + InventoryStatFilter.FormatEquipmentModifiers(
                 equipment, record) + (max ? "" : "\n\n強化後の補正\n" +
                 InventoryStatFilter.FormatEquipmentModifiers(equipment, record, level + 1));
-            noticeText.text = affordable ? "タップで1回 ／ 長押しで連続強化" : error;
+            noticeText.text = affordable ? "長押しで連続強化 ／ MAXで一括" : error;
             bool canReforge = equipment.CanReforgeEquipment(uniqueId,
                 out EquipmentEnhancementCost reforgeCost, out string reforgeError);
             reforgeButton.interactable = canReforge;
@@ -325,18 +342,16 @@ namespace MixMaster.UI
             upgradeButton.gameObject.AddComponent<LayoutElement>().preferredHeight = 68f;
             upgradeLabel = upgradeButton.GetComponentInChildren<TMP_Text>(true);
             upgradeButton.GetComponent<Image>().color = new Color(0.14f, 0.43f, 0.33f, 1f);
-            HoldToUpgradeButton.Attach(upgradeButton, TryUpgrade, SaveProgress);
             reforgeText = Label(card.transform, "ReforgeCost", "", 21f, 64f);
             BuildReforgeMaterials(card.transform);
             reforgeButton = InventoryUiFactory.Button(card.transform, "Reforge", "再錬成",
                 Vector2.zero, new Vector2(400f, 60f));
             reforgeButton.gameObject.AddComponent<LayoutElement>().preferredHeight = 60f;
             reforgeButton.GetComponent<Image>().color = new Color(0.12f, 0.38f, 0.50f, 1f);
-            reforgeButton.onClick.AddListener(ConfirmReforge);
-            Button close = InventoryUiFactory.Button(card.transform, "Close", "装備一覧に戻る",
+            closeButton = InventoryUiFactory.Button(card.transform, "Close", "装備一覧に戻る",
                 Vector2.zero, new Vector2(400f, 60f));
-            close.gameObject.AddComponent<LayoutElement>().preferredHeight = 60f;
-            close.onClick.AddListener(Close);
+            closeButton.gameObject.AddComponent<LayoutElement>().preferredHeight = 60f;
+            BindView();
         }
 
         private void BuildReforgeMaterials(Transform parent)

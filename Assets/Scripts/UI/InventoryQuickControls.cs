@@ -18,6 +18,7 @@ namespace MixMaster.UI
         private readonly TMP_Text[] headings;
         private readonly TMP_Dropdown[] selectors;
         private readonly Button direction, reset;
+        private readonly System.Collections.Generic.List<Button> extraFilters = new System.Collections.Generic.List<Button>();
         private readonly RectTransform footer;
         private readonly TMP_Text count;
         private readonly Button[] operations;
@@ -81,6 +82,18 @@ namespace MixMaster.UI
             var button = InventoryUiFactory.Button(parent, name, caption, Vector2.zero, new Vector2(160f, 68f));
             button.onClick.AddListener(() => click?.Invoke());
             return button;
+        }
+
+        internal Button AddAdvancedButton(string name, string caption, Action click)
+        {
+            var button = NewButton(filterSheet.Content, name, caption, click);
+            extraFilters.Add(button);
+            return button;
+        }
+
+        internal void RefreshAdvancedLayout()
+        {
+            if (filterSheet.IsOpen) filterSheet.RefreshHeight(LayoutAdvanced(lastWidth));
         }
 
         internal void SetChipCaption(int index, string caption)
@@ -150,6 +163,8 @@ namespace MixMaster.UI
                 if (i == 0)
                     y += MonsterInventoryLayout.Button(direction, pad, y, inner) + 12f;
             }
+            foreach (var button in extraFilters)
+                y += MonsterInventoryLayout.Button(button, pad, y, inner) + 12f;
             y += MonsterInventoryLayout.Button(reset, pad, y, inner) + pad;
             return y;
         }

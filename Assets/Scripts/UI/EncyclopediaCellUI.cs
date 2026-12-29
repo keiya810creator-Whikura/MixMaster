@@ -14,6 +14,7 @@ namespace MixMaster.UI
         [SerializeField] private Image unknownOverlay;
         [SerializeField] private TMP_Text caption;
         private TMP_Text acquiredBadge;
+        private TMP_Text monsterAttackType;
         private TMP_Text materialQuantity;
         private float materialQuantityWidth = -1f, materialQuantityBaseFont = -1f;
         [SerializeField] private Sprite autoSellCoinSprite;
@@ -95,6 +96,7 @@ namespace MixMaster.UI
             ApplyTitlePortraitLayout(titlePortrait);
             if (icon != null) { icon.sprite = sprite; icon.enabled = sprite != null; }
             if (caption != null) caption.text = locked ? "？？？" : name;
+            if (monsterAttackType != null) monsterAttackType.gameObject.SetActive(false);
             if (!material && materialQuantity != null && materialQuantity.gameObject.activeSelf)
                 materialQuantity.gameObject.SetActive(false);
             if (unknownOverlay != null) unknownOverlay.gameObject.SetActive(locked);
@@ -128,6 +130,40 @@ namespace MixMaster.UI
             }
             if (acquiredBadge != null) acquiredBadge.transform.parent.gameObject.SetActive(acquired);
             SetAutoSellMark(!locked && autoSell);
+        }
+
+        // A separate type band fits above the caption and below the portrait in
+        // the 232px monster grid cell. Other pooled books keep their original layout.
+        internal void SetMonsterAttackType(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                if (monsterAttackType != null) monsterAttackType.gameObject.SetActive(false);
+                return;
+            }
+            if (monsterAttackType == null)
+            {
+                monsterAttackType = InventoryUiFactory.Text(transform, "MonsterAttackType", string.Empty,
+                    Vector2.zero, Vector2.zero, 24f);
+                monsterAttackType.gameObject.layer = gameObject.layer;
+                if (caption != null && caption.font != null) monsterAttackType.font = caption.font;
+                var rect = monsterAttackType.rectTransform;
+                rect.anchorMin = new Vector2(0, 0);
+                rect.anchorMax = new Vector2(1, 0);
+                rect.pivot = new Vector2(.5f, .5f);
+                rect.offsetMin = new Vector2(4f, 58f);
+                rect.offsetMax = new Vector2(-4f, 92f);
+                monsterAttackType.raycastTarget = false;
+                monsterAttackType.textWrappingMode = TextWrappingModes.NoWrap;
+                monsterAttackType.alignment = TextAlignmentOptions.Center;
+                monsterAttackType.enableAutoSizing = true;
+                monsterAttackType.fontSizeMin = 16f;
+                monsterAttackType.fontSizeMax = 24f;
+                monsterAttackType.overflowMode = TextOverflowModes.Ellipsis;
+                monsterAttackType.color = new Color(.74f, .90f, 1f);
+            }
+            monsterAttackType.text = value;
+            monsterAttackType.gameObject.SetActive(true);
         }
 
         // Only the material inventory requests this layout. Preserve the

@@ -41,6 +41,9 @@ namespace MixMaster.Core
         public const int MaxNicknameLength = 20;
         public string nickname;
 
+        // Cosmetic species only. Missing/empty means the individual's original appearance.
+        public string skinMonsterId;
+
         public string DisplayName(string speciesName)
         {
             return string.IsNullOrWhiteSpace(nickname)
@@ -131,6 +134,10 @@ namespace MixMaster.Core
         // 0 delay scale = immediate respawn, 1 = EnemySO base interval.
         public bool postMaxRespawnEnabled = true;
         public float postMaxRespawnDelayScale = 0f;
+
+        // Optional field-only speed setting; absent in old saves = automatic.
+        public bool fieldRespawnSettingConfigured;
+        public int fieldRespawnSetting;
 
         // 0..1 multiplier over the unlocked maximum monster-drop rate.
         public float postMaxMonsterDropRateScale = 1f;

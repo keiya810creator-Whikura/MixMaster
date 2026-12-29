@@ -47,6 +47,7 @@ namespace MixMaster.UI
         private bool listening;
         private bool buttonsWired;
         private FacilityAccordionCard titleRateCard;
+        private Button titlePurchaseMax;
         private ScrollRect upgradeScroll;
         private string cardMapId;
 
@@ -64,6 +65,7 @@ namespace MixMaster.UI
             public Button plusButton;
             public Button maxButton;
             [NonSerialized] public FacilityAccordionCard card;
+            [NonSerialized] public Button purchaseMax;
         }
 
         [SerializeField] private DungeonUpgradeRow[] dungeonUpgradeRows = Array.Empty<DungeonUpgradeRow>();
@@ -82,6 +84,15 @@ namespace MixMaster.UI
             EnsureResearchRow();
             ResizeUpgradeButtons();
             BuildUpgradeCards();
+            titlePurchaseMax = MaxUpgradeButton.Beside(upgradeButton, UpgradeTitleMaximum);
+            foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
+            {
+                if (row == null || row.upgradeButton == null) continue;
+                DungeonUpgradeType type = row.type;
+                row.purchaseMax = MaxUpgradeButton.Beside(row.upgradeButton, () => UpgradeDungeonMaximum(type));
+                var applyMaxLabel = row.maxButton?.GetComponentInChildren<TMP_Text>(true);
+                if (applyMaxLabel != null) applyMaxLabel.text = "適用MAX";
+            }
             var titleUpgradeLabel = upgradeButton.GetComponentInChildren<TMP_Text>(true);
             if (titleUpgradeLabel != null)
                 titleUpgradeLabel.text = titleRateCard != null ? "称号付与率を強化（長押し可）" :
@@ -378,6 +389,10 @@ namespace MixMaster.UI
                     dungeonMaterial != null &&
                     !maxed && owned >= cost &&
                     !string.IsNullOrWhiteSpace(currentMapId);
+            int titleCount = UpgradeBatchBudget.AffordableLevels(level, AltarBalance.TitleRateMaxLevel, owned,
+                AltarBalance.GetMapTitleUpgradeCost, out long titleTotal);
+            MaxUpgradeButton.Set(titlePurchaseMax, upgradeButton != null && upgradeButton.interactable ? titleCount : 0,
+                "素材 ×" + titleTotal.ToString("N0"));
             if (challengeButton != null)
             {
                 DungeonManager dungeon =
@@ -389,7 +404,7 @@ namespace MixMaster.UI
             if (noticeText != null)
                 noticeText.text = dungeonMaterial == null
                     ? "このマップのMapSOとダンジョン素材を設定してください。"
-                    : "強化ボタンは長押しで連続レベルアップ\n強化はこのマップ専用です。他のマップには影響しません。";
+                    : "長押しで連続レベルアップ／購入MAXで一括強化\n強化はこのマップ専用です。他のマップには影響しません。";
 
             foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
             {
@@ -431,7 +446,29 @@ namespace MixMaster.UI
                     dungeonMaterial != null && !finished &&
                     owned >= needed &&
                     !string.IsNullOrWhiteSpace(currentMapId);
+                int batchCount = UpgradeBatchBudget.AffordableLevels(upgradeLevel, cap, owned,
+                    n => DungeonUpgradeBalance.Cost(type, n), out long batchCost);
+                MaxUpgradeButton.Set(row.purchaseMax, row.upgradeButton.interactable ? batchCount : 0,
+                    "素材 ×" + batchCost.ToString("N0"));
             }
+        }
+
+        private void UpgradeDungeonMaximum(DungeonUpgradeType type)
+        {
+            if (!isActiveAndEnabled || altar == null || materials == null || resolvedMap == null ||
+                resolvedMap.dungeonMaterial == null) return;
+            int count = altar.TryUpgradeDungeonBatch(currentMapId, type, resolvedMap.dungeonMaterial, materials, true);
+            Refresh();
+            if (count > 0) { GameAudio.Play(SoundCue.Confirm); SaveUpgradeProgress(); }
+        }
+
+        private void UpgradeTitleMaximum()
+        {
+            if (!isActiveAndEnabled || altar == null || materials == null || resolvedMap == null ||
+                resolvedMap.dungeonMaterial == null) return;
+            int count = altar.TryUpgradeMapTitleRateBatch(currentMapId, resolvedMap.dungeonMaterial, materials, true);
+            Refresh();
+            if (count > 0) { GameAudio.Play(SoundCue.Confirm); SaveUpgradeProgress(); }
         }
 
         private void SetDungeonAppliedLevel(

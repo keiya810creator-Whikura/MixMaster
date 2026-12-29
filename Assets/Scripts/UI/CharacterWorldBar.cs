@@ -105,7 +105,7 @@ namespace MixMaster.UI
             rectTransform.position = screenPosition;
 
             if (partyTarget != null && attackSlider != null)
-                attackSlider.SetValueWithoutNotify(partyTarget.AttackGauge);
+                StatusGaugeGeometry.Set(attackSlider, partyTarget.AttackGauge);
         }
 
         public void BindParty(
@@ -228,7 +228,7 @@ namespace MixMaster.UI
             SetHp(partyTarget.CurrentHp, Math.Max(1L, partyTarget.Stats.maxHp));
 
             if (attackSlider != null)
-                attackSlider.SetValueWithoutNotify(partyTarget.AttackGauge);
+                StatusGaugeGeometry.Set(attackSlider, partyTarget.AttackGauge);
         }
 
         private void RefreshEnemyHp()
@@ -262,7 +262,7 @@ namespace MixMaster.UI
                 return;
 
             double normalized = max <= 0L ? 0d : (double)current / max;
-            hpSlider.SetValueWithoutNotify(Mathf.Clamp01((float)normalized));
+            StatusGaugeGeometry.Set(hpSlider, Mathf.Clamp01((float)normalized));
         }
 
         private void RequestRelease()
@@ -302,13 +302,7 @@ namespace MixMaster.UI
 
         private static void ConfigureSlider(Slider slider)
         {
-            if (slider == null)
-                return;
-
-            slider.minValue = 0f;
-            slider.maxValue = 1f;
-            slider.wholeNumbers = false;
-            slider.interactable = false;
+            StatusGaugeGeometry.Configure(slider);
         }
     }
 }

@@ -41,6 +41,7 @@ namespace MixMaster.Monsters
 
         private Rigidbody2D body;
         private SpriteRenderer spriteRenderer;
+        private Sprite staticAppearance;
 
         private Direction8 facingDirection;
         private float animationTimer;
@@ -227,11 +228,29 @@ namespace MixMaster.Monsters
             return true;
         }
 
+        // Runtime owned monsters use one catalogue sprite. Directional
+        // animation remains available for independently authored followers.
+        internal void SetStaticAppearance(Sprite sprite)
+        {
+            if (sprite == null || spriteRenderer == null) return;
+            staticAppearance = sprite;
+            if (spriteRenderer.sprite != sprite) spriteRenderer.sprite = sprite;
+        }
+
+        private void FaceStaticHorizontal(Vector2 direction)
+        {
+            if (staticAppearance == null || spriteRenderer == null ||
+                Mathf.Abs(direction.x) <= 0.0005f) return;
+            bool flip = direction.x < 0f;
+            if (spriteRenderer.flipX != flip) spriteRenderer.flipX = flip;
+        }
+
         public void FaceDirection(Vector2 direction)
         {
             if (direction.sqrMagnitude <= 0.000001f)
                 return;
 
+            FaceStaticHorizontal(direction);
             Direction8 newDirection = GetDirection8(direction);
 
             if (newDirection == facingDirection)
@@ -264,6 +283,7 @@ namespace MixMaster.Monsters
                 return;
             }
 
+            FaceStaticHorizontal(movement);
             Direction8 newDirection = GetDirection8(movement);
 
             if (newDirection != facingDirection)
@@ -283,6 +303,7 @@ namespace MixMaster.Monsters
 
         private void UpdateWalkAnimation()
         {
+            if (staticAppearance != null) return;
             Sprite[] frames = sprites.GetSprites(facingDirection);
 
             if (frames == null || frames.Length == 0)
@@ -309,6 +330,7 @@ namespace MixMaster.Monsters
 
         private void RefreshIdleSprite()
         {
+            if (staticAppearance != null) return;
             Sprite[] frames = sprites.GetSprites(facingDirection);
 
             if (frames == null || frames.Length == 0)

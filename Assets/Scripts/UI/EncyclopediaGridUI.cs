@@ -55,12 +55,28 @@ namespace MixMaster.UI
         private void LateUpdate() { if (dirty) { dirty = false; RefreshVisible(); } }
         private void Scrolled(Vector2 _) => Refresh(false);
 
-        public void SetData(int count, Action<EncyclopediaCellUI, int> bind)
+        public void SetData(int count, Action<EncyclopediaCellUI, int> bind, bool resetPosition = true)
         {
             itemCount = Mathf.Max(0, count);
             bindCell = bind;
-            if (scroll != null) scroll.StopMovement();
-            if (content != null) content.anchoredPosition = Vector2.zero;
+            if (resetPosition && scroll != null) scroll.StopMovement();
+            if (content != null)
+            {
+                if (resetPosition) content.anchoredPosition = Vector2.zero;
+                else
+                {
+                    int rows = Mathf.CeilToInt((float)itemCount / Mathf.Max(1, columns));
+                    float gap = Mathf.Max(0f, spacing.y);
+                    float height = rows == 0 ? 0f : rows * (Mathf.Max(1f, cellSize.y) + gap) - gap + ScrollViewLayout.DefaultEndPadding;
+                    float maxOffset = Mathf.Max(0f, height - (Viewport != null ? Viewport.rect.height : 0f));
+                    float offset = Mathf.Clamp(content.anchoredPosition.y, 0f, maxOffset);
+                    if (!Mathf.Approximately(offset, content.anchoredPosition.y))
+                    {
+                        if (scroll != null) scroll.StopMovement();
+                        content.anchoredPosition = new Vector2(0f, offset);
+                    }
+                }
+            }
             RefreshVisible();
             dirty = true;
         }

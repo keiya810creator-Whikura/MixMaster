@@ -418,6 +418,9 @@ namespace MixMaster.UI
             if (showIndividualValues && selectedStat == InventoryStat.All)
             {
                 ivText.text = BuildIvText(record.individualValues);
+                if (sortIndex == OwnedMonsterListUI.TotalIvSortIndex && record.individualValues != null)
+                    ivText.text = ivText.text.Replace(IvTotalCaption(record.individualValues),
+                        InventorySortVisuals.Highlight(IvTotalCaption(record.individualValues)));
                 return;
             }
 
@@ -454,8 +457,13 @@ namespace MixMaster.UI
                         : "  " + InventorySortVisuals.SortMetricLine(
                             selectedStat,
                             InventoryStatFilter.GetValue(stats, selectedStat), false));
+                if (sortIndex == OwnedMonsterListUI.TotalIvSortIndex && record.individualValues != null)
+                    ivText.text += "\n" + InventorySortVisuals.Highlight(IvTotalCaption(record.individualValues));
             }
         }
+
+        private static string IvTotalCaption(MonsterIndividualValues iv) =>
+            $"個体値合計 {InventoryNumericMetrics.TotalIv(iv):N0} / 1,100";
 
         private static string BuildIvText(
             MonsterIndividualValues iv)
@@ -464,7 +472,7 @@ namespace MixMaster.UI
                 return "IV: -";
 
             return
-                "個体値  " +
+                IvTotalCaption(iv) + "\n" +
                 "HP " + FormatIv(iv.hp) +
                 "  MP " + FormatIv(iv.mp) +
                 "  攻 " + FormatIv(iv.attack) +
