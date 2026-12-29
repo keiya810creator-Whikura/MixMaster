@@ -60,6 +60,7 @@ namespace MixMaster.UI
         private TMP_Text sheetNotice;
         private TMP_Text listStatus;
         private float lastLogicalWidth;
+        private float filterChromeHeight;
         private int renderedPageIndex;
         private bool layoutReady;
         private bool resetScrollNextRebuild;
@@ -779,7 +780,11 @@ namespace MixMaster.UI
                 sheetNotice.text = message;
                 detailSheet.RefreshHeight(LayoutDetailSheet());
             }
-            else if (listStatus != null) listStatus.text = message;
+            else if (listStatus != null)
+            {
+                listStatus.text = message;
+                ApplyHeaderSpacing();
+            }
         }
 
         private void EnsureEquipmentActions()
@@ -829,6 +834,7 @@ namespace MixMaster.UI
             label.enableWordWrapping = true;
             label.overflowMode = TextOverflowModes.Overflow;
             label.alignment = TextAlignmentOptions.TopLeft;
+            label.raycastTarget = false;
         }
 
         private static void StyleButton(Button button)
@@ -1235,6 +1241,8 @@ namespace MixMaster.UI
             if (!bulkSelecting)
             {
                 if (sheetNotice != null) sheetNotice.text = "";
+                if (listStatus != null) listStatus.text = ListHint;
+                ApplyHeaderSpacing();
                 Inspect(record);
                 detailSheet.Show(LayoutDetailSheet());
                 return;
@@ -1272,6 +1280,7 @@ namespace MixMaster.UI
 
             RefreshActionControls();
             RefreshSaleActions();
+            ApplyHeaderSpacing();
         }
 
         private void OpenBulkMenu()
@@ -1517,16 +1526,31 @@ namespace MixMaster.UI
                         TopBand((RectTransform)buttons[i].transform, i / 4f, (i + 1) / 4f,
                             54f + dropdownHeight, buttonHeight, 12f, 12f);
                 filterHeight = 54f + dropdownHeight + buttonHeight + 8f;
-                TopBand(filterRect, 0f, 1f, 205f, filterHeight, 0f, 0f);
             }
             else if (unequipAllButton != null)
-            {
-                TopBand((RectTransform)unequipAllButton.transform, 0f, 1f, 205f, 76f, 20f, 20f);
                 filterHeight = 84f;
-            }
-            float hintTop = 205f + filterHeight;
-            if (listStatus != null)
-                TopBand(listStatus.rectTransform, 0f, 1f, hintTop, 78f, 26f, 26f);
+            filterChromeHeight = filterHeight;
+            ApplyHeaderSpacing();
+        }
+
+        private void ApplyHeaderSpacing()
+        {
+            if (countText == null || ownerHeading == null || listStatus == null) return;
+            Transform host = SafeAreaLayout.ContentRoot(transform);
+            float width = LogicalWidth();
+            float headerHeight = Mathf.Max(64f, Measure(countText, width * .48f - 34f, 0f) + 8f);
+            headerHeight = Mathf.Max(headerHeight, Measure(ownerHeading, width * .52f - 32f, 0f) + 8f);
+            TopBand(countText.rectTransform, 0f, .48f, 90f, headerHeight, 26f, 8f);
+            TopBand(ownerHeading.rectTransform, .48f, 1f, 90f, headerHeight, 8f, 24f);
+            float filterTop = 98f + headerHeight;
+            if (host.Find("FilterControls") is RectTransform filters &&
+                sortDropdown != null && statFilter != null && rarityFilter != null)
+                TopBand(filters, 0f, 1f, filterTop, filterChromeHeight);
+            else if (unequipAllButton != null)
+                TopBand((RectTransform)unequipAllButton.transform, 0f, 1f, filterTop, 76f, 20f, 20f);
+            float hintTop = filterTop + filterChromeHeight;
+            float hintHeight = Measure(listStatus, width - 52f, 40f) + 4f;
+            TopBand(listStatus.rectTransform, 0f, 1f, hintTop, hintHeight, 26f, 26f);
             ScrollRect scroll = contentRoot != null
                 ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
             if (scroll != null)
@@ -1534,7 +1558,7 @@ namespace MixMaster.UI
                 RectTransform rect = scroll.GetComponent<RectTransform>();
                 // Replace both old inline action/detail reservations. Only the
                 // fixed paging bar remains below the full-height list now.
-                rect.offsetMax = new Vector2(rect.offsetMax.x, -hintTop - 82f);
+                rect.offsetMax = new Vector2(rect.offsetMax.x, -hintTop - hintHeight - 8f);
                 rect.offsetMin = new Vector2(rect.offsetMin.x, ListBottom);
             }
         }
