@@ -80,6 +80,16 @@ namespace MixMaster.UI
             return result;
         }
 
+        // A material can be shared by both kinds of sources. Do not hide unknown
+        // definitions from the unfiltered inventory.
+        public bool MatchesCategory(string id, int category)
+        {
+            if (category == 0) return true;
+            if (!definitions.TryGetValue(id ?? string.Empty, out Definition definition)) return false;
+            return category == 1 ? definition.enemies.Count > 0 :
+                category == 2 && definition.dungeons.Count > 0;
+        }
+
         public string Sources(string id)
         {
             definitions.TryGetValue(id ?? string.Empty, out Definition definition);

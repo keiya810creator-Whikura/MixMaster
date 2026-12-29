@@ -68,9 +68,12 @@ namespace MixMaster.UI
         private TMP_Text farmHoldHint;
         private bool ascending;
         private bool bulkSelecting;
+        private InventoryQuickControls quickControls;
+        private readonly bool[] quickFilters = new bool[3];
         private readonly HashSet<string> bulkSelected = new HashSet<string>(StringComparer.Ordinal);
         private ProgressionPanelUI bulkPanel;
         private RectTransform filterPanel;
+        private PartyFormationBarUI partyFormationBar;
         private float chromeWidth = -1f;
         private bool chromeDirty = true;
         private struct ListAnchor
@@ -140,6 +143,9 @@ namespace MixMaster.UI
 
             RefreshDisplayModeText();
             EnsureSortingControls();
+            EnsureQuickControls();
+            partyFormationBar = GetComponentInChildren<PartyFormationBarUI>(true);
+            EnsureDisplayToggleHitArea();
             LayoutInventoryChrome();
             if (previousPageButton != null)
                 previousPageButton.onClick.AddListener(PreviousPage);
@@ -246,10 +252,14 @@ namespace MixMaster.UI
             {
                 OwnedMonsterRecord record = owned[i];
                 if (record != null &&
-                    MatchesMonsterFilter(filterValue, record))
+                    MatchesMonsterFilter(filterValue, record) &&
+                    (!quickFilters[0] || record.isFavorite) &&
+                    (!quickFilters[1] || MonsterNameBadge.CountMax(record.individualValues) >= 3) &&
+                    (!quickFilters[2] || record.isLocked))
                     filteredIndices.Add(i);
             }
 
+            RefreshQuickChips();
             // Lazy: with acquisition or level ordering and no numeric
             // filters, calculate stats only for the visible page.
             if (filterValue > 0 &&
@@ -575,6 +585,8 @@ namespace MixMaster.UI
         {
             bulkSelecting = false;
             bulkSelected.Clear();
+            quickControls?.Close();
+            quickControls?.RefreshBulk(false, 0, "体");
             if (bulkPanel != null) bulkPanel.Close();
             if (detailPanel != null)
                 detailPanel.Hide();
@@ -995,7 +1007,7 @@ namespace MixMaster.UI
                 RequestFirstPage();
             });
             thresholdDropdown.onValueChanged.AddListener(_ => RequestFirstPage());
-            bulkSellButton.onClick.AddListener(OpenBulkMenu);
+            bulkSellButton.onClick.AddListener(BeginBulkSelection);
             bulkSellButton.GetComponentInChildren<TMP_Text>().text = "まとめ操作";
             autoSellSettingsButton.onClick.AddListener(() =>
                 autoSellDialog?.OpenMonsters());
@@ -1044,8 +1056,18 @@ namespace MixMaster.UI
             bulkSelected.RemoveWhere(id => monsterManager.FindOwnedMonster(id) == null);
             bulkSellButton.interactable = monsterManager.OwnedMonsters.Count > 0 || bulkSelecting;
             var label = bulkSellButton.GetComponentInChildren<TMP_Text>();
-            string caption = bulkSelecting ? $"選択 {bulkSelected.Count}体・操作" : "まとめ操作";
+            const string caption = "まとめ操作";
             if (label != null && label.text != caption) { label.text = caption; chromeDirty = true; }
+            if (quickControls != null)
+            {
+                bool visible = !bulkSelecting;
+                if (bulkSellButton.gameObject.activeSelf != visible)
+                {
+                    bulkSellButton.gameObject.SetActive(visible);
+                    chromeDirty = true;
+                }
+                quickControls.RefreshBulk(bulkSelecting, bulkSelected.Count, "体");
+            }
         }
 
         private void SelectOrOpenDetail(OwnedMonsterRecord record)
@@ -1073,10 +1095,85 @@ namespace MixMaster.UI
             RefreshBulkSaleButton();
         }
 
+        private void EnsureQuickControls()
+        {
+            if (filterPanel == null || sortDropdown == null || statFilterDropdown == null ||
+                thresholdDropdown == null || sortDirectionButton == null || bulkSellButton == null ||
+                autoSellSettingsButton == null) return;
+            quickControls = new InventoryQuickControls(SafeAreaLayout.ContentRoot(transform), filterPanel,
+                "Monster", new[] { "★お気に入り", "◆3以上", "ロック" }, ToggleQuickFilter,
+                new[] { sortDropdown, statFilterDropdown, thresholdDropdown }, new[] { "SortHint", "FilterHint", "ThresholdHint" },
+                sortDirectionButton, ResetFilters, new[] { "売却", "ファーム", "他の操作", "終了" },
+                new Action[] { () => { EnsureBulkPanel(); PreviewSelectedSale(); }, OpenFarmBulkMenu, OpenBulkMenu, EndBulkSelection },
+                new[] { true, true, false, false });
+            RefreshQuickChips();
+        }
+
+        private void RefreshQuickChips() => quickControls?.RefreshChips(quickFilters,
+            statFilterDropdown != null && statFilterDropdown.value != 0 ? 1 : 0);
+
+        private void ToggleQuickFilter(int index)
+        {
+            quickFilters[index] = !quickFilters[index];
+            chromeDirty = true;
+            RequestFirstPage();
+        }
+
+        private void ResetFilters()
+        {
+            Array.Clear(quickFilters, 0, quickFilters.Length);
+            statFilterDropdown.SetValueWithoutNotify(0);
+            thresholdDropdown.SetValueWithoutNotify(0);
+            thresholdDropdown.interactable = false;
+            chromeDirty = true;
+            RequestFirstPage();
+        }
+
+        private void EnsureBulkPanel()
+        {
+            if (bulkPanel == null) bulkPanel = ProgressionPanelUI.Create(transform, "MonsterBulkActions");
+        }
+
+        private void BeginBulkSelection()
+        {
+            if (quickControls == null) { OpenBulkMenu(); return; }
+            if (monsterManager == null) return;
+            ListAnchor anchor = CaptureListAnchor();
+            quickControls.Close();
+            bulkSelecting = true;
+            RefreshBulkMarks();
+            LayoutInventoryChrome();
+            if (anchor.Valid) RestoreListScroll(anchor.Row, anchor.Offset);
+            MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterBulkActions, panelRoot != null ? panelRoot.transform : transform);
+        }
+
+        private void EndBulkSelection()
+        {
+            ListAnchor anchor = CaptureListAnchor();
+            bulkSelecting = false;
+            bulkSelected.Clear();
+            if (bulkPanel != null) bulkPanel.Close();
+            RefreshBulkMarks();
+            LayoutInventoryChrome();
+            if (anchor.Valid) RestoreListScroll(anchor.Row, anchor.Offset);
+        }
+
+        private void OpenFarmBulkMenu()
+        {
+            if (!bulkSelecting || bulkSelected.Count == 0) return;
+            EnsureBulkPanel();
+            bulkPanel.Show("ファームまとめ操作", new List<ProgressionPanelUI.Item>
+            {
+                new ProgressionPanelUI.Item($"選択した個体をファーム{monsterManager.ActiveFarmIndex + 1}に送る", () => SetSelectedFarmRegistration(true)),
+                new ProgressionPanelUI.Item("選択した個体をファームから解除", () => SetSelectedFarmRegistration(false))
+            }, $"選択中 {bulkSelected.Count}体。ファーム{monsterManager.ActiveFarmIndex + 1}：{monsterManager.FarmMonsters.Count}/{MonsterManager.MaxFarmSize}体。",
+            null, null, "一覧に戻る", () => bulkPanel.Close());
+        }
+
         private void OpenBulkMenu()
         {
             if (monsterManager == null) return;
-            if (bulkPanel == null) bulkPanel = ProgressionPanelUI.Create(transform, "MonsterBulkActions");
+            EnsureBulkPanel();
             var rows = new List<ProgressionPanelUI.Item>
             {
                 new ProgressionPanelUI.Item("一覧で複数選択する", () =>
@@ -1102,7 +1199,7 @@ namespace MixMaster.UI
             };
             bulkPanel.Show("モンスターのまとめ操作", rows,
                 $"選択中 {bulkSelected.Count}体。ファーム{monsterManager.ActiveFarmIndex + 1}：{monsterManager.FarmMonsters.Count}/{MonsterManager.MaxFarmSize}体。\nページや絞り込みを変えても選択は保持します。",
-                "選択を解除・終了", () => { bulkSelecting = false; bulkSelected.Clear(); bulkPanel.Close(); RefreshBulkMarks(); });
+                "選択を解除・終了", EndBulkSelection);
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterBulkActions, bulkPanel.transform);
         }
 
@@ -1226,6 +1323,25 @@ namespace MixMaster.UI
         }
 #endif
 
+        internal void RequestPartyChromeLayout() => chromeDirty = true;
+
+        private void EnsureDisplayToggleHitArea()
+        {
+            if (displayModeToggle == null) return;
+            Image hit = displayModeToggle.GetComponent<Image>();
+            if (hit == null) hit = displayModeToggle.gameObject.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
+            if (displayModeToggle.targetGraphic != null &&
+                displayModeToggle.targetGraphic.transform != displayModeToggle.transform)
+            {
+                RectTransform visual = displayModeToggle.targetGraphic.rectTransform;
+                visual.anchorMin = visual.anchorMax = visual.pivot = new Vector2(.5f, .5f);
+                visual.anchoredPosition = Vector2.zero;
+                visual.sizeDelta = new Vector2(78f, 78f);
+            }
+        }
+
         private void LateUpdate()
         {
             if (panelRoot == null || !panelRoot.activeInHierarchy) return;
@@ -1251,14 +1367,36 @@ namespace MixMaster.UI
             float countH = MonsterInventoryLayout.Text(countText, pad, y, inner - closeWidth - gap, 36f);
             float closeH = MonsterInventoryLayout.Button(closeButton, width - pad - closeWidth, y, closeWidth);
             y += Mathf.Max(countH, closeH) + gap;
-            float modeH = MonsterInventoryLayout.Text(displayModeText, pad, y, inner - 100f, 32f);
+            const float modeToggleWidth = 128f, modeToggleHeight = 84f;
+            float modeH = MonsterInventoryLayout.Text(displayModeText, pad, y, inner - modeToggleWidth - gap, 32f);
             if (displayModeToggle != null)
-                MonsterInventoryLayout.Place((RectTransform)displayModeToggle.transform, width - pad - 80f, y, 80f, 60f);
-            y += Mathf.Max(60f, modeH) + gap;
+                MonsterInventoryLayout.Place((RectTransform)displayModeToggle.transform, width - pad - modeToggleWidth, y, modeToggleWidth, modeToggleHeight);
+            y += Mathf.Max(modeToggleHeight, modeH) + gap;
 
+            // Keep the existing three party slots above the scrolling list,
+            // including the clear-all and touch-to-view member actions.
+            if (partyFormationBar == null)
+                partyFormationBar = GetComponentInChildren<PartyFormationBarUI>(true);
+            if (partyFormationBar != null && partyFormationBar.gameObject.activeSelf)
+                y += partyFormationBar.LayoutPinned(root, pad, y, inner) + gap;
+
+            float fy;
+            if (quickControls != null)
+            {
+                fy = quickControls.LayoutToolbar(width, inner, autoSellSettingsButton, bulkSellButton);
+                if (farmHoldHint != null)
+                {
+                    farmHoldHint.gameObject.SetActive(!bulkSelecting);
+                    if (!bulkSelecting)
+                        fy += MonsterInventoryLayout.Text(farmHoldHint, 0f, fy, inner, 30f) + gap;
+                }
+            }
+            else
+            {
             // Give each filter its own generous column. Long option names can
             // wrap at fixed size rather than being squeezed into tiny controls.
-            float fy = 0f, half = (inner - gap) * .5f;
+            fy = 0f;
+            float half = (inner - gap) * .5f;
             TMP_Text sortHint = filterPanel.Find("SortHint")?.GetComponent<TMP_Text>();
             TMP_Text statHint = filterPanel.Find("FilterHint")?.GetComponent<TMP_Text>();
             TMP_Text thresholdHint = filterPanel.Find("ThresholdHint")?.GetComponent<TMP_Text>();
@@ -1276,10 +1414,12 @@ namespace MixMaster.UI
             h2 = MonsterInventoryLayout.Button(bulkSellButton, half + gap, fy, half);
             fy += Mathf.Max(h1, h2) + gap;
             fy += MonsterInventoryLayout.Text(farmHoldHint, 0f, fy, inner, 30f) + gap;
+            }
             MonsterInventoryLayout.Place(filterPanel, pad, y, inner, fy);
             y += fy + 12f;
 
             float footer = LayoutReadablePageControls(width, pad);
+            footer += quickControls?.LayoutFooter(width, footer) ?? 0f;
             var scroll = contentRoot != null ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
             if (scroll != null && scroll.transform is RectTransform scrollRect)
             {
@@ -1354,6 +1494,9 @@ namespace MixMaster.UI
                 statFilterDropdown.SetValueWithoutNotify(
                     Mathf.Clamp(index, 0,
                         MonsterFilterOptions.Length - 1));
+            if (thresholdDropdown != null && statFilterDropdown != null)
+                thresholdDropdown.interactable = statFilterDropdown.value > 0 &&
+                    statFilterDropdown.value < InventoryStatFilter.Labels.Length;
             RequestFirstPage();
         }
 

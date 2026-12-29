@@ -35,6 +35,7 @@ namespace MixMaster.UI
         private AltarManager altarManager;
         private MaterialInventoryManager inventoryManager;
         private SpawnManager spawnManager;
+        private FacilityAccordionCard card;
 
         public void Bind(
             string currentMapId,
@@ -51,6 +52,8 @@ namespace MixMaster.UI
             inventoryManager = inventory;
             spawnManager = spawn;
 
+            BuildFoldout();
+
             // Buttons may be assigned by the Editor prefab generator before
             // Bind, so configure them here instead of relying on Awake.
             HoldToUpgradeButton.Attach(spawnUpgradeButton,
@@ -60,12 +63,42 @@ namespace MixMaster.UI
             Refresh();
         }
 
+        private void BuildFoldout()
+        {
+            if (card != null || !(transform is RectTransform root) || monsterNameText == null)
+                return;
+            card = new FacilityAccordionCard(root, monsterNameText, true);
+            monsterNameText = card.Title;
+            RectTransform materialLine = FacilityAccordionCard.Line(card.Body, "Material");
+            FacilityAccordionCard.MoveImage(materialLine, materialIcon, 84f);
+            RectTransform materialColumn = FacilityAccordionCard.Rect(materialLine, "MaterialTexts");
+            FacilityAccordionCard.Stack(materialColumn, 0, 4f);
+            FacilityAccordionCard.Element(materialColumn).flexibleWidth = 1f;
+            FacilityAccordionCard.MoveText(materialColumn, materialNameText, 34f);
+            FacilityAccordionCard.MoveText(materialColumn, materialCountText, 32f);
+
+            FacilityAccordionCard.Text(card.Body, "LongPressHint", "長押しで連続レベルアップ", 32f, monsterNameText);
+            FacilityAccordionCard.Text(card.Body, "SpawnHeading", "リスポーン強化", 36f, monsterNameText);
+            FacilityAccordionCard.MoveText(card.Body, spawnLevelText, 34f);
+            FacilityAccordionCard.MoveText(card.Body, spawnValueText, 34f);
+            FacilityAccordionCard.MoveText(card.Body, spawnCostText, 32f);
+            FacilityAccordionCard.MoveButton(card.Body, spawnUpgradeButton, 72f, 32f, "リスポーン強化（長押し可）");
+
+            FacilityAccordionCard.Text(card.Body, "DropHeading", "モンスター獲得率強化", 36f, monsterNameText);
+            FacilityAccordionCard.MoveText(card.Body, dropLevelText, 34f);
+            FacilityAccordionCard.MoveText(card.Body, dropValueText, 34f);
+            FacilityAccordionCard.MoveText(card.Body, dropCostText, 32f);
+            FacilityAccordionCard.MoveButton(card.Body, dropUpgradeButton, 72f, 32f, "獲得率強化（長押し可）");
+            card.HideUnusedOriginals();
+        }
+
         public void Refresh()
         {
             if (monster == null ||
                 altarManager == null ||
                 inventoryManager == null)
             {
+                if (card != null) card.Summary.text = "データを読み込めません。";
                 SetButtonsInteractable(false, false);
                 return;
             }
@@ -96,6 +129,16 @@ namespace MixMaster.UI
                 record,
                 material,
                 owned);
+
+            if (card != null)
+            {
+                card.SetIcon(monster.icon != null ? monster.icon : monster.sprite);
+                card.Summary.text =
+                    "リスポーン " + (spawnLevelText != null ? spawnLevelText.text : "") +
+                    "　" + (spawnValueText != null ? spawnValueText.text : "") +
+                    "\n獲得率 " + (dropLevelText != null ? dropLevelText.text : "") +
+                    "　" + (dropValueText != null ? dropValueText.text : "");
+            }
         }
 
         private void RefreshIdentity(

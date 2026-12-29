@@ -90,6 +90,24 @@ namespace MixMaster.UI
         private float sheetLayoutWidth = -1f;
         private float sheetContentHeight;
 
+        // The accordion changes visibility at the container level. Individual
+        // controls retain their own active/interactable state (especially in
+        // breeding previews), even while the containing card is collapsed.
+        private sealed class DetailFoldout
+        {
+            internal string Title;
+            internal RectTransform Section;
+            internal RectTransform Body;
+            internal Button Header;
+            internal TMP_Text Label;
+            internal bool Expanded;
+        }
+        private readonly List<DetailFoldout> detailFoldouts = new List<DetailFoldout>();
+        private DetailFoldout ivFoldout;
+        private TMP_Text individualDetailText;
+        private TMP_Text familySummaryText;
+        private bool usingDetailFoldouts;
+
         public OwnedMonsterRecord SelectedRecord => selectedRecord;
 
         // A breeding shop can reuse this exact detail prefab without allowing
@@ -247,6 +265,7 @@ namespace MixMaster.UI
                 gameObject.SetActive(true);
             SubscribeEquipment();
             EnsureBottomSheet();
+            ResetDetailFoldouts(showIvsInitially);
 
             if (individualValuesToggle != null)
             {
@@ -289,12 +308,182 @@ namespace MixMaster.UI
                 if (partyStatusText != null) partyStatusText.transform.SetParent(identity, false);
                 if (partyButton != null) partyButton.transform.SetParent(identity, false);
             }
+            BuildDetailFoldouts();
             originalScroll.gameObject.SetActive(false);
             Transform heading = root.Find("Heading");
             if (heading != null) heading.gameObject.SetActive(false);
             if (closeButton != null) closeButton.gameObject.SetActive(false);
             if (GetComponent<Image>() is Image originalBackdrop) originalBackdrop.enabled = false;
             sheetLayoutDirty = true;
+        }
+
+        private void BuildDetailFoldouts()
+        {
+            // Fallback to the original mode toggle if an external/custom
+            // prefab has no normal statistics section.
+            if (statsText == null || !(statsText.transform.parent is RectTransform statsSection) ||
+                !sheetSections.Contains(statsSection)) return;
+            usingDetailFoldouts = true;
+
+            // Basic stats always stay on screen. IVs now get their own card
+            // instead of replacing the currently displayed combat statistics.
+            if (individualValuesToggle != null) individualValuesToggle.gameObject.SetActive(false);
+            if (displayModeText != null) displayModeText.gameObject.SetActive(false);
+            if (statsSection.Find("Header")?.GetComponent<TMP_Text>() is TMP_Text statsHeader)
+                statsHeader.text = "基本ステータス";
+            int insertion = sheetSections.IndexOf(statsSection) + 1;
+            ivFoldout = CreateStandaloneFoldout("IndividualValuesAccordion", "個体値", insertion++);
+            individualDetailText = InventoryUiFactory.Text(ivFoldout.Body, "IndividualValues",
+                "", Vector2.zero, Vector2.zero, MonsterInventoryLayout.BodyFont);
+            ApplyMonsterFont(individualDetailText);
+            individualDetailText.richText = true;
+
+            if (resistanceText != null && resistanceText.transform.IsChildOf(detailSheet.Content))
+            {
+                var resistance = WrapExistingSection(resistanceText.transform.parent, "属性耐性");
+                if (resistance == null)
+                {
+                    resistance = CreateStandaloneFoldout("ResistanceAccordion", "属性耐性", insertion++);
+                    resistanceText.transform.SetParent(resistance.Body, false);
+                }
+            }
+
+            // Preserve the existing controls and handlers. Reuse the authored
+            // cards for these groups rather than instantiate duplicate rows.
+            WrapExistingSection(skillPointsText != null ? skillPointsText.transform.parent :
+                learnedSkillsText != null ? learnedSkillsText.transform.parent : null, "スキル");
+            var equipmentFoldout = WrapExistingSection(
+                equipmentText != null ? equipmentText.transform.parent : null, "装備");
+            if (equipmentFoldout != null) insertion = sheetSections.IndexOf(equipmentFoldout.Section) + 1;
+
+            if (familyTreeButton != null && familyTreeButton.transform.IsChildOf(detailSheet.Content))
+            {
+                var family = CreateStandaloneFoldout("FamilyAccordion", "配合履歴・家系図", insertion);
+                familySummaryText = InventoryUiFactory.Text(family.Body, "FamilySummary",
+                    "", Vector2.zero, Vector2.zero, MonsterInventoryLayout.BodyFont);
+                ApplyMonsterFont(familySummaryText);
+                familyTreeButton.transform.SetParent(family.Body, false);
+            }
+
+            // Behavior and sale controls keep their existing read-only rules.
+            // Only behavior gets a secondary foldout; protections stay visible.
+            if (behaviorDropdown != null)
+                WrapExistingSection(behaviorDropdown.transform.parent, "仲間の行動");
+        }
+
+        private DetailFoldout CreateStandaloneFoldout(string name, string title, int index)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
+            go.layer = detailSheet.Content.gameObject.layer;
+            var section = (RectTransform)go.transform;
+            section.SetParent(detailSheet.Content, false);
+            var background = go.GetComponent<Image>();
+            background.color = new Color(.095f, .13f, .19f, .97f);
+            background.raycastTarget = false;
+            index = Mathf.Clamp(index, 0, sheetSections.Count);
+            section.SetSiblingIndex(index);
+            sheetSections.Insert(index, section);
+            return CreateFoldout(section, title);
+        }
+
+        private DetailFoldout WrapExistingSection(Transform container, string title)
+        {
+            if (!(container is RectTransform section) || !sheetSections.Contains(section) ||
+                (statsText != null && statsText.transform.parent == section) ||
+                (monsterNameText != null && monsterNameText.transform.parent == section))
+                return null;
+            if (detailFoldouts.Exists(item => item.Section == section)) return null;
+
+            sectionChildren.Clear();
+            foreach (Transform child in section)
+                if (child is RectTransform rect) sectionChildren.Add(rect);
+            var foldout = CreateFoldout(section, title);
+            foreach (var child in sectionChildren)
+            {
+                child.SetParent(foldout.Body, false);
+                // Replaced by the large clickable heading; no duplicate heading.
+                if (child.name == "Header") child.gameObject.SetActive(false);
+            }
+            sectionChildren.Clear();
+            return foldout;
+        }
+
+        private DetailFoldout CreateFoldout(RectTransform section, string title)
+        {
+            var bodyObject = new GameObject("AccordionBody", typeof(RectTransform));
+            bodyObject.layer = section.gameObject.layer;
+            var body = (RectTransform)bodyObject.transform;
+            body.SetParent(section, false);
+            Button header = InventoryUiFactory.Button(section, "AccordionHeader",
+                title + "  ▼", Vector2.zero, new Vector2(600f, 76f));
+            var label = header.GetComponentInChildren<TMP_Text>(true);
+            ApplyMonsterFont(label);
+            header.gameObject.layer = section.gameObject.layer;
+            label.gameObject.layer = section.gameObject.layer;
+            var foldout = new DetailFoldout
+            {
+                Title = title, Section = section, Body = body,
+                Header = header, Label = label
+            };
+            header.onClick.AddListener(() =>
+            {
+                if (detailSheet == null || !detailSheet.IsOpen || !CanDismissSheet()) return;
+                SetDetailFoldout(foldout, !foldout.Expanded);
+                // Do not reset the scroll on expansion. Clamp only if needed
+                // after a collapse, as InventoryBottomSheet.RefreshHeight does.
+                detailSheet.Scroll.StopMovement();
+                sheetLayoutDirty = true;
+            });
+            detailFoldouts.Add(foldout);
+            SetDetailFoldout(foldout, false);
+            return foldout;
+        }
+
+        private void SetDetailFoldout(DetailFoldout foldout, bool expanded)
+        {
+            foldout.Expanded = expanded;
+            if (foldout == ivFoldout) showIndividualValues = expanded;
+            foldout.Body.gameObject.SetActive(expanded);
+            UpdateDetailFoldoutLabel(foldout);
+        }
+
+        private void UpdateDetailFoldoutLabel(DetailFoldout foldout)
+        {
+            string title = foldout.Title;
+            if (foldout == ivFoldout && selectedRecord != null)
+            {
+                int count = MonsterNameBadge.CountMax(selectedRecord.individualValues);
+                if (count > 0) title += $"（MAX {count}項目）";
+            }
+            foldout.Label.text = title + (foldout.Expanded ? "  ▲" : "  ▼");
+            if (foldout.Header.targetGraphic is Image image)
+                image.color = foldout.Expanded
+                    ? new Color(.22f, .37f, .44f, 1f)
+                    : new Color(.16f, .25f, .33f, 1f);
+        }
+
+        private void ResetDetailFoldouts(bool expandIvs)
+        {
+            if (!usingDetailFoldouts) return;
+            foreach (var foldout in detailFoldouts)
+                SetDetailFoldout(foldout, foldout == ivFoldout && expandIvs);
+            sheetLayoutDirty = true;
+        }
+
+        private float LayoutAccordion(DetailFoldout foldout, float width)
+        {
+            const float padding = 18f;
+            float y = padding;
+            float inner = Mathf.Max(200f, width - padding * 2f);
+            y += MonsterInventoryLayout.Button(foldout.Header, padding, y, inner);
+            foldout.Label.alignment = TextAlignmentOptions.MidlineLeft;
+            if (foldout.Expanded)
+            {
+                float bodyHeight = LayoutDetailSection(foldout.Body, width);
+                MonsterInventoryLayout.Place(foldout.Body, 0f, y, width, bodyHeight);
+                y += bodyHeight;
+            }
+            return y + padding;
         }
 
         private bool CanDismissSheet()
@@ -330,12 +519,16 @@ namespace MixMaster.UI
             foreach (RectTransform section in sheetSections)
             {
                 if (section == null) continue;
-                if (section.name == "CombatBehaviorSection")
+                if (section.name == "CombatBehaviorSection" ||
+                    (behaviorDropdown != null && behaviorDropdown.transform.IsChildOf(section)))
                     section.gameObject.SetActive(!readOnlyMode);
                 if (!section.gameObject.activeSelf) continue;
 
                 float sectionWidth = width - pad * 2f;
-                float height = LayoutDetailSection(section, sectionWidth);
+                DetailFoldout foldout = detailFoldouts.Find(item => item.Section == section);
+                float height = foldout != null
+                    ? LayoutAccordion(foldout, sectionWidth)
+                    : LayoutDetailSection(section, sectionWidth);
                 MonsterInventoryLayout.Place(section, pad, y, sectionWidth, height);
                 y += height + 16f;
             }
@@ -428,6 +621,7 @@ namespace MixMaster.UI
                 case "TitleDescription": return 7;
                 case "PartyStatusText": return 8;
                 case "PartyActionButton": return 9;
+                case "FamilySummary": return 9;
                 case "OpenFamilyTree": return 10;
                 case "DisplayModeText": return 11;
                 case "IndividualValuesToggle": return 12;
@@ -567,7 +761,7 @@ namespace MixMaster.UI
 
             // Drop-rate bonus is a shared additive stat (not an
             // equipment-specific drop chance). Show it in both display modes.
-            string statLines = showIndividualValues
+            string statLines = showIndividualValues && !usingDetailFoldouts
                 ? FormatIndividualValues(selectedRecord.individualValues)
                 : FormatStats(stats);
 
@@ -579,6 +773,17 @@ namespace MixMaster.UI
             SetText(displayModeText, maxIvCount > 0
                 ? displayMode + $"　個体値MAX：{maxIvCount}項目"
                 : displayMode);
+            if (usingDetailFoldouts)
+            {
+                SetText(individualDetailText, FormatIndividualValues(selectedRecord.individualValues));
+                if (ivFoldout != null) UpdateDetailFoldoutLabel(ivFoldout);
+                if (familySummaryText != null)
+                {
+                    string first = FamilyParentName(0);
+                    string second = FamilyParentName(1);
+                    SetText(familySummaryText, "親A: " + first + "\n親B: " + second);
+                }
+            }
 
             SetText(resistanceText, stats != null
                 ? FormatResistances(stats.resistances)
@@ -603,6 +808,13 @@ namespace MixMaster.UI
             RefreshAttackRangeToggle();
             RefreshProtectionControls();
             sheetLayoutDirty = true;
+        }
+
+        private string FamilyParentName(int index)
+        {
+            string id = selectedRecord.GetAncestor(index)?.monsterId;
+            if (string.IsNullOrWhiteSpace(id)) return "記録なし";
+            return EncyclopediaContent.Name(catalog != null ? catalog.GetMonster(id)?.displayName : null, id);
         }
 
         private EquipmentManager equipmentManager;

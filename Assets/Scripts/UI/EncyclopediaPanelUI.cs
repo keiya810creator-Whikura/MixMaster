@@ -33,7 +33,10 @@ namespace MixMaster.UI
         [SerializeField] private Image popupIcon;
         [SerializeField] private TMP_Text popupName, popupText;
 
-        private List<MonsterSO> monsters = new List<MonsterSO>();
+        private readonly List<MonsterSO> monsters = new List<MonsterSO>();
+        private List<MonsterSO> allMonsters = new List<MonsterSO>();
+        private CatalogueSegments monsterCategoryTabs;
+        private SkillDetailAccordion popupAccordion;
         private List<EquipmentSO> equipment = new List<EquipmentSO>();
         private List<TitleSO> titles = new List<TitleSO>();
         private Dictionary<string, List<MonsterSO>> titleSourceIndex;
@@ -67,6 +70,7 @@ namespace MixMaster.UI
                 sortDropdown.onValueChanged.AddListener(SortChanged);
             }
             if (directionButton != null) directionButton.onClick.AddListener(ToggleDirection);
+            AddCategoryTabs();
         }
 
         private void OnDisable()
@@ -119,7 +123,7 @@ namespace MixMaster.UI
                 monsterAcquisitions = FindFirstObjectByType<MonsterManager>();
             maps = MapCatalogSO.Load();
             if (kind == EncyclopediaKind.Monster)
-                monsters = EncyclopediaContent.Monsters(MonsterCatalogSO.Load());
+                allMonsters = EncyclopediaContent.Monsters(MonsterCatalogSO.Load());
             else if (kind == EncyclopediaKind.Title)
             {
                 var catalog = MonsterCatalogSO.Load();
@@ -132,12 +136,6 @@ namespace MixMaster.UI
                 kind == EncyclopediaKind.Title ? "称号図鑑" : "装備図鑑";
             ShowList();
             ApplySort();
-            if (emptyText != null)
-            {
-                emptyText.text = kind == EncyclopediaKind.Monster ? "モンスターデータがありません" :
-                    kind == EncyclopediaKind.Title ? "称号データがありません" : "装備データがありません";
-                emptyText.gameObject.SetActive(Count == 0);
-            }
 
             MenuTutorialPanelUI.ShowOnce(kind == EncyclopediaKind.Monster
                 ? MenuTutorialId.MonsterEncyclopedia : kind == EncyclopediaKind.Title
@@ -164,7 +162,11 @@ namespace MixMaster.UI
 
         private void ApplySort()
         {
-            if (kind == EncyclopediaKind.Monster) EncyclopediaSort.Monsters(monsters, sortIndex, ascending);
+            if (kind == EncyclopediaKind.Monster)
+            {
+                EncyclopediaSort.Monsters(allMonsters, sortIndex, ascending);
+                FilterMonsters();
+            }
             else if (kind == EncyclopediaKind.Title) EncyclopediaSort.Titles(titles, sortIndex, ascending);
             else EncyclopediaSort.Equipment(equipment, sortIndex, ascending);
             if (sortDropdown != null)
@@ -177,6 +179,65 @@ namespace MixMaster.UI
             // Rebind even when indices are unchanged; they now refer to new definitions.
             // SetData also stops scrolling and returns the list to its first row.
             if (grid != null) grid.SetData(Count, BindCell);
+            RefreshProgress();
+            RefreshEmpty();
+        }
+
+        private void AddCategoryTabs()
+        {
+            if (kind != EncyclopediaKind.Monster || grid == null || listRoot == null || monsterCategoryTabs != null) return;
+            // The actual prefab uses a stretched grid beneath the sort area.
+            // Reserve a new row from its top inset, not from the existing header.
+            var gridRect = grid.GetComponent<RectTransform>();
+            if (gridRect == null) return;
+            var parent = gridRect.parent;
+            if (parent == null) return;
+            var oldTop = gridRect.offsetMax;
+            const float rowHeight = 64;
+            monsterCategoryTabs = new CatalogueSegments(parent, "MonsterCategoryTabs",
+                sortDropdown != null ? sortDropdown.captionText?.font : heading?.font,
+                new[] { "すべて", "通常", "特殊配合", "超特殊配合", "レイド" }, () =>
+                {
+                    if (!gameObject.activeInHierarchy) return;
+                    GameAudio.Play(SoundCue.Confirm);
+                    // Reuse the already sorted definitions and the grid's visible
+                    // cell pool. Filtering never changes IDs or saved sale rules.
+                    FilterMonsters();
+                    ApplyVisibleMonsterList();
+                }, 28);
+            RectTransform tabs = monsterCategoryTabs.Rect;
+            tabs.anchorMin = new Vector2(gridRect.anchorMin.x, gridRect.anchorMax.y);
+            tabs.anchorMax = gridRect.anchorMax;
+            tabs.offsetMin = new Vector2(gridRect.offsetMin.x, oldTop.y - rowHeight + 5);
+            tabs.offsetMax = oldTop;
+            gridRect.offsetMax = new Vector2(oldTop.x, oldTop.y - rowHeight);
+        }
+
+        private void FilterMonsters()
+        {
+            monsters.Clear();
+            int category = monsterCategoryTabs?.Value ?? 0;
+            foreach (MonsterSO monster in allMonsters)
+                if (monster != null && (category == 0 || CatalogueCategoryRules.MonsterCategory(monster.monsterId) == category))
+                    monsters.Add(monster);
+        }
+
+        private void ApplyVisibleMonsterList()
+        {
+            if (sortDropdown != null) sortDropdown.interactable = Count > 0;
+            if (directionButton != null) directionButton.interactable = Count > 1;
+            if (grid != null) grid.SetData(Count, BindCell);
+            RefreshProgress();
+            RefreshEmpty();
+        }
+
+        private void RefreshEmpty()
+        {
+            if (emptyText == null) return;
+            emptyText.text = kind == EncyclopediaKind.Monster
+                ? (monsterCategoryTabs?.Value ?? 0) == 0 ? "モンスターデータがありません" : "該当するモンスターはいません"
+                : kind == EncyclopediaKind.Title ? "称号データがありません" : "装備データがありません";
+            emptyText.gameObject.SetActive(Count == 0);
         }
 
         private void BindCell(EncyclopediaCellUI cell, int index)
@@ -326,6 +387,7 @@ namespace MixMaster.UI
                 int known = 0;
                 foreach (MonsterSO monster in monsters) if (Unlocked(monster)) known++;
                 countText = "公開済み " + known + "/" + monsters.Count;
+                if ((monsterCategoryTabs?.Value ?? 0) != 0) countText += "（選択中の分類）";
             }
             if (monsterAcquisitions != null)
             {
@@ -435,7 +497,7 @@ namespace MixMaster.UI
                 SkillSO skill = skills[i];
                 var link = Link(skillLinks, i, skillsRoot);
                 if (link != null) link.Bind(EncyclopediaContent.Name(skill.displayName, skill.skillId), skill.icon,
-                    () => ShowPopup(skill.icon, EncyclopediaContent.Name(skill.displayName, skill.skillId), EncyclopediaContent.SkillDetails(skill)));
+                    () => ShowPopup(skill.icon, EncyclopediaContent.Name(skill.displayName, skill.skillId), EncyclopediaContent.SkillDetails(skill), skillDetails: true));
             }
         }
 
@@ -541,12 +603,19 @@ namespace MixMaster.UI
             return pool[index];
         }
 
-        private void ShowPopup(Sprite icon, string name, string text)
+        private void ShowPopup(Sprite icon, string name, string text, bool skillDetails = false)
         {
             SetIcon(popupIcon, icon);
             SetText(popupName, name);
             if (popupText != null) popupText.richText = true;
             SetText(popupText, text);
+            if (skillDetails)
+            {
+                popupAccordion ??= SkillDetailAccordion.Attach(popupScroll, popupText);
+                popupAccordion?.SetVisible(true);
+                popupAccordion?.SetText(text, true);
+            }
+            else popupAccordion?.SetVisible(false);
             if (popupRoot != null) { popupRoot.SetActive(true); popupRoot.transform.SetAsLastSibling(); }
             ResetScroll(popupScroll);
         }

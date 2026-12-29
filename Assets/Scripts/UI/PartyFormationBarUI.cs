@@ -22,6 +22,8 @@ namespace MixMaster.UI
         private MonsterCatalogSO catalog;
         private OwnedMonsterListUI listUI;
         private bool isSubscribed;
+        private bool pinned;
+        private bool initialized;
 
         private void Awake()
         {
@@ -43,6 +45,7 @@ namespace MixMaster.UI
                 slotButtons[i].onClick.AddListener(
                     () => OpenMemberAt(index));
             }
+            initialized = true;
         }
 
         private void OnEnable()
@@ -169,8 +172,7 @@ namespace MixMaster.UI
             if (partyCountText != null)
                 partyCountText.text =
                     "パーティ " + ids.Count + "/" +
-                    manager.MaxPartySize +
-                    "　（仲間をタップして編成）";
+                    manager.MaxPartySize;
 
             for (int i = 0; i < 3; i++)
             {
@@ -209,7 +211,9 @@ namespace MixMaster.UI
                         ? catalog.GetTitle(record.titleId)
                         : null;
 
-                    if (title != null)
+                    // Keep the compact pinned card readable. Full title
+                    // remains accessible from the member detail on tap.
+                    if (title != null && !pinned)
                     {
                         string titleName = !string.IsNullOrWhiteSpace(
                             title.displayName) ? title.displayName : title.titleId;
@@ -245,6 +249,74 @@ namespace MixMaster.UI
                         background.color = slotColor;
                 }
             }
+            listUI?.RequestPartyChromeLayout();
+        }
+
+        internal float LayoutPinned(RectTransform host, float left, float top, float width)
+        {
+            if (host == null) return 0f;
+            RectTransform bar = (RectTransform)transform;
+            if (bar.parent != host) bar.SetParent(host, false);
+            if (!pinned)
+            {
+                pinned = true;
+                // Refresh once after adopting the compact title format.
+                if (initialized) Refresh();
+            }
+            EnsureClearAllButton();
+            const float gap = 8f;
+            float clearWidth = Mathf.Min(250f, width * .42f);
+            if (partyCountText != null && partyCountText.transform.parent != bar)
+                partyCountText.transform.SetParent(bar, false);
+            if (clearAllButton != null && clearAllButton.transform.parent != bar)
+                clearAllButton.transform.SetParent(bar, false);
+            float countH = MonsterInventoryLayout.Text(partyCountText, 8f, 0f, width - clearWidth - 24f, 36f);
+            float clearH = MonsterInventoryLayout.Button(clearAllButton, width - clearWidth, 0f, clearWidth);
+            float y = Mathf.Max(countH, clearH) + gap;
+            float col = Mathf.Max(1f, (width - gap * 2f) / 3f);
+            float cardH = 122f;
+            for (int i = 0; i < slotButtons.Length; i++)
+            {
+                Button button = slotButtons[i];
+                if (button == null) continue;
+                if (button.transform.parent != bar) button.transform.SetParent(bar, false);
+                TMP_Text name = i < slotNames.Length ? slotNames[i] : null;
+                Image icon = i < slotIcons.Length ? slotIcons[i] : null;
+                float portrait = Mathf.Min(78f, col * .30f);
+                float textWidth = Mathf.Max(20f, col - portrait - 24f);
+                if (name != null)
+                {
+                    if (name.transform.parent != button.transform)
+                        name.transform.SetParent(button.transform, false);
+                    MonsterInventoryLayout.Style(name, 30f, TextAlignmentOptions.MidlineLeft);
+                    cardH = Mathf.Max(cardH, MonsterInventoryLayout.Measure(name, textWidth, 60f) + 16f);
+                }
+                if (icon != null)
+                {
+                    if (icon.transform.parent != button.transform)
+                        icon.transform.SetParent(button.transform, false);
+                    MonsterInventoryLayout.Place(icon.rectTransform, 8f, 12f, portrait, portrait);
+                    icon.preserveAspect = true;
+                    icon.raycastTarget = false;
+                }
+            }
+            for (int i = 0; i < slotButtons.Length; i++)
+            {
+                Button button = slotButtons[i];
+                if (button == null) continue;
+                MonsterInventoryLayout.Place((RectTransform)button.transform, i * (col + gap), y, col, cardH);
+                TMP_Text name = i < slotNames.Length ? slotNames[i] : null;
+                if (name != null)
+                {
+                    float portrait = Mathf.Min(78f, col * .30f);
+                    MonsterInventoryLayout.Place(name.rectTransform, portrait + 16f, 8f,
+                        Mathf.Max(20f, col - portrait - 24f), cardH - 16f);
+                    name.raycastTarget = false;
+                }
+            }
+            float height = y + cardH + 4f;
+            MonsterInventoryLayout.Place(bar, left, top, width, height);
+            return height;
         }
 
         private void OpenMemberAt(int index)

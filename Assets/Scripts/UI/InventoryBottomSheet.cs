@@ -31,6 +31,8 @@ namespace MixMaster.UI
         private bool requestedOpen, closing, dragging, measuring, initialized;
         private float contentHeight, panelHeight;
         private float dragOrigin, dragStartTime, dragDistance;
+        private int dragPointerId;
+        private bool bodyDrag;
 
         public static InventoryBottomSheet Create(Transform parent, string name,
             Action onDismissed, Func<bool> canDismiss = null)
@@ -105,7 +107,7 @@ namespace MixMaster.UI
             Stretch(closeLabel.rectTransform, 0f, 0f, 0f, 0f);
             closeLabel.alignment = TextAlignmentOptions.Center;
 
-            RectTransform scrolling = Rect(Panel, "DetailsScroll", typeof(ScrollRect));
+            RectTransform scrolling = Rect(Panel, "DetailsScroll", typeof(InventorySheetBodyScrollRect));
             Stretch(scrolling, 12f, InventorySheetGeometry.BottomPadding, 12f, InventorySheetGeometry.HeaderHeight);
             RectTransform viewport = Rect(scrolling, "Viewport", typeof(Image), typeof(RectMask2D));
             Stretch(viewport, 0f, 0f, 0f, 0f);
@@ -117,7 +119,9 @@ namespace MixMaster.UI
             Content.anchoredPosition = Vector2.zero;
             Content.sizeDelta = Vector2.zero;
 
-            Scroll = scrolling.GetComponent<ScrollRect>();
+            var body = scrolling.GetComponent<InventorySheetBodyScrollRect>();
+            body.Sheet = this;
+            Scroll = body;
             Scroll.viewport = viewport;
             Scroll.content = Content;
             Scroll.horizontal = false;
@@ -214,36 +218,90 @@ namespace MixMaster.UI
             onDismissed?.Invoke();
         }
 
-        // The body remains a normal ScrollRect. Only a gesture that starts on
-        // the visible header takes ownership of the sliding card.
+        // The header starts a card drag immediately. The body scroll owns the
+        // gesture until its top edge, then transfers only unconsumed movement.
         public void OnBeginDrag(PointerEventData eventData)
         {
-            if (!IsOpen || closing || !CanDismiss() ||
+            if (!IsOpen || closing || dragging || !CanDismiss() ||
+                eventData.button != PointerEventData.InputButton.Left ||
                 !RectTransformUtility.RectangleContainsScreenPoint(header, eventData.pressPosition, eventData.pressEventCamera) ||
-                !RectTransformUtility.ScreenPointToLocalPointInRectangle(root, eventData.position, eventData.pressEventCamera, out Vector2 point))
+                !TryPointerY(eventData, out float y))
                 return;
-            StopTransition();
-            dragging = true;
-            dragOrigin = point.y;
-            dragStartTime = Time.unscaledTime;
-            dragDistance = 0f;
-            SetAppearance(0f, DimAlpha);
+            BeginSwipe(eventData.pointerId, y, false, 0f);
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!dragging ||
-                !RectTransformUtility.ScreenPointToLocalPointInRectangle(root, eventData.position, eventData.pressEventCamera, out Vector2 point))
-                return;
-            dragDistance = Mathf.Clamp(dragOrigin - point.y, 0f, panelHeight);
-            SetAppearance(-dragDistance, DimAlpha * (1f - dragDistance / Mathf.Max(1f, panelHeight)));
+            if (!dragging || bodyDrag || dragPointerId != eventData.pointerId ||
+                !TryPointerY(eventData, out float y)) return;
+            ApplySwipe(y);
         }
 
         public void OnEndDrag(PointerEventData eventData)
         {
-            if (!dragging) return;
+            if (dragging && !bodyDrag && dragPointerId == eventData.pointerId)
+                FinishSwipe();
+        }
+
+        internal bool TryPointerY(PointerEventData eventData, out float y)
+        {
+            y = 0f;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(root,
+                eventData.position, eventData.pressEventCamera, out Vector2 point)) return false;
+            y = point.y;
+            return true;
+        }
+
+        internal bool TryBeginBodySwipe(PointerEventData eventData, float excess)
+        {
+            if (!IsOpen || closing || dragging || !CanDismiss() || excess <= 0f ||
+                !TryPointerY(eventData, out float y)) return false;
+            BeginSwipe(eventData.pointerId, y, true, excess);
+            return true;
+        }
+
+        // False returns ownership to ScrollRect on reversal at the resting position.
+        internal bool MoveBodySwipe(PointerEventData eventData)
+        {
+            if (!dragging || !bodyDrag || dragPointerId != eventData.pointerId) return false;
+            if (!TryPointerY(eventData, out float y)) return true;
+            if (!CanDismiss() || y >= dragOrigin)
+            {
+                dragging = false;
+                SetAppearance(0f, DimAlpha);
+                return false;
+            }
+            ApplySwipe(y);
+            return true;
+        }
+
+        internal void EndBodySwipe(PointerEventData eventData)
+        {
+            if (dragging && bodyDrag && dragPointerId == eventData.pointerId)
+                FinishSwipe();
+        }
+
+        private void BeginSwipe(int pointerId, float y, bool fromBody, float initialDistance)
+        {
+            StopTransition();
+            dragging = true;
+            bodyDrag = fromBody;
+            dragPointerId = pointerId;
+            dragOrigin = y + initialDistance;
+            dragStartTime = Time.unscaledTime;
+            ApplySwipe(y);
+        }
+
+        private void ApplySwipe(float y)
+        {
+            dragDistance = Mathf.Clamp(dragOrigin - y, 0f, panelHeight);
+            SetAppearance(-dragDistance, DimAlpha * (1f - dragDistance / Mathf.Max(1f, panelHeight)));
+        }
+
+        private void FinishSwipe()
+        {
             dragging = false;
-            float velocity = dragDistance / Mathf.Max(.001f, Time.unscaledTime - dragStartTime);
+            float velocity = dragDistance / Mathf.Max(.016f, Time.unscaledTime - dragStartTime);
             if (CanDismiss() && InventorySheetGeometry.ShouldDismiss(dragDistance, velocity, panelHeight))
                 RequestClose();
             else
