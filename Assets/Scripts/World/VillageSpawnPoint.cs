@@ -17,7 +17,10 @@ namespace MixMaster.World
 
         public void Configure(TilemapMapRoot map) => villageMap = map;
 
-        public bool TryRespawnPlayer(bool endDungeon = false)
+        public bool TryRespawnPlayer(bool endDungeon = false) =>
+            TryRespawnPlayer(endDungeon, preserveNormalLure: false);
+
+        internal bool TryRespawnPlayer(bool endDungeon, bool preserveNormalLure)
         {
             if (villageMap == null) villageMap = GetComponentInParent<TilemapMapRoot>(true);
             PlayerController player = FindFirstObjectByType<PlayerController>();
@@ -48,7 +51,9 @@ namespace MixMaster.World
                 EnemyMagicProjectile.ClearHostileProjectiles(player.gameObject.scene);
 
             MapManager map = FindFirstObjectByType<MapManager>();
-            if (map != null) map.EnterTown(villageMap.MapDefinition != null ? villageMap.MapDefinition.mapId : villageMap.name);
+            if (map != null) map.EnterTown(villageMap.MapDefinition != null ? villageMap.MapDefinition.mapId : villageMap.name,
+                preserveNormalLure);
+            else if (!preserveNormalLure) ConsumableManager.Instance?.CancelNormalLureForTownReturn();
             MapArrivalTargeting.Begin(player);
             villageMap.gameObject.SetActive(true);
             Physics2D.SyncTransforms();

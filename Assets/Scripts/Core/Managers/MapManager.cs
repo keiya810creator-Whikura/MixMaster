@@ -53,7 +53,9 @@ namespace MixMaster.Core
             if (firstVisit) StageEntryReview.OnFirstVisit(this);
         }
 
-        public void EnterTown(string townMapId)
+        public void EnterTown(string townMapId) => EnterTown(townMapId, preserveNormalLure: false);
+
+        internal void EnterTown(string townMapId, bool preserveNormalLure)
         {
             CurrentMapId = townMapId ?? string.Empty;
 
@@ -67,6 +69,7 @@ namespace MixMaster.Core
             death?.ResetContinues();
             GameAudio.EnterTown();
             RestoreTownResources();
+            if (!preserveNormalLure) ConsumableManager.Instance?.CancelNormalLureForTownReturn();
             MapChanged?.Invoke(CurrentMapId);
             ShowStageName();
         }

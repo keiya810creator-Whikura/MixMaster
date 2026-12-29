@@ -84,6 +84,9 @@ namespace MixMaster.Core
         public bool monsterAutoSellUntitled;
         public int monsterAutoSellIvThreshold = 90;
         public int monsterAutoSellRequiredStats = 1;
+        // Additive fields: absent in old saves, so the new rule is OFF.
+        public bool monsterAutoSellTotalIvEnabled;
+        public int monsterAutoSellTotalIvThreshold;
         public bool monsterAutoSellSkipConfirmation;
         public List<string> monsterAutoSellSpeciesIds = new List<string>();
         public List<string> monsterAutoSellTitleIds = new List<string>();
