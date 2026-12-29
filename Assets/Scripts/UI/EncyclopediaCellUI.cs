@@ -133,31 +133,41 @@ namespace MixMaster.UI
         // Only the material inventory requests this layout. Preserve the
         // ordinary encyclopedia cell's small caption and portrait anchors.
         internal void BindMaterial(int index, Sprite sprite, string materialName, string amount, Action<int> onSelected,
-            float iconSize, float fontSize, float numberFont, float numberHeight)
+            float iconSize, float fontSize, float titleHeight, float gap, float numberFont, float numberHeight)
         {
-            Bind(index, sprite, materialName, false, onSelected, material: true);
+            // One cell always uses this order: title, sprite, quantity. Never
+            // rely on the preferred height of a wrapping caption to separate them.
+            string safeName = (materialName ?? string.Empty).Replace("\r", "").Replace("\n", " ");
+            Bind(index, sprite, safeName, false, onSelected, material: true);
             if (icon != null)
             {
                 var rect = icon.rectTransform;
                 rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
                 rect.pivot = new Vector2(.5f, 1f);
-                rect.anchoredPosition = new Vector2(0f, -8f);
+                rect.anchoredPosition = new Vector2(0f, -(gap * 2f + titleHeight));
                 rect.sizeDelta = new Vector2(iconSize, iconSize);
                 icon.preserveAspect = true;
             }
             if (caption != null)
             {
                 var rect = caption.rectTransform;
-                rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
-                rect.pivot = new Vector2(.5f, .5f);
-                rect.offsetMin = new Vector2(6f, 12f + numberHeight);
-                rect.offsetMax = new Vector2(-6f, -(iconSize + 16f));
-                InventoryTextStyle.Fixed(caption, fontSize);
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = Vector2.one;
+                rect.pivot = new Vector2(.5f, 1f);
+                rect.offsetMin = new Vector2(6f, -(gap + titleHeight));
+                rect.offsetMax = new Vector2(-6f, -gap);
                 caption.richText = false;
-                caption.enableWordWrapping = true;
-                caption.overflowMode = TextOverflowModes.Overflow;
-                caption.alignment = TextAlignmentOptions.Top;
+                caption.textWrappingMode = TextWrappingModes.NoWrap;
+                caption.overflowMode = TextOverflowModes.Ellipsis;
+                caption.alignment = TextAlignmentOptions.Center;
                 caption.margin = Vector4.zero;
+                caption.raycastTarget = false;
+                // The title is permitted to auto-size only within its own band.
+                // Keep the user's requested single line and maximize its width.
+                if (!caption.enableAutoSizing) caption.fontSize = fontSize;
+                caption.fontSizeMin = 1f;
+                caption.fontSizeMax = fontSize;
+                caption.enableAutoSizing = true;
             }
             if (materialQuantity == null)
             {
@@ -176,8 +186,8 @@ namespace MixMaster.UI
             quantityRect.anchorMin = Vector2.zero;
             quantityRect.anchorMax = new Vector2(1f, 0f);
             quantityRect.pivot = new Vector2(.5f, 0f);
-            quantityRect.offsetMin = new Vector2(6f, 8f);
-            quantityRect.offsetMax = new Vector2(-6f, 8f + numberHeight);
+            quantityRect.offsetMin = new Vector2(6f, gap);
+            quantityRect.offsetMax = new Vector2(-6f, gap + numberHeight);
             string safeAmount = (amount ?? string.Empty).Replace("\r", "").Replace("\n", "");
             // Guard legacy counts and fallback glyph widths without wrapping or
             // lowering the font of the material's name. Only remeasure a
