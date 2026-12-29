@@ -29,6 +29,11 @@ namespace MixMaster.UI
         private OwnedMonsterRecord heldRecord;
         private float holdDeadline;
         private int suppressClickFrame = -1;
+        private bool readableLayout;
+        private bool layingOut;
+        private float lastWidth = -1f;
+        private string lastName, lastLevel, lastValues;
+        public float ReadableHeight { get; private set; } = 190f;
 
         public void SetHoldHandler(Action<OwnedMonsterRecord> handler) => onHeld = handler;
 
@@ -259,6 +264,50 @@ namespace MixMaster.UI
                 monster,
                 title,
                 preparedStats);
+            ReflowReadableLayout();
+        }
+
+        // Only the inventory opts in: callers such as custom breeding lists
+        // retain their authored compact geometry and existing click semantics.
+        public void EnableReadableInventoryLayout()
+        {
+            readableLayout = true;
+            ReflowReadableLayout();
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (readableLayout && !layingOut) ReflowReadableLayout();
+        }
+
+        private void ReflowReadableLayout()
+        {
+            if (!readableLayout || layingOut || !(transform is RectTransform row)) return;
+            float width = MonsterInventoryLayout.Width(row, 900f);
+            string name = monsterNameText != null ? monsterNameText.text : string.Empty;
+            string level = levelText != null ? levelText.text : string.Empty;
+            string values = ivText != null ? ivText.text : string.Empty;
+            if (Mathf.Abs(width - lastWidth) < .5f && name == lastName && level == lastLevel && values == lastValues) return;
+            layingOut = true;
+            try
+            {
+                lastWidth = width; lastName = name; lastLevel = level; lastValues = values;
+                const float padding = 16f, iconSize = 150f;
+                if (monsterIcon != null) MonsterInventoryLayout.Place(monsterIcon.rectTransform, padding, padding, iconSize, iconSize);
+                float textX = padding + iconSize + 20f;
+                float textWidth = Mathf.Max(100f, width - textX - padding);
+                float y = padding;
+                y += MonsterInventoryLayout.Text(monsterNameText, textX, y, textWidth, 36f) + 8f;
+                y += MonsterInventoryLayout.Text(levelText, textX, y, textWidth, 34f);
+                float top = Mathf.Max(y, padding + iconSize) + 12f;
+                float valuesHeight = MonsterInventoryLayout.Text(ivText, padding, top, width - padding * 2f, 36f);
+                ReadableHeight = Mathf.Max(190f, top + valuesHeight + padding);
+                var layout = GetComponent<LayoutElement>();
+                if (layout == null) layout = gameObject.AddComponent<LayoutElement>();
+                layout.minHeight = layout.preferredHeight = ReadableHeight;
+                row.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, ReadableHeight);
+            }
+            finally { layingOut = false; }
         }
 
         private void UpdatePartyButtonColor(
@@ -318,6 +367,7 @@ namespace MixMaster.UI
                 Record,
                 monster,
                 title);
+            ReflowReadableLayout();
         }
 
         private void RefreshValueText(

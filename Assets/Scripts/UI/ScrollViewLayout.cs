@@ -49,6 +49,10 @@ namespace MixMaster.UI
             if (dropdown != null && dropdown.template == scroll.transform)
                 return PrepareDropdown(dropdown, scroll, Mathf.Max(0f, endPadding));
 
+            // Inventory sheets own their scroll content bounds and clamp it to the visible card.
+            var sheet = scroll.GetComponentInParent<InventoryBottomSheet>(true);
+            if (sheet != null && sheet.Scroll == scroll) return false;
+
             float padding = Mathf.Max(0f, endPadding);
             var group = scroll.content.GetComponent<LayoutGroup>();
             if (group != null)
