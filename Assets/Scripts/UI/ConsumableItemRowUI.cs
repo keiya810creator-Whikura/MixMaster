@@ -12,9 +12,6 @@ namespace MixMaster.UI
         [SerializeField] private TMP_Text nameText, descriptionText, quantityText, priceText, actionText;
         [SerializeField] private Button actionButton, shortcutButton;
         private Action action, select;
-        private ConsumableDefinition boundItem;
-        private long boundOwned;
-        private bool boundShop;
         private void Awake()
         {
             if (actionButton != null) actionButton.onClick.AddListener(Act);
@@ -99,7 +96,6 @@ namespace MixMaster.UI
         public void Bind(ConsumableDefinition item, long owned, bool shop, int amount, bool canBuy, Action onAction, Action onSelect, float cooldownRemaining = 0f)
         {
             action = onAction; select = onSelect;
-            boundItem = item; boundOwned = owned; boundShop = shop;
             if (icon != null) { icon.sprite = item.icon; icon.enabled = item.icon != null; }
             if (nameText != null) nameText.text = item.displayName;
             if (descriptionText != null) descriptionText.text = item.Description;
@@ -110,28 +106,6 @@ namespace MixMaster.UI
             if (actionText != null) actionText.text = shop ? amount + "個購入" : cooldownRemaining > 0f ? Mathf.CeilToInt(cooldownRemaining).ToString() : item.effect == ConsumableEffect.PermanentMonsterLure ? "切替" : item.IsFreeKeyItem ? "開く" : "使用";
             if (actionButton != null) actionButton.interactable = shop ? canBuy : owned > 0 && cooldownRemaining <= 0f;
             if (shortcutButton != null) shortcutButton.gameObject.SetActive(!shop);
-        }
-
-        // Refresh just the finite bell row each second, not the whole inventory.
-        internal void RefreshLureState(ConsumableManager manager)
-        {
-            if (boundShop || manager == null || boundItem == null ||
-                boundItem.effect != ConsumableEffect.MonsterLure) return;
-            float remaining = manager.LureSecondsRemaining;
-            float next = manager.NormalLureNextAddition(boundItem);
-            bool partial = next > 0f && next < ConsumableManager.LureDuration(boundItem);
-            string state = manager.PermanentLureActive ? "無制限の鈴が有効な間は追加不可"
-                : manager.NormalLureInTown ? "村では追加不可"
-                : manager.NormalLureLocked ? "上限到達：効果終了まで追加不可"
-                : next > 0f ? "次の1個で＋" + next.ToString("0.##") + "秒" +
-                    (partial ? "（上限まで）" : "") : "使用できません";
-            if (descriptionText != null)
-                descriptionText.text = boundItem.Description + "\n残り " +
-                    ConsumableManager.FormatLureTime(remaining) + "　累計 " +
-                    ConsumableManager.FormatLureTime(manager.LureAllocatedSeconds) + "/10:00\n" + state;
-            if (actionText != null) actionText.text = next <= 0f ? "追加不可"
-                : partial ? "上限まで追加" : remaining > 0f ? "追加" : "使用";
-            if (actionButton != null) actionButton.interactable = boundOwned > 0 && next > 0f;
         }
     }
 }
