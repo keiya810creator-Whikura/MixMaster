@@ -28,6 +28,7 @@ namespace MixMaster.UI
         private bool holdTriggered;
         public int Index { get; private set; } = -1;
         public RectTransform Rect => (RectTransform)transform;
+        internal TMP_FontAsset CaptionFont => caption != null ? caption.font : null;
 
         private void Awake() { if (button != null) button.onClick.AddListener(Select); }
         private void OnDestroy() { if (button != null) button.onClick.RemoveListener(Select); }
@@ -123,6 +124,36 @@ namespace MixMaster.UI
             }
             if (acquiredBadge != null) acquiredBadge.transform.parent.gameObject.SetActive(acquired);
             SetAutoSellMark(!locked && autoSell);
+        }
+
+        // Only the material inventory requests this layout. Preserve the
+        // ordinary encyclopedia cell's small caption and portrait anchors.
+        internal void BindMaterial(int index, Sprite sprite, string nameAndCount, Action<int> onSelected, float iconSize, float fontSize)
+        {
+            Bind(index, sprite, nameAndCount, false, onSelected);
+            if (icon != null)
+            {
+                var rect = icon.rectTransform;
+                rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1f);
+                rect.pivot = new Vector2(.5f, 1f);
+                rect.anchoredPosition = new Vector2(0f, -8f);
+                rect.sizeDelta = new Vector2(iconSize, iconSize);
+                icon.preserveAspect = true;
+            }
+            if (caption != null)
+            {
+                var rect = caption.rectTransform;
+                rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
+                rect.pivot = new Vector2(.5f, .5f);
+                rect.offsetMin = new Vector2(6f, 8f);
+                rect.offsetMax = new Vector2(-6f, -(iconSize + 16f));
+                InventoryTextStyle.Fixed(caption, fontSize);
+                caption.richText = false;
+                caption.enableWordWrapping = true;
+                caption.overflowMode = TextOverflowModes.Overflow;
+                caption.alignment = TextAlignmentOptions.Top;
+                caption.margin = Vector4.zero;
+            }
         }
 
         private void ApplyTitlePortraitLayout(bool enabled)
