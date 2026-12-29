@@ -70,6 +70,16 @@ namespace MixMaster.UI
         private bool bulkSelecting;
         private readonly HashSet<string> bulkSelected = new HashSet<string>(StringComparer.Ordinal);
         private ProgressionPanelUI bulkPanel;
+        private RectTransform filterPanel;
+        private float chromeWidth = -1f;
+        private bool chromeDirty = true;
+        private struct ListAnchor
+        {
+            public string Id;
+            public int Row;
+            public float Offset;
+            public bool Valid => !string.IsNullOrEmpty(Id);
+        }
 
         public static readonly string[] SortOptions = CreateSortOptions();
         public static readonly string[] ThresholdOptions =
@@ -130,7 +140,7 @@ namespace MixMaster.UI
 
             RefreshDisplayModeText();
             EnsureSortingControls();
-            EnlargePageControls();
+            LayoutInventoryChrome();
             if (previousPageButton != null)
                 previousPageButton.onClick.AddListener(PreviousPage);
             if (nextPageButton != null)
@@ -209,8 +219,11 @@ namespace MixMaster.UI
                 panelRoot.SetActive(false);
         }
 
-        public void Rebuild()
+        public void Rebuild() => Rebuild(true);
+
+        private void Rebuild(bool preserveAnchor)
         {
+            ListAnchor anchor = preserveAnchor ? CaptureListAnchor() : default;
             CacheReferences();
             filteredIndices.Clear();
 
@@ -301,7 +314,9 @@ namespace MixMaster.UI
 
             int pages = Math.Max(1, (filteredIndices.Count + PageSize - 1) / PageSize);
             pageIndex = Mathf.Clamp(pageIndex, 0, pages - 1);
-            RenderPage();
+            int anchorIndex = preserveAnchor ? ResolveListAnchor(anchor, owned) : -1;
+            if (anchorIndex >= 0) pageIndex = anchorIndex / PageSize;
+            RenderPage(anchorIndex >= 0 ? anchorIndex % PageSize : -1, anchor.Offset);
         }
 
         internal static int[] GetStageSortKeys(IReadOnlyList<OwnedMonsterRecord> owned,
@@ -354,7 +369,7 @@ namespace MixMaster.UI
             return stats;
         }
 
-        private void RenderPage()
+        private void RenderPage(int anchorRow = -1, float anchorOffset = 0f)
         {
             if (monsterManager == null || entryPrefab == null || contentRoot == null)
                 return;
@@ -368,6 +383,7 @@ namespace MixMaster.UI
             while (entries.Count < visible)
             {
                 OwnedMonsterEntryUI entry = Instantiate(entryPrefab, contentRoot);
+                entry.EnableReadableInventoryLayout();
                 entry.SetSelectionHandler(SelectOrOpenDetail);
                 entry.SetIconSelectionHandler(SelectOrOpenDetail);
                 entry.SetHoldHandler(ToggleFarmRegistration);
@@ -398,8 +414,85 @@ namespace MixMaster.UI
             RefreshCount(filteredIndices.Count);
             RefreshPageControls();
             RefreshBulkSaleButton();
-            ScrollRect scroll = contentRoot.GetComponentInParent<ScrollRect>();
-            if (scroll != null) scroll.verticalNormalizedPosition = 1f;
+            RestoreListScroll(anchorRow, anchorOffset);
+        }
+
+        // Preserve the first visible logical row, not merely a normalized
+        // percentage (which changes as text wraps or records are sold).
+        private ListAnchor CaptureListAnchor()
+        {
+            if (contentRoot == null) return default;
+            var group = contentRoot.GetComponent<VerticalLayoutGroup>();
+            float top = group != null ? group.padding.top : 0f;
+            float spacing = group != null ? group.spacing : 0f;
+            float scrollY = Mathf.Max(0f, contentRoot.anchoredPosition.y);
+            ListAnchor result = default;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry == null || !entry.gameObject.activeSelf || entry.Record == null) break;
+                result = new ListAnchor { Id = entry.Record.uniqueId, Row = i, Offset = scrollY - top };
+                if (scrollY < top + entry.ReadableHeight + spacing) return result;
+                top += entry.ReadableHeight + spacing;
+            }
+            return result;
+        }
+
+        private int ResolveListAnchor(ListAnchor anchor, IReadOnlyList<OwnedMonsterRecord> owned)
+        {
+            if (!anchor.Valid) return -1;
+            int rank = FindFilteredRank(anchor.Id, owned);
+            if (rank >= 0) return rank;
+            // If that row disappeared (sale/filter), look for its nearest old
+            // neighbor before the pool is rebound. Never use stale owned indices.
+            for (int d = 1; d < entries.Count; d++)
+            {
+                int next = anchor.Row + d, previous = anchor.Row - d;
+                if (next < entries.Count && entries[next] != null && entries[next].gameObject.activeSelf)
+                {
+                    rank = FindFilteredRank(entries[next].Record?.uniqueId, owned);
+                    if (rank >= 0) return rank;
+                }
+                if (previous >= 0 && entries[previous] != null && entries[previous].gameObject.activeSelf)
+                {
+                    rank = FindFilteredRank(entries[previous].Record?.uniqueId, owned);
+                    if (rank >= 0) return rank;
+                }
+            }
+            return -1;
+        }
+
+        private int FindFilteredRank(string id, IReadOnlyList<OwnedMonsterRecord> owned)
+        {
+            if (string.IsNullOrEmpty(id)) return -1;
+            for (int i = 0; i < filteredIndices.Count; i++)
+                if (owned[filteredIndices[i]]?.uniqueId == id) return i;
+            return -1;
+        }
+
+        private void RestoreListScroll(int row, float offset)
+        {
+            if (contentRoot == null) return;
+            var scroll = contentRoot.GetComponentInParent<ScrollRect>();
+            if (scroll == null) return;
+            var group = contentRoot.GetComponent<VerticalLayoutGroup>();
+            float top = group != null ? group.padding.top : 0f;
+            float spacing = group != null ? group.spacing : 0f;
+            float desired = 0f;
+            int count = 0;
+            foreach (var entry in entries)
+            {
+                if (entry == null || !entry.gameObject.activeSelf) break;
+                if (count == row) desired = top + Mathf.Clamp(offset, -top, entry.ReadableHeight + spacing);
+                top += entry.ReadableHeight + spacing;
+                count++;
+            }
+            float total = top + (group != null ? group.padding.bottom : 0f) - (count > 0 ? spacing : 0f);
+            float viewport = scroll.viewport != null ? scroll.viewport.rect.height : ((RectTransform)scroll.transform).rect.height;
+            scroll.StopMovement();
+            Vector2 position = contentRoot.anchoredPosition;
+            position.y = Mathf.Clamp(desired, 0f, Mathf.Max(0f, total - viewport));
+            contentRoot.anchoredPosition = position;
         }
 
         private void HidePooledEntries()
@@ -411,21 +504,26 @@ namespace MixMaster.UI
 
         public void RefreshAll()
         {
+            ListAnchor anchor = CaptureListAnchor();
+            bool heightChanged = false;
             CacheReferences();
             if (monsterManager == null) return;
             foreach (OwnedMonsterEntryUI entry in entries)
             {
                 if (entry == null || !entry.gameObject.activeSelf ||
                     entry.Record == null) continue;
+                float oldHeight = entry.ReadableHeight;
                 entry.Bind(entry.Record, catalog, showIndividualValues,
                     monsterManager.PartyMonsterUniqueIds,
                     showIndividualValues ? null : GetCachedStats(entry.Record),
                     favoriteSprite, lockSprite,
                      sortDropdown != null ? sortDropdown.value : 0);
+                heightChanged |= Mathf.Abs(entry.ReadableHeight - oldHeight) > .5f;
             }
             RefreshCount(filteredIndices.Count);
             RefreshGoldText();
             RefreshBulkSaleButton();
+            if (anchor.Valid && heightChanged) RestoreListScroll(anchor.Row, anchor.Offset);
         }
 
         public void NextPage()
@@ -445,7 +543,7 @@ namespace MixMaster.UI
         private void RequestFirstPage()
         {
             pageIndex = 0;
-            Rebuild();
+            Rebuild(false);
         }
 
         private void HandlePanelOpened()
@@ -467,7 +565,8 @@ namespace MixMaster.UI
 
             // Combat can progress while the list is closed.
             statCache.Clear();
-            Rebuild();
+            LayoutInventoryChrome();
+            Rebuild(false);
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterInventory,
                 panelRoot != null ? panelRoot.transform : transform);
         }
@@ -607,6 +706,7 @@ namespace MixMaster.UI
 
             if (farmHoldHint != null)
                 farmHoldHint.text = FarmHoldHintText + "　｜　" + message;
+            chromeDirty = true;
         }
 
         public void OpenDetail(OwnedMonsterRecord record)
@@ -654,7 +754,7 @@ namespace MixMaster.UI
 
             // Re-evaluate rankings and thresholds for the new display mode.
             pageIndex = 0;
-            Rebuild();
+            Rebuild(false);
         }
 
         private void RefreshDisplayModeText()
@@ -671,7 +771,7 @@ namespace MixMaster.UI
         private void HandleMonsterObtained(
             OwnedMonsterRecord record)
         {
-            RequestFirstPage();
+            Rebuild();
         }
 
         private void RefreshFarmMarks()
@@ -742,11 +842,15 @@ namespace MixMaster.UI
                     entry.Record.uniqueId != record.uniqueId)
                     continue;
 
+                ListAnchor anchor = CaptureListAnchor();
+                float oldHeight = entry.ReadableHeight;
                 entry.Bind(record, catalog, showIndividualValues,
                     monsterManager.PartyMonsterUniqueIds,
                     showIndividualValues ? null : GetCachedStats(record),
                     favoriteSprite, lockSprite,
                      sortDropdown != null ? sortDropdown.value : 0);
+                if (anchor.Valid && Mathf.Abs(entry.ReadableHeight - oldHeight) > .5f)
+                    RestoreListScroll(anchor.Row, anchor.Offset);
                 break;
             }
         }
@@ -827,6 +931,7 @@ namespace MixMaster.UI
                 return;
             }
 
+            filterPanel = controls as RectTransform;
             sortDropdown = controls.Find("SortDropdown")?.GetComponent<TMP_Dropdown>();
             statFilterDropdown =
                 controls.Find("StatFilter")?.GetComponent<TMP_Dropdown>();
@@ -938,8 +1043,9 @@ namespace MixMaster.UI
 
             bulkSelected.RemoveWhere(id => monsterManager.FindOwnedMonster(id) == null);
             bulkSellButton.interactable = monsterManager.OwnedMonsters.Count > 0 || bulkSelecting;
-            bulkSellButton.GetComponentInChildren<TMP_Text>().text = bulkSelecting
-                ? $"選択 {bulkSelected.Count}体・操作" : "まとめ操作";
+            var label = bulkSellButton.GetComponentInChildren<TMP_Text>();
+            string caption = bulkSelecting ? $"選択 {bulkSelected.Count}体・操作" : "まとめ操作";
+            if (label != null && label.text != caption) { label.text = caption; chromeDirty = true; }
         }
 
         private void SelectOrOpenDetail(OwnedMonsterRecord record)
@@ -1120,31 +1226,92 @@ namespace MixMaster.UI
         }
 #endif
 
-        private void EnlargePageControls()
+        private void LateUpdate()
         {
-            if (!(previousPageButton != null && previousPageButton.transform is RectTransform previous) ||
-                !(nextPageButton != null && nextPageButton.transform is RectTransform next) ||
-                !(previous.parent is RectTransform bar) || next.parent != bar)
-                return;
-
-            // Set absolute sizes so legacy scene instances and prefab instances
-            // agree, without compounding when the inventory is reopened.
-            var buttonSize = new Vector2(270f, 79.5f);
-            previous.sizeDelta = next.sizeDelta = buttonSize;
-            bar.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(119f, bar.rect.height));
-
-            if (pageNumberText != null)
+            if (panelRoot == null || !panelRoot.activeInHierarchy) return;
+            var root = SafeAreaLayout.ContentRoot(transform) as RectTransform;
+            float w = MonsterInventoryLayout.Width(root);
+            if (chromeDirty || Mathf.Abs(w - chromeWidth) > .5f)
             {
-                RectTransform number = pageNumberText.rectTransform;
-                number.anchoredPosition = new Vector2(number.anchoredPosition.x, -25f);
+                ListAnchor anchor = CaptureListAnchor();
+                LayoutInventoryChrome();
+                if (anchor.Valid) RestoreListScroll(anchor.Row, anchor.Offset);
             }
+        }
 
+        private void LayoutInventoryChrome()
+        {
+            var root = SafeAreaLayout.ContentRoot(transform) as RectTransform;
+            if (root == null || filterPanel == null) return;
+            float width = MonsterInventoryLayout.Width(root);
+            chromeWidth = width;
+            chromeDirty = false;
+            const float pad = 22f, gap = 10f, closeWidth = 176f, directionWidth = 172f;
+            float inner = width - pad * 2f, y = pad;
+            float countH = MonsterInventoryLayout.Text(countText, pad, y, inner - closeWidth - gap, 34f);
+            float closeH = MonsterInventoryLayout.Button(closeButton, width - pad - closeWidth, y, closeWidth);
+            y += Mathf.Max(countH, closeH) + gap;
+            float modeH = MonsterInventoryLayout.Text(displayModeText, pad, y, inner - 100f, 30f);
+            if (displayModeToggle != null)
+                MonsterInventoryLayout.Place((RectTransform)displayModeToggle.transform, width - pad - 80f, y, 80f, 60f);
+            y += Mathf.Max(60f, modeH) + gap;
+
+            // Give each filter its own generous column. Long option names can
+            // wrap at fixed size rather than being squeezed into tiny controls.
+            float fy = 0f, half = (inner - gap) * .5f;
+            TMP_Text sortHint = filterPanel.Find("SortHint")?.GetComponent<TMP_Text>();
+            TMP_Text statHint = filterPanel.Find("FilterHint")?.GetComponent<TMP_Text>();
+            TMP_Text thresholdHint = filterPanel.Find("ThresholdHint")?.GetComponent<TMP_Text>();
+            fy += MonsterInventoryLayout.Text(sortHint, 0f, fy, inner, 30f);
+            float sortH = MonsterInventoryLayout.Dropdown(sortDropdown, 0f, fy, inner - directionWidth - gap);
+            float directionH = MonsterInventoryLayout.Button(sortDirectionButton, inner - directionWidth, fy, directionWidth);
+            fy += Mathf.Max(sortH, directionH) + gap;
+            float h1 = MonsterInventoryLayout.Text(statHint, 0f, fy, half, 30f);
+            float h2 = MonsterInventoryLayout.Text(thresholdHint, half + gap, fy, half, 30f);
+            fy += Mathf.Max(h1, h2);
+            h1 = MonsterInventoryLayout.Dropdown(statFilterDropdown, 0f, fy, half);
+            h2 = MonsterInventoryLayout.Dropdown(thresholdDropdown, half + gap, fy, half);
+            fy += Mathf.Max(h1, h2) + gap;
+            h1 = MonsterInventoryLayout.Button(autoSellSettingsButton, 0f, fy, half);
+            h2 = MonsterInventoryLayout.Button(bulkSellButton, half + gap, fy, half);
+            fy += Mathf.Max(h1, h2) + gap;
+            fy += MonsterInventoryLayout.Text(farmHoldHint, 0f, fy, inner, 30f) + gap;
+            MonsterInventoryLayout.Place(filterPanel, pad, y, inner, fy);
+            y += fy + 12f;
+
+            float footer = LayoutReadablePageControls(width, pad);
             var scroll = contentRoot != null ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
             if (scroll != null && scroll.transform is RectTransform scrollRect)
             {
-                Vector2 offset = scrollRect.offsetMin;
-                scrollRect.offsetMin = new Vector2(offset.x, Mathf.Max(offset.y, 143f));
+                MonsterInventoryLayout.Stretch(scrollRect, pad, y, pad, footer + 12f);
+                if (scroll.viewport != null && scroll.viewport.parent == scrollRect)
+                    MonsterInventoryLayout.Stretch(scroll.viewport, 0f, 0f, 0f, 0f);
             }
+        }
+
+        private float LayoutReadablePageControls(float width, float pad)
+        {
+            if (previousPageButton == null || nextPageButton == null ||
+                !(previousPageButton.transform.parent is RectTransform bar) || nextPageButton.transform.parent != bar)
+                return 150f;
+            float inner = width - pad * 2f;
+            float buttonW = Mathf.Min(240f, inner * .25f);
+            float prevH = MonsterInventoryLayout.Button(previousPageButton, pad, 8f, buttonW);
+            float nextH = MonsterInventoryLayout.Button(nextPageButton, width - pad - buttonW, 8f, buttonW);
+            float middleW = Mathf.Max(100f, inner - buttonW * 2f - 24f);
+            MonsterInventoryLayout.Style(pageNumberText, 30f, TextAlignmentOptions.Center);
+            float numberH = MonsterInventoryLayout.Measure(pageNumberText, middleW, 62f);
+            float firstH = Mathf.Max(numberH, Mathf.Max(prevH, nextH));
+            if (pageNumberText != null)
+                MonsterInventoryLayout.Place(pageNumberText.rectTransform, pad + buttonW + 12f, 8f, middleW, firstH);
+            MonsterInventoryLayout.Style(goldText, 30f, TextAlignmentOptions.Center);
+            float goldH = MonsterInventoryLayout.Measure(goldText, inner, 44f);
+            if (goldText != null) MonsterInventoryLayout.Place(goldText.rectTransform, pad, firstH + 15f, inner, goldH);
+            float total = firstH + goldH + 23f;
+            bar.anchorMin = new Vector2(0f, 0f); bar.anchorMax = new Vector2(1f, 0f);
+            bar.pivot = new Vector2(.5f, 0f); bar.anchoredPosition = Vector2.zero;
+            bar.sizeDelta = new Vector2(0f, total);
+            return total;
         }
 
         private void RefreshPageControls()
@@ -1152,8 +1319,10 @@ namespace MixMaster.UI
             int pages = Math.Max(1,
                 (filteredIndices.Count + PageSize - 1) / PageSize);
             if (pageNumberText != null)
-                pageNumberText.text = (pageIndex + 1) + " / " + pages +
-                    "  (30体/ページ)";
+            {
+                string caption = (pageIndex + 1) + " / " + pages + "  (30体/ページ)";
+                if (pageNumberText.text != caption) { pageNumberText.text = caption; chromeDirty = true; }
+            }
             if (previousPageButton != null)
                 previousPageButton.interactable = pageIndex > 0;
             if (nextPageButton != null)

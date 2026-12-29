@@ -83,6 +83,12 @@ namespace MixMaster.UI
         [SerializeField] private Button comparisonLeftDetails, comparisonRightDetails;
         private int comparisonIndex;
         private Color defaultPartyButtonColor = Color.white;
+        private InventoryBottomSheet detailSheet;
+        private readonly List<RectTransform> sheetSections = new List<RectTransform>();
+        private readonly List<RectTransform> sectionChildren = new List<RectTransform>();
+        private bool sheetLayoutDirty;
+        private float sheetLayoutWidth = -1f;
+        private float sheetContentHeight;
 
         public OwnedMonsterRecord SelectedRecord => selectedRecord;
 
@@ -108,6 +114,7 @@ namespace MixMaster.UI
             if (enabled) CloseSellConfirmation();
             RefreshPartyControls();
             RefreshProtectionControls();
+            sheetLayoutDirty = true;
         }
 
         private void Awake()
@@ -176,6 +183,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            detailSheet?.HideImmediate();
             RecommendedEquipmentUI.Hide(transform);
             CloseSellConfirmation();
             if(skillManager!=null)skillManager.Changed-=Refresh;
@@ -238,6 +246,7 @@ namespace MixMaster.UI
             if (!gameObject.activeSelf)
                 gameObject.SetActive(true);
             SubscribeEquipment();
+            EnsureBottomSheet();
 
             if (individualValuesToggle != null)
             {
@@ -246,7 +255,202 @@ namespace MixMaster.UI
             }
 
             Refresh();
+            if (detailSheet != null)
+            {
+                detailSheet.Title.text = readOnlyMode ? "モンスター情報" : "モンスター詳細";
+                if (monsterNameText != null) detailSheet.Title.font = monsterNameText.font;
+                LayoutBottomSheet();
+                detailSheet.Show(sheetContentHeight, true);
+            }
             MenuTutorialPanelUI.ShowOnce(readOnlyMode ? MenuTutorialId.MonsterPreview : MenuTutorialId.MonsterDetail, transform);
+        }
+
+        // Reuse the serialized controls and all of their existing handlers.
+        // Only the old inline scroll's sections move; full-screen comparison,
+        // family tree, nickname and sale confirmation stay independent siblings.
+        private void EnsureBottomSheet()
+        {
+            if (detailSheet != null) return;
+            Transform root = SafeAreaLayout.ContentRoot(transform);
+            var originalScroll = root.Find("ScrollView")?.GetComponent<ScrollRect>();
+            if (originalScroll == null || originalScroll.content == null) return;
+            detailSheet = InventoryBottomSheet.Create(root, "MonsterDetailSheet", Hide, CanDismissSheet);
+
+            while (originalScroll.content.childCount > 0)
+            {
+                Transform child = originalScroll.content.GetChild(0);
+                child.SetParent(detailSheet.Content, false);
+                if (child is RectTransform section) sheetSections.Add(section);
+            }
+            // Retain root-level party controls inside the identity card.
+            Transform identity = monsterNameText != null ? monsterNameText.transform.parent : null;
+            if (identity != null)
+            {
+                if (partyStatusText != null) partyStatusText.transform.SetParent(identity, false);
+                if (partyButton != null) partyButton.transform.SetParent(identity, false);
+            }
+            originalScroll.gameObject.SetActive(false);
+            Transform heading = root.Find("Heading");
+            if (heading != null) heading.gameObject.SetActive(false);
+            if (closeButton != null) closeButton.gameObject.SetActive(false);
+            if (GetComponent<Image>() is Image originalBackdrop) originalBackdrop.enabled = false;
+            sheetLayoutDirty = true;
+        }
+
+        private bool CanDismissSheet()
+        {
+            Transform root = SafeAreaLayout.ContentRoot(transform);
+            var feedback = root.Find("RecommendedEquipmentFeedback");
+            return !(sellConfirmOverlay != null && sellConfirmOverlay.activeInHierarchy) &&
+                !(familyTreePanel != null && familyTreePanel.gameObject.activeInHierarchy) &&
+                !(comparisonPanel != null && comparisonPanel.gameObject.activeInHierarchy) &&
+                !(nicknamePanel != null && nicknamePanel.gameObject.activeInHierarchy) &&
+                !(feedback != null && feedback.gameObject.activeInHierarchy);
+        }
+
+        private void LateUpdate()
+        {
+            if (detailSheet == null || !detailSheet.IsOpen) return;
+            float width = MonsterInventoryLayout.Width(detailSheet.Content);
+            if (!sheetLayoutDirty && Mathf.Abs(width - sheetLayoutWidth) < .5f) return;
+            float previousHeight = sheetContentHeight;
+            LayoutBottomSheet();
+            if (Mathf.Abs(previousHeight - sheetContentHeight) > .5f)
+                detailSheet.RefreshHeight(sheetContentHeight);
+        }
+
+        private void LayoutBottomSheet()
+        {
+            if (detailSheet == null) return;
+            sheetLayoutDirty = false;
+            float width = MonsterInventoryLayout.Width(detailSheet.Content);
+            sheetLayoutWidth = width;
+            const float pad = 20f;
+            float y = pad;
+            foreach (RectTransform section in sheetSections)
+            {
+                if (section == null) continue;
+                if (section.name == "CombatBehaviorSection")
+                    section.gameObject.SetActive(!readOnlyMode);
+                if (!section.gameObject.activeSelf) continue;
+
+                float sectionWidth = width - pad * 2f;
+                float height = LayoutDetailSection(section, sectionWidth);
+                MonsterInventoryLayout.Place(section, pad, y, sectionWidth, height);
+                y += height + 16f;
+            }
+            sheetContentHeight = Mathf.Max(80f, y + pad);
+        }
+
+        private float LayoutDetailSection(RectTransform section, float width)
+        {
+            const float padding = 18f, gap = 8f;
+            float inner = Mathf.Max(200f, width - padding * 2f), y = padding;
+            sectionChildren.Clear();
+            foreach (Transform child in section)
+                if (child is RectTransform rect && child.gameObject.activeSelf) sectionChildren.Add(rect);
+            sectionChildren.Sort((a, b) =>
+            {
+                int rank = DetailOrder(a.name).CompareTo(DetailOrder(b.name));
+                return rank != 0 ? rank : a.GetSiblingIndex().CompareTo(b.GetSiblingIndex());
+            });
+
+            // Identity is the only two-column block. Long titles and nicknames
+            // wrap next to the icon, while the rest use the full width.
+            bool identity = monsterNameText != null && monsterNameText.transform.parent == section;
+            if (identity)
+            {
+                const float icon = 148f;
+                if (monsterIcon != null && monsterIcon.transform.parent == section)
+                    MonsterInventoryLayout.Place(monsterIcon.rectTransform, padding, y, icon, icon);
+                float left = padding + icon + 18f, available = Mathf.Max(150f, inner - icon - 18f);
+                float start = y;
+                y += MonsterInventoryLayout.Text(monsterNameText, left, y, available, 36f) + gap;
+                y += MonsterInventoryLayout.Text(levelText, left, y, available) + gap;
+                y += MonsterInventoryLayout.Text(elementText, left, y, available) + gap;
+                y = Mathf.Max(y, start + icon + gap);
+            }
+
+            foreach (var child in sectionChildren)
+            {
+                if (identity && (child == monsterIcon?.rectTransform ||
+                    child == monsterNameText?.rectTransform || child == levelText?.rectTransform ||
+                    child == elementText?.rectTransform)) continue;
+                // The mode caption and checkbox form a single legible row.
+                if (individualValuesToggle != null && child == individualValuesToggle.transform) continue;
+                if (displayModeText != null && child == displayModeText.rectTransform &&
+                    individualValuesToggle != null && individualValuesToggle.gameObject.activeSelf)
+                {
+                    float h = MonsterInventoryLayout.Text(displayModeText, padding, y, inner - 86f, 30f);
+                    h = Mathf.Max(60f, h);
+                    MonsterInventoryLayout.Place((RectTransform)individualValuesToggle.transform,
+                        padding + inner - 72f, y, 72f, h);
+                    y += h + gap;
+                    continue;
+                }
+
+                float hgt;
+                if (child.TryGetComponent(out Button button))
+                    hgt = MonsterInventoryLayout.Button(button, padding, y, inner);
+                else if (child.TryGetComponent(out TMP_Dropdown dropdown))
+                    hgt = MonsterInventoryLayout.Dropdown(dropdown, padding, y, inner);
+                else if (child.TryGetComponent(out Toggle toggle))
+                {
+                    var label = toggle.GetComponentInChildren<TMP_Text>(true);
+                    MonsterInventoryLayout.Style(label, MonsterInventoryLayout.ButtonFont, TextAlignmentOptions.MidlineLeft);
+                    hgt = Mathf.Max(64f, MonsterInventoryLayout.Measure(label, inner - 80f, 52f) + 12f);
+                    MonsterInventoryLayout.Place(child, padding, y, inner, hgt);
+                    if (label != null) MonsterInventoryLayout.Stretch(label.rectTransform, 72f, 6f, 8f, 6f);
+                }
+                else if (child.TryGetComponent(out TMP_Text text))
+                    hgt = MonsterInventoryLayout.Text(text, padding, y, inner, child.name == "Header" ? 36f : 32f);
+                else
+                {
+                    hgt = Mathf.Max(60f, child.rect.height);
+                    MonsterInventoryLayout.Place(child, padding, y, inner, hgt);
+                }
+                if (hgt > 0f) y += hgt + gap;
+            }
+            return y + padding;
+        }
+
+        private static int DetailOrder(string name)
+        {
+            switch (name)
+            {
+                case "Header": return 0;
+                case "MonsterIcon": return 1;
+                case "MonsterName": return 2;
+                case "Level": return 3;
+                case "Element": return 4;
+                case "Experience": return 5;
+                case "Intimacy": return 6;
+                case "TitleDescription": return 7;
+                case "PartyStatusText": return 8;
+                case "PartyActionButton": return 9;
+                case "OpenFamilyTree": return 10;
+                case "DisplayModeText": return 11;
+                case "IndividualValuesToggle": return 12;
+                case "StatsOrIV": return 13;
+                case "ResistanceText": return 14;
+                case "DropBonusText": return 15;
+                case "SkillPointsText": return 16;
+                case "LearnedSkillsText": return 17;
+                case "OpenSkillSettings": return 18;
+                case "EquipmentText": return 19;
+                case "OpenEquipmentInventory": return 20;
+                case "RecommendedEquipment": return 21;
+                case "CombatBehaviorDropdown": return 22;
+                case "AttackRangeToggle": return 23;
+                case "FavoriteButton": return 24;
+                case "LockButton": return 25;
+                case "FarmRegistration": return 26;
+                case "CompareSameSpecies": return 27;
+                case "RenameMonster": return 28;
+                case "SaleStatus": return 29;
+                case "SellMonsterButton": return 30;
+                default: return 100;
+            }
         }
 
         private void CloseSellConfirmation()
@@ -258,6 +462,7 @@ namespace MixMaster.UI
 
         public void Hide()
         {
+            detailSheet?.HideImmediate();
             CloseSellConfirmation();
             if (gameObject.activeSelf)
                 gameObject.SetActive(false);
@@ -397,6 +602,7 @@ namespace MixMaster.UI
             RefreshBehaviorDropdown();
             RefreshAttackRangeToggle();
             RefreshProtectionControls();
+            sheetLayoutDirty = true;
         }
 
         private EquipmentManager equipmentManager;
@@ -1375,6 +1581,7 @@ namespace MixMaster.UI
 
         private void RefreshFarmControl()
         {
+            sheetLayoutDirty = true;
             if (farmButton == null) return;
             bool owned = monsterManager != null && selectedRecord != null &&
                 monsterManager.FindOwnedMonster(selectedRecord.uniqueId) == selectedRecord;
@@ -1492,6 +1699,7 @@ namespace MixMaster.UI
 
         private void RefreshPartyControls()
         {
+            sheetLayoutDirty = true;
             if (monsterManager == null)
             {
                 if (partyButton != null)
