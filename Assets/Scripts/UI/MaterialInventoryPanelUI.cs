@@ -27,9 +27,10 @@ namespace MixMaster.UI
         private float retryAt;
         private const int MaterialColumns = 5;
         private const float MaterialFontSize = 38f;
+        private const float TitleBandHeight = 64f;
+        private const float CellSpacing = 8f;
         private const float GridGap = 8f;
         private TMP_Text measureCaption;
-        private readonly Dictionary<string, float> captionHeights = new Dictionary<string, float>();
         private RectTransform card;
         private float measuredWidth = -1f, detailWidth = -1f, materialIconSize = 132f;
         private string measuredCount;
@@ -209,8 +210,8 @@ namespace MixMaster.UI
             FixedText(sourcesText, 38f, TextAlignmentOptions.TopLeft);
             if (sourcesText != null) sourcesText.margin = new Vector4(10f, 8f, 10f, ScrollViewLayout.DefaultEndPadding);
 
-            // A single inactive text probe uses the same font and wrapping as
-            // the real pooled cells. Cache measured names until width changes.
+            // A single inactive text probe measures the numeric line.
+            // Material names now occupy a separate, fixed-height auto-sized title.
             var probe = new GameObject("MaterialCaptionMeasure", typeof(RectTransform));
             probe.layer = card.gameObject.layer;
             probe.transform.SetParent(card, false);
@@ -266,12 +267,9 @@ namespace MixMaster.UI
                     for (int i = 0; i < chars.Length; i++) if (char.IsDigit(chars[i])) chars[i] = '8';
                     count = new string(chars);
                 }
-            if (widthChanged || measuredCount != count)
-            {
-                captionHeights.Clear();
-                measuredWidth = width; measuredCount = count;
-            }
-            float height = 54f;
+            if (!widthChanged && measuredCount == count) return false;
+            measuredWidth = width;
+            measuredCount = count;
             float captionWidth = Mathf.Max(1f, width - 12f);
             // The amount has a separate full-width, non-wrapping line. Measure
             // the widest repeated digit pattern at the maximum possible count
@@ -294,24 +292,12 @@ namespace MixMaster.UI
                 float.PositiveInfinity, float.PositiveInfinity).y;
             quantityHeight = float.IsNaN(amountHeight) || float.IsInfinity(amountHeight)
                 ? quantityFont + 16f : Mathf.Max(quantityFont + 12f, Mathf.Ceil(amountHeight + 10f));
-            InventoryTextStyle.Fixed(measureCaption, MaterialFontSize);
-            measureCaption.textWrappingMode = TextWrappingModes.Normal;
-            foreach (var entry in items)
-            {
-                string name = entry.Name;
-                if (!captionHeights.TryGetValue(name, out float preferred))
-                {
-                    preferred = measureCaption.GetPreferredValues(name, captionWidth, float.PositiveInfinity).y;
-                    // Extra headroom for fallback glyph baselines and wrapping.
-                    preferred = preferred <= 0f || float.IsNaN(preferred) || float.IsInfinity(preferred)
-                        ? 108f + name.Length * MaterialFontSize : Mathf.Ceil(preferred + 12f);
-                    captionHeights[name] = preferred;
-                }
-                height = Mathf.Max(height, preferred);
-            }
+            // Explicit non-overlapping top/title, middle/sprite and bottom/count
+            // bands, separated by four fixed insets/gaps. All rows stay equal.
             materialIconSize = Mathf.Min(132f, width - 16f);
             grid.ConfigureLayout(MaterialColumns,
-                new Vector2(width, materialIconSize + 28f + height + quantityHeight), new Vector2(GridGap, 10f));
+                new Vector2(width, TitleBandHeight + materialIconSize + quantityHeight + CellSpacing * 4f),
+                new Vector2(GridGap, 10f));
             return true;
         }
 
@@ -331,7 +317,8 @@ namespace MixMaster.UI
         {
             var entry = items[index];
             cell.BindMaterial(index, entry.Material != null ? entry.Material.icon : null,
-                entry.Name, entry.Count, Select, materialIconSize, MaterialFontSize, quantityFont, quantityHeight);
+                entry.Name, entry.Count, Select, materialIconSize, MaterialFontSize,
+                TitleBandHeight, CellSpacing, quantityFont, quantityHeight);
         }
         private void Select(int index) => ShowDetail(index, true);
         private void ShowDetail(int index, bool resetScroll)

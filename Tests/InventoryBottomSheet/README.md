@@ -29,3 +29,5 @@ Unity/device acceptance (portrait, including iPhone XS or similarly small device
 ## Quantity and additional safe-area layouts
 - Material inventory: confirm 1, 999, 99,999, 999,999 and legacy long quantities remain on one line and fit horizontally, while each material name wraps at the fixed name font. Scroll pooled rows, filter categories and update acquired quantities without clipping or changing other encyclopedia captions.
 - On a compact screen and a tall device with cutout/home indicator, open the encyclopedia selector, monster/equipment/title/collection/reverse-recipe views, party presets, consumables inventory and shop. Check that outer margins fit the safe area, primary close/back actions and scrolling are reachable, and existing sorting/long press, presets, purchases and short-cuts behave normally.
+
+- Material inventory follow-up: confirm every cell displays in this exact top-to-bottom order: one-line auto-sized title, sprite, one-line quantity. Check long names and 999,999 at compact width, scroll and filters; the title, sprite and quantity must never cross the corresponding fixed bands.
