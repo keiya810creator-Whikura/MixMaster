@@ -244,11 +244,6 @@ namespace MixMaster.Combat
                 Mathf.Max(0.1f, skills != null ? skills.Stats.moveSpeed : moveSpeed) * Time.fixedDeltaTime);
 
             body.MovePosition(next);
-            // Face actual horizontal travel even while a normal attack is
-            // blocked or a summon is being lured. Never rotate the actor.
-            if (flipSpriteHorizontally && spriteRenderer != null &&
-                Mathf.Abs(next.x - current.x) > .0005f)
-                spriteRenderer.flipX = next.x < current.x;
         }
 
         private void FindNearestTarget()

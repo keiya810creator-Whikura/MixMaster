@@ -233,16 +233,11 @@ namespace MixMaster.Monsters
         internal void SetStaticAppearance(Sprite sprite)
         {
             if (sprite == null || spriteRenderer == null) return;
+            // Catalogue art has no authored left/right orientation metadata.
+            // Preserve its original orientation instead of guessing from travel.
             staticAppearance = sprite;
+            spriteRenderer.flipX = false;
             if (spriteRenderer.sprite != sprite) spriteRenderer.sprite = sprite;
-        }
-
-        private void FaceStaticHorizontal(Vector2 direction)
-        {
-            if (staticAppearance == null || spriteRenderer == null ||
-                Mathf.Abs(direction.x) <= 0.0005f) return;
-            bool flip = direction.x < 0f;
-            if (spriteRenderer.flipX != flip) spriteRenderer.flipX = flip;
         }
 
         public void FaceDirection(Vector2 direction)
@@ -250,7 +245,6 @@ namespace MixMaster.Monsters
             if (direction.sqrMagnitude <= 0.000001f)
                 return;
 
-            FaceStaticHorizontal(direction);
             Direction8 newDirection = GetDirection8(direction);
 
             if (newDirection == facingDirection)
@@ -283,7 +277,6 @@ namespace MixMaster.Monsters
                 return;
             }
 
-            FaceStaticHorizontal(movement);
             Direction8 newDirection = GetDirection8(movement);
 
             if (newDirection != facingDirection)
