@@ -33,6 +33,9 @@ namespace MixMaster.UI
         private ProgressionPanelUI bulkPanel;
         private bool bulkSelecting;
         private InventoryQuickControls quickControls;
+        private InventoryNumericPicker numericPicker;
+        private InventoryNumericCondition numericCondition;
+        private Button numericFilterButton;
         private readonly bool[] quickFilters = new bool[3];
         private static readonly int GodRareFilterIndex = Array.FindIndex(EquipmentRarityUtility.FilterLabels, label => label.Contains("ゴッド"));
         private readonly HashSet<string> bulkSelected =
@@ -100,6 +103,9 @@ namespace MixMaster.UI
         private readonly List<GameObject> activeRows = new List<GameObject>();
 
         public static readonly string[] SortChoices = BuildSortChoices();
+        private static int OptionCountSortIndex => InventoryStatFilter.Labels.Length + 3;
+        private static int MonsterMaterialSortIndex => OptionCountSortIndex + 1;
+        private static int DungeonMaterialSortIndex => OptionCountSortIndex + 2;
         private static readonly int OptionFilterStart = InventoryProtectionIcons.CombinedStatFilterLabels.Length;
         public static readonly string[] FilterChoices = BuildFilterChoices();
         private static readonly string[] RarityChoices = EquipmentRarityUtility.FilterLabels;
@@ -151,6 +157,7 @@ namespace MixMaster.UI
         {
             HideDetail();
             quickControls?.Close();
+            numericPicker?.Hide();
             ResetBulkSelection();
             SetEnhancementAccess(false);
             if (comparisonPanel != null)
@@ -221,6 +228,7 @@ namespace MixMaster.UI
                 Close();
             HideDetail();
             quickControls?.Close();
+            numericPicker?.Hide();
             ResetBulkSelection();
             if (saleDialog != null) saleDialog.Close();
             if (comparisonPanel != null) comparisonPanel.Close();
@@ -356,7 +364,8 @@ namespace MixMaster.UI
                 bool matchesFilter = statIndex >= OptionFilterStart
                     ? record.OptionCount == statIndex - OptionFilterStart
                     : InventoryProtectionIcons.MatchesCombinedStatFilter(statIndex, record.isFavorite, record.isLocked);
-                if (!matchesFilter || (quickFilters[0] && !record.isFavorite) ||
+                if (!matchesFilter || !InventoryNumericMetrics.MatchesEquipment(numericCondition, record) ||
+                    (quickFilters[0] && !record.isFavorite) ||
                     (quickFilters[1] && !record.isLocked) ||
                     (quickFilters[2] && (GodRareFilterIndex > 0
                         ? (int)EquipmentRarityUtility.GetRarity(record.level) != GodRareFilterIndex - 1
@@ -398,8 +407,14 @@ namespace MixMaster.UI
                     compare = right.isFavorite.CompareTo(left.isFavorite);
                 else if (sortIndex == InventoryStatFilter.Labels.Length + 2)
                     compare = right.isLocked.CompareTo(left.isLocked);
-                else if (sortIndex == SortChoices.Length - 1)
+                else if (sortIndex == OptionCountSortIndex)
                     compare = right.OptionCount.CompareTo(left.OptionCount);
+                else if (sortIndex == MonsterMaterialSortIndex || sortIndex == DungeonMaterialSortIndex)
+                {
+                    var kind = sortIndex == MonsterMaterialSortIndex ? EquipmentOptionKind.Material : EquipmentOptionKind.DungeonMaterial;
+                    compare = InventoryNumericMetrics.EquipmentOptionTotal(right, kind).CompareTo(
+                        InventoryNumericMetrics.EquipmentOptionTotal(left, kind));
+                }
                 else
                 {
                     InventoryStat stat = (InventoryStat)(sortIndex - 1);
@@ -542,6 +557,13 @@ namespace MixMaster.UI
             string options = EquipmentDropOptions.Describe(record.dropOptions);
             if (options.Length > 0)
                 summary.text += "\n" + EquipmentDropOptions.Highlight(options.TrimStart('\n'));
+            int selectedSort = sortDropdown != null ? sortDropdown.value : 0;
+            if (selectedSort == MonsterMaterialSortIndex || selectedSort == DungeonMaterialSortIndex)
+            {
+                var kind = selectedSort == MonsterMaterialSortIndex ? EquipmentOptionKind.Material : EquipmentOptionKind.DungeonMaterial;
+                summary.text += "\n" + InventorySortVisuals.Highlight(EquipmentDropOptions.Name(kind) + " " +
+                    InventoryNumericMetrics.EquipmentOptionTotal(record, kind).ToString("N0") + "%");
+            }
 
             // Measure the fixed-size text at the actual row width. Give unowned
             // equipment the full text column; equipped gear keeps a separate
@@ -1361,12 +1383,34 @@ namespace MixMaster.UI
                 directionButton, ResetFilters, new[] { "売却", "他の操作", "終了" },
                 new Action[] { () => { EnsureBulkPanel(); PreviewBulkSale(bulkSelected); }, OpenBulkMenu, EndBulkSelection },
                 new[] { true, false, false });
+            numericPicker = new InventoryNumericPicker(host, "Equipment", InventoryNumericMetrics.EquipmentLabels);
+            numericFilterButton = quickControls.AddAdvancedButton("EquipmentNumericCondition", "数値条件なし", () =>
+                numericPicker.ShowCondition(numericCondition,
+                    "装備ごとの素材獲得量オプションの合計（％）で絞り込みます。対象オプションがない装備は0％として判定します。",
+                    value =>
+                    {
+                        numericCondition = value;
+                        RefreshNumericControls();
+                        pageIndex = 0;
+                        resetScrollNextRebuild = true;
+                        Rebuild();
+                    }));
+            RefreshNumericControls();
             RefreshQuickChips();
+        }
+
+        private void RefreshNumericControls()
+        {
+            if (numericFilterButton != null)
+                numericFilterButton.GetComponentInChildren<TMP_Text>(true).text =
+                    numericCondition.Caption(InventoryNumericMetrics.EquipmentLabels) + "（変更）";
+            quickControls?.RefreshAdvancedLayout();
         }
 
         private void RefreshQuickChips() => quickControls?.RefreshChips(quickFilters,
             (statFilter != null && statFilter.value != 0 ? 1 : 0) +
-            (rarityFilter != null && rarityFilter.value != 0 ? 1 : 0));
+            (rarityFilter != null && rarityFilter.value != 0 ? 1 : 0) +
+            (numericCondition.Active ? 1 : 0));
 
         private void ToggleQuickFilter(int index)
         {
@@ -1380,6 +1424,8 @@ namespace MixMaster.UI
         private void ResetFilters()
         {
             Array.Clear(quickFilters, 0, quickFilters.Length);
+            numericCondition = default;
+            RefreshNumericControls();
             statFilter.SetValueWithoutNotify(0);
             rarityFilter.SetValueWithoutNotify(0);
             pageIndex = 0;
@@ -1445,7 +1491,7 @@ namespace MixMaster.UI
                 new ProgressionPanelUI.Item("選択した装備をお気に入り登録", anySelected ? () => SetSelectedProtection(false, true) : null),
                 new ProgressionPanelUI.Item("選択した装備のお気に入りを解除", anySelected ? () => SetSelectedProtection(false, false) : null),
                 new ProgressionPanelUI.Item("選択した装備を売却", anySelected ? () => PreviewBulkSale(bulkSelected) : null),
-                new ProgressionPanelUI.Item("絞り込み結果を一括売却", () => PreviewBulkSale(filteredIds))
+                new ProgressionPanelUI.Item("絞り込み結果を一括売却", () => PreviewBulkSale(filteredIds, filteredOnly: true))
             };
             bulkPanel.Show("装備のまとめ操作", entries,
                 $"選択中 {bulkSelected.Count}個。ページや絞り込みを変えても選択は保持します。",
@@ -1488,7 +1534,7 @@ namespace MixMaster.UI
                 });
         }
 
-        private void PreviewBulkSale(IEnumerable<string> candidates)
+        private void PreviewBulkSale(IEnumerable<string> candidates, bool filteredOnly = false)
         {
             if (manager == null) return;
             var candidateIds = new HashSet<string>(candidates, StringComparer.Ordinal);
@@ -1508,21 +1554,32 @@ namespace MixMaster.UI
                     $"{GetDisplayName(record)} Lv.{record.level} ／ {itemGold:N0} G"));
             }
             bulkPanel.Show("売却する装備を確認", rows,
-                $"売却可能 {ids.Count:N0}個 ／ 合計 {gold:N0} G。ロック・お気に入り・装備中は除外します。",
+                $"売却可能 {ids.Count:N0}個 ／ 合計 {gold:N0} G。ロック・お気に入り・装備中は除外します。" +
+                (filteredOnly && numericCondition.Active ? "\n条件: " + numericCondition.Caption(InventoryNumericMetrics.EquipmentLabels) : ""),
                 ids.Count > 0 ? "確認して売却" : null, () =>
                 {
+                    int previewCount = ids.Count;
                     saleDialog.Show(
                         $"{ids.Count:N0}個の装備を売却します。\n合計 {gold:N0} G\n" +
                         "この操作は元に戻せません。",
                         () =>
                         {
                             if (manager == null) return;
+                            // Only the IDs shown at preview are sold. Recheck the
+                            // current filtered set, including the exact numeric
+                            // condition, before the manager's protection check.
+                            if (filteredOnly)
+                            {
+                                var current = new HashSet<string>(filteredIds, StringComparer.Ordinal);
+                                ids.RemoveAll(id => !current.Contains(id) ||
+                                    !InventoryNumericMetrics.MatchesEquipment(numericCondition, manager.FindEquipment(id)));
+                            }
                             int sold = manager.SellEquipmentBatch(ids, out long earned);
                             bool saved = sold == 0 || FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
                             RefreshBulkMarks();
                             bulkPanel.ShowText("売却結果",
                                 $"{sold:N0}個を売却しました。獲得 {earned:N0} G" +
-                                (sold < ids.Count ? "\n保護された装備や所持一覧にない装備は売却対象から外れました。" : "") +
+                                (sold < previewCount ? "\n保護済み・所持一覧外・条件に合わなくなった装備は売却対象から外れました。" : "") +
                                 (!saved ? "\nセーブに失敗しました。保存状況を確認してください。" : ""));
                         });
                 }, "操作へ戻る", OpenBulkMenu);
@@ -1929,6 +1986,8 @@ namespace MixMaster.UI
             options.Add("お気に入り優先");
             options.Add("ロック優先");
             options.Add("オプション数");
+            options.Add("モンスター素材獲得量");
+            options.Add("ダンジョン固有素材獲得量");
             return options.ToArray();
         }
 

@@ -138,27 +138,45 @@ namespace MixMaster.UI
             return result;
         }
 
-        public static UnityEngine.Sprite TitlePortrait(TitleSO title, IReadOnlyList<MonsterSO> sources)
+        public static UnityEngine.Sprite TitlePortrait(TitleSO title, IReadOnlyList<MonsterSO> sources,
+            Func<MonsterSO, bool> visible = null, UnityEngine.Sprite unknown = null)
         {
             if (sources != null)
                 foreach (MonsterSO monster in sources)
                 {
-                    if (monster == null) continue;
-                    // Use the same thumbnail as the monster encyclopedia.
+                    if (monster == null || (visible != null && !visible(monster))) continue;
+                    // Use the same thumbnail and unlock rule as the monster encyclopedia.
                     var sprite = monster.icon != null ? monster.icon : monster.sprite;
                     if (sprite != null) return sprite;
                 }
-            return title != null ? title.icon : null;
+            // An authored title icon might also depict an undiscovered species.
+            // Never use it as a substitute in the spoiler-aware player-facing view.
+            return visible != null ? unknown : title != null ? title.icon : null;
         }
 
-        public static string TitleSources(IReadOnlyList<MonsterSO> sources)
+        public static string TitleSources(IReadOnlyList<MonsterSO> sources, Func<MonsterSO, bool> visible = null)
         {
             var names = new List<string>();
+            bool hasHidden = false;
             if (sources != null)
                 foreach (MonsterSO monster in sources)
-                    if (monster != null) names.Add(Name(monster.displayName, monster.monsterId));
+                {
+                    if (monster == null) continue;
+                    if (visible != null && !visible(monster)) { hasHidden = true; continue; }
+                    names.Add(Name(monster.displayName, monster.monsterId));
+                }
+            if (hasHidden) names.Add("未公開のモンスター");
             return names.Count > 0 ? string.Join("・", names) : "未登録";
         }
+
+        internal static string AttackTypeLabel(MonsterSO monster) =>
+            monster == null ? "不明" : monster.attackType == MonsterAttackType.Melee ? "近接攻撃" :
+                monster.attackType == MonsterAttackType.Ranged ? "遠隔攻撃" : "不明";
+
+        internal static bool MatchesAttackType(MonsterSO monster, int filter) =>
+            monster != null && (filter == 0 ||
+                (filter == 1 && monster.attackType == MonsterAttackType.Melee) ||
+                (filter == 2 && monster.attackType == MonsterAttackType.Ranged));
 
         public static string TitleSources(TitleSO title, MonsterCatalogSO catalog)
         {

@@ -299,7 +299,9 @@ namespace MixMaster.Monsters
                     GetAttackSlotTolerance()))
                 follower.StopCombatMovement();
 
-            follower.FaceDirection(toTarget);
+            // Actual movement controls the single-sprite facing until a strike.
+            if (!follower.IsMoving || attackGauge >= 1f)
+                follower.FaceDirection(toTarget);
 
             if (attackGauge < 1f)
                 return;
@@ -696,6 +698,14 @@ namespace MixMaster.Monsters
             }
         }
 
+        internal void SetMonsterAppearance(Sprite sprite)
+        {
+            if (sprite == null) return;
+            if (spriteRenderer != null && spriteRenderer.sprite != sprite)
+                spriteRenderer.sprite = sprite;
+            if (follower != null) follower.SetStaticAppearance(sprite);
+        }
+
         /// <summary>
         /// Applies new growth stats without recreating the follower, resetting
         /// the attack gauge, losing the target, or restoring an injured monster
@@ -1026,7 +1036,7 @@ namespace MixMaster.Monsters
             attackGauge = Mathf.Clamp01(value);
 
             if (attackSpeedSlider != null)
-                attackSpeedSlider.SetValueWithoutNotify(attackGauge);
+                StatusGaugeGeometry.Set(attackSpeedSlider, attackGauge);
         }
 
         private void RefreshHpSlider()
@@ -1036,18 +1046,12 @@ namespace MixMaster.Monsters
 
             long max = Math.Max(1L, Stats.maxHp);
             float normalized = Mathf.Clamp01((float)((double)currentHp / max));
-            hpSlider.SetValueWithoutNotify(normalized);
+            StatusGaugeGeometry.Set(hpSlider, normalized);
         }
 
         private static void ConfigureSlider(Slider slider)
         {
-            if (slider == null)
-                return;
-
-            slider.minValue = 0f;
-            slider.maxValue = 1f;
-            slider.wholeNumbers = false;
-            slider.interactable = false;
+            StatusGaugeGeometry.Configure(slider);
         }
 
         private void StartAttackLunge(Vector2 direction)

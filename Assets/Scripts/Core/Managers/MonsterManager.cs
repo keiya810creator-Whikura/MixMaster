@@ -487,6 +487,30 @@ namespace MixMaster.Core
             return true;
         }
 
+        public event Action<OwnedMonsterRecord> MonsterAppearanceChanged;
+
+        /// <summary>Any previously acquired species with a world sprite may be
+        /// selected. No item is consumed and no species/skill/stat is changed.</summary>
+        public bool SetMonsterAppearance(string uniqueId, string skinId)
+        {
+            var record = FindOwnedMonster(uniqueId);
+            if (record == null) return false;
+            string value = string.Empty;
+            if (!string.IsNullOrWhiteSpace(skinId) &&
+                !string.Equals(record.monsterId, skinId, StringComparison.OrdinalIgnoreCase))
+            {
+                var skin = MonsterCatalogSO.Load()?.GetMonster(skinId);
+                if (!MonsterAppearance.HasWorldSprite(skin) ||
+                    !HasAcquiredMonster(skin.monsterId)) return false;
+                value = skin.monsterId;
+            }
+            if (string.Equals(record.skinMonsterId ?? string.Empty, value, StringComparison.Ordinal))
+                return false;
+            record.skinMonsterId = value;
+            MonsterAppearanceChanged?.Invoke(record);
+            return true;
+        }
+
         public event Action<OwnedMonsterRecord> MonsterRenamed;
 
         public bool SetNickname(string uniqueId, string nickname)
@@ -942,6 +966,22 @@ namespace MixMaster.Core
                     record.farmHalfExperiencePending = false;
                     AddOwnedMonster(record);
                     if (!string.IsNullOrWhiteSpace(record.monsterId)) acquiredMonsterIds.Add(record.monsterId);
+                }
+            }
+
+            // Resolve after reconstructing acquisition history, including
+            // species present in legacy saves. Old/missing skins fall back.
+            if (ownedMonsters.Count > 0)
+            {
+                MonsterCatalogSO appearances = null;
+                foreach (var record in ownedMonsters)
+                {
+                    if (string.IsNullOrWhiteSpace(record.skinMonsterId)) continue;
+                    if (appearances == null) appearances = MonsterCatalogSO.Load();
+                    var skin = appearances?.GetMonster(record.skinMonsterId);
+                    if (!MonsterAppearance.HasWorldSprite(skin) || !HasAcquiredMonster(skin.monsterId) ||
+                        string.Equals(record.monsterId, skin.monsterId, StringComparison.OrdinalIgnoreCase))
+                        record.skinMonsterId = string.Empty;
                 }
             }
 

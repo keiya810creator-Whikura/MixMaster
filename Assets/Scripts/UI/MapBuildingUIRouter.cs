@@ -275,7 +275,8 @@ namespace MixMaster.UI
 
             if ((offeredAccess != contact || offeredGiant != giant) && accessButtonLabel != null)
                 accessButtonLabel.text = giant != null ? "挑む" :
-                    contact.building.BuildingType == MapBuildingType.FieldTreasure ? "宝箱を開く" : "開く";
+                    contact.building.BuildingType == MapBuildingType.FieldTreasure ? "宝箱を開く" :
+                    contact.building.BuildingType == MapBuildingType.FieldEgg ? "卵をかえす" : "開く";
             offeredAccess = contact;
             offeredGiant = giant;
             accessAnchor.position = position;
@@ -372,6 +373,8 @@ namespace MixMaster.UI
                 OpenRaid(building.GetComponent<RaidReception>());
             else if (building.BuildingType == MapBuildingType.FieldTreasure)
                 FindFirstObjectByType<FieldTreasureManager>()?.OpenChest(building);
+            else if (building.BuildingType == MapBuildingType.FieldEgg)
+                FindFirstObjectByType<FieldTreasureManager>()?.OpenEgg(building);
             else
                 Open(building.BuildingType);
         }

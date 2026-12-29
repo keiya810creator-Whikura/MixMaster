@@ -439,7 +439,7 @@ namespace MixMaster.Combat
             attackGauge = Mathf.Clamp01(value);
 
             if (attackSpeedSlider != null)
-                attackSpeedSlider.SetValueWithoutNotify(attackGauge);
+                StatusGaugeGeometry.Set(attackSpeedSlider, attackGauge);
 
             RefreshAttackTimeText();
         }
@@ -497,7 +497,7 @@ namespace MixMaster.Combat
             long safeMax = Math.Max(1L, max);
             long safeCurrent = Math.Max(0L, Math.Min(current, safeMax));
             if (mpSlider != null)
-                mpSlider.SetValueWithoutNotify(
+                StatusGaugeGeometry.Set(mpSlider, 
                     Mathf.Clamp01((float)((double)safeCurrent / safeMax)));
 
             if (mpText != null)
@@ -510,7 +510,7 @@ namespace MixMaster.Combat
             float normalized = required > 0L
                 ? Mathf.Clamp01((float)((double)current / required)) : 1f;
             if (experienceSlider != null)
-                experienceSlider.SetValueWithoutNotify(normalized);
+                StatusGaugeGeometry.Set(experienceSlider, normalized);
         }
 
         private void HandlePlayerLeveledUp(int newLevel)
@@ -546,7 +546,7 @@ namespace MixMaster.Combat
             double normalized = (double)safeCurrent / safeMax;
 
             if (hpSlider != null)
-                hpSlider.SetValueWithoutNotify(Mathf.Clamp01((float)normalized));
+                StatusGaugeGeometry.Set(hpSlider, Mathf.Clamp01((float)normalized));
 
             if (hpText != null)
                 hpText.text = $"HP {safeCurrent:N0}/{safeMax:N0}";
@@ -619,13 +619,7 @@ namespace MixMaster.Combat
 
         private static void ConfigureSlider(Slider slider)
         {
-            if (slider == null)
-                return;
-
-            slider.minValue = 0f;
-            slider.maxValue = 1f;
-            slider.wholeNumbers = false;
-            slider.interactable = false;
+            StatusGaugeGeometry.Configure(slider);
         }
 
         private long GetAttackPower()

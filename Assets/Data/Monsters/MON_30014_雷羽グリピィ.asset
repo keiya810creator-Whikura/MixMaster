@@ -15,8 +15,8 @@ MonoBehaviour:
   monsterId: MON_30014
   displayName: "\u96F7\u7FBD\u30B0\u30EA\u30D4\u30A3"
   description: 
-  icon: {fileID: -8584576771373163430, guid: 8cedae76a7488f74aaa0d41249da6102, type: 3}
-  sprite: {fileID: -8584576771373163430, guid: 8cedae76a7488f74aaa0d41249da6102, type: 3}
+  icon: {fileID: 1958185523020803343, guid: 8cedae76a7488f74aaa0d41249da6102, type: 3}
+  sprite: {fileID: 1958185523020803343, guid: 8cedae76a7488f74aaa0d41249da6102, type: 3}
   enemyPrefab: {fileID: 3290457914211444514, guid: 26f9de9e24f7baf4fb22e11fb4b1acb2, type: 3}
   partyPrefab: {fileID: 0}
   baseStats:

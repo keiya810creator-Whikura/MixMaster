@@ -5,7 +5,7 @@ namespace MixMaster.Core
     public enum DisplayOption
     {
         MaterialLog, DamageText, HealingText, BuffText, DebuffText,
-        SkillEffects, AttackRange
+        SkillEffects, AttackRange, RaidMonsterReward
     }
 
     [Serializable]
@@ -19,6 +19,8 @@ namespace MixMaster.Core
         public bool hideDebuffText;
         public bool hideSkillEffects;
         public bool hideAttackRange;
+        // Existing saves keep receiving raid babies unless explicitly disabled.
+        public bool skipRaidMonsterReward;
 
         public bool IsDisabled(DisplayOption option)
         {
@@ -31,6 +33,7 @@ namespace MixMaster.Core
                 case DisplayOption.DebuffText: return hideDebuffText;
                 case DisplayOption.SkillEffects: return hideSkillEffects;
                 case DisplayOption.AttackRange: return hideAttackRange;
+                case DisplayOption.RaidMonsterReward: return skipRaidMonsterReward;
                 default: return false;
             }
         }
@@ -47,6 +50,7 @@ namespace MixMaster.Core
                 case DisplayOption.DebuffText: hideDebuffText = disabled; break;
                 case DisplayOption.SkillEffects: hideSkillEffects = disabled; break;
                 case DisplayOption.AttackRange: hideAttackRange = disabled; break;
+                case DisplayOption.RaidMonsterReward: skipRaidMonsterReward = disabled; break;
                 default: return false;
             }
             return true;

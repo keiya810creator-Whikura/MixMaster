@@ -112,6 +112,28 @@ namespace MixMaster.Core
             return true;
         }
 
+        // Build a cumulative, affordable bill without modifying the record.
+        // Material cost rounding for each level is identical to a single tap.
+        internal static int MaximumAffordable(EquipmentRecord record, EquipmentEnhancementCost cost,
+            long goldBudget, long materialBudget)
+        {
+            if (record == null || cost?.map?.bossMonster == null || goldBudget < 0 || materialBudget < 0) return 0;
+            string id = cost.map.bossMonster.monsterId ?? string.Empty;
+            if (!long.TryParse(id.Substring(id.LastIndexOf('_') + 1), NumberStyles.None,
+                    CultureInfo.InvariantCulture, out long number) || number <= 0)
+                return 0;
+            int count = UpgradeBatchBudget.AffordableDualLevels(Count(record), MaxEnhancements,
+                goldBudget, materialBudget, rank =>
+                {
+                    long baseGold = GoldCost(number, rank);
+                    return (RegionDeliveryManager.Cost(baseGold, DeliveryBonus.EnhanceGold),
+                        RegionDeliveryManager.Cost(MaterialCost(baseGold), DeliveryBonus.EnhanceMaterial));
+                }, out long spentGold, out long spentMaterial);
+            cost.gold = spentGold;
+            cost.amountPerMaterial = spentMaterial;
+            return count;
+        }
+
         // Shared by ordinary enhancement and reforging, including +50 items.
         public static bool TryGetMaterials(MapSO map, out List<MaterialSO> materials,
             out string error)

@@ -116,6 +116,7 @@ namespace MixMaster.Monsters
                 monsterManager.MonsterLeveledUp -= HandleMonsterLeveledUp;
                 monsterManager.MonsterIntimacyLeveledUp -= HandleMonsterLeveledUp;
                 monsterManager.MonsterBehaviorChanged -= HandleMonsterBehaviorChanged;
+                monsterManager.MonsterAppearanceChanged -= HandleMonsterAppearanceChanged;
                 monsterManager.MonsterAttackRangeDisplayChanged -= HandleAttackRangeDisplayChanged;
                 monsterManager.PartyCombatOrderChanged -= HandlePartyCombatOrderChanged;
             }
@@ -161,6 +162,8 @@ namespace MixMaster.Monsters
                 monsterManager.MonsterIntimacyLeveledUp += HandleMonsterLeveledUp;
                 monsterManager.MonsterBehaviorChanged -= HandleMonsterBehaviorChanged;
                 monsterManager.MonsterBehaviorChanged += HandleMonsterBehaviorChanged;
+                monsterManager.MonsterAppearanceChanged -= HandleMonsterAppearanceChanged;
+                monsterManager.MonsterAppearanceChanged += HandleMonsterAppearanceChanged;
                 monsterManager.MonsterAttackRangeDisplayChanged -= HandleAttackRangeDisplayChanged;
                 monsterManager.MonsterAttackRangeDisplayChanged += HandleAttackRangeDisplayChanged;
                 monsterManager.PartyCombatOrderChanged -= HandlePartyCombatOrderChanged;
@@ -230,6 +233,13 @@ namespace MixMaster.Monsters
                 return;
 
             combat.ApplyLevelUpStats(BuildStats(record, definition));
+        }
+
+        private void HandleMonsterAppearanceChanged(OwnedMonsterRecord record)
+        {
+            if (record == null || !activeByMonsterId.TryGetValue(record.uniqueId, out var combat) ||
+                combat == null) return;
+            combat.SetMonsterAppearance(MonsterAppearance.WorldSprite(record, catalog));
         }
 
         private void HandleMonsterBehaviorChanged(OwnedMonsterRecord record)
@@ -418,6 +428,7 @@ namespace MixMaster.Monsters
 
             var combat = actor.GetComponent<PartyMemberCombat>() ?? actor.AddComponent<PartyMemberCombat>();
             combat.ConfigureOwnedMonster(monster, stats, record.uniqueId, startingHp);
+            combat.SetMonsterAppearance(MonsterAppearance.WorldSprite(record, MonsterCatalogSO.Load()) ?? monster.sprite);
             return combat;
         }
 

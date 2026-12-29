@@ -40,6 +40,8 @@ namespace MixMaster.UI
         internal bool IsTrainingView => trainingView;
         private bool bound;
         private bool training;
+        private Button monsterRewardButton;
+        private bool receiveMonsterReward = true;
 
         private void Awake() => BindView();
         private void BindView()
@@ -195,6 +197,8 @@ namespace MixMaster.UI
 
         private void RefreshReception()
         {
+            EnsureMonsterRewardButton();
+            RefreshMonsterRewardButton();
             var species = SelectedTarget;
             bossName.text = (training ? "標的　" : $"難易度 {tier + 1}　") +
                 (species != null ? species.displayName : "未登録");
@@ -243,12 +247,47 @@ namespace MixMaster.UI
             Caption(close).text = "閉じる";
         }
 
+        private void EnsureMonsterRewardButton()
+        {
+            if (training || monsterRewardButton != null || bossHp == null) return;
+            // The boss HP gauge is hidden at reception, so this slot does not
+            // compete with farm choices, status text or the challenge buttons.
+            monsterRewardButton = AddButton(bossHp.transform.parent, "MonsterRewardToggle",
+                "モンスター報酬：ON", .16f, .147f, .84f, .178f, ToggleMonsterReward);
+            var caption = Caption(monsterRewardButton);
+            caption.fontSizeMax = 30;
+            caption.fontSizeMin = 18;
+        }
+
+        private void ToggleMonsterReward()
+        {
+            if (training || battle != null) return;
+            var settings = DisplaySettingsManager.Instance;
+            if (settings == null) return;
+            settings.SetDisabled(DisplayOption.RaidMonsterReward,
+                !DisplaySettingsManager.IsDisabled(DisplayOption.RaidMonsterReward));
+            RefreshMonsterRewardButton();
+        }
+
+        private void RefreshMonsterRewardButton()
+        {
+            if (monsterRewardButton == null) return;
+            monsterRewardButton.gameObject.SetActive(!training && battle == null);
+            monsterRewardButton.interactable = DisplaySettingsManager.Instance != null;
+            bool disabled = DisplaySettingsManager.IsDisabled(DisplayOption.RaidMonsterReward);
+            Caption(monsterRewardButton).text = "モンスター報酬：" + (disabled ? "OFF" : "ON");
+            if (monsterRewardButton.targetGraphic != null)
+                monsterRewardButton.targetGraphic.color = disabled
+                    ? new Color(.26f, .28f, .32f) : new Color(.23f, .45f, .35f);
+        }
+
         private void StartBattle()
         {
             if (battle != null) return;
 
             RefreshReception();
             if (!start.interactable) return;
+            receiveMonsterReward = !DisplaySettingsManager.IsDisabled(DisplayOption.RaidMonsterReward);
             battle = RaidBattlefield.Create(SelectedTarget, training ? 1 : reception.GetBossLevel(tier),
                 training ? null : reception.ArenaFloor, monsters.GetFarm(farmIndex), catalog,
                 FindFirstObjectByType<EquipmentManager>(), training);
@@ -258,6 +297,7 @@ namespace MixMaster.UI
                 return;
             }
 
+            if (monsterRewardButton != null) monsterRewardButton.gameObject.SetActive(false);
             battlefield.texture = battle.View;
             battlefield.transform.parent.gameObject.SetActive(true);
             preview.SetActive(false);
@@ -317,14 +357,15 @@ namespace MixMaster.UI
             GameAudio.Play(SoundCue.Clear);
 
             long materials = monsters.CompleteRaid(tier, reception.GetReward(tier));
-            var baby = reception.GetRewardBaby(tier, catalog);
+            var baby = receiveMonsterReward ? reception.GetRewardBaby(tier, catalog) : null;
             var obtained = baby != null ? monsters.ObtainMonster(baby.monsterId,
                 MonsterDropRoller.RollIndividualValues(), bypassAutoSell: true) : null;
             bool saved = FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
 
             resultRewards.richText = true;
             resultRewards.text = $"獲得物\nレイド勲晶 ×{materials:N0}\n" +
-                (obtained != null ? $"{MonsterNameBadge.Format(obtained, baby.displayName)}（Lv1）×1" : "ベビー報酬が未登録です") +
+                (!receiveMonsterReward ? "モンスター報酬：OFF" :
+                    obtained != null ? $"{MonsterNameBadge.Format(obtained, baby.displayName)}（Lv1）×1" : "ベビー報酬が未登録です") +
                 (saved ? "" : "\nセーブに失敗しました");
             if (obtained != null) SetIcon(resultBabyIcon, baby);
         }

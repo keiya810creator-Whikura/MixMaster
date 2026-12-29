@@ -179,11 +179,7 @@ namespace MixMaster.UI
                     continue;
                 }
 
-                MonsterSO definition =
-                    catalog != null ? catalog.GetMonster(record.monsterId) : null;
-                Sprite avatar = definition != null
-                    ? (definition.icon != null ? definition.icon : definition.sprite)
-                    : null;
+                Sprite avatar = MonsterAppearance.Portrait(record, catalog);
 
                 if (portrait != null)
                 {

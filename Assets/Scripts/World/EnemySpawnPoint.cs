@@ -76,16 +76,19 @@ namespace MixMaster.World
             // Re-entering a map should start a fresh spawn cycle rather than
             // keeping a timer from the last visit to this inactive map.
             if (Application.isPlaying)
-                nextSpawnTime = spawnImmediately
-                    ? Time.time
-                    : Time.time + GetEffectiveSpawnInterval();
+                StartSpawnCycle();
         }
 
-        private void Start()
+        private void Start() => StartSpawnCycle();
+
+        private void StartSpawnCycle()
         {
-            nextSpawnTime = spawnImmediately
-                ? Time.time
-                : Time.time + GetEffectiveSpawnInterval();
+            float interval = GetEffectiveSpawnInterval(out bool manuallyStopped);
+            // Even an immediate first wave must respect a saved field stop.
+            // Keep the previous first-wave behavior in automatic mode.
+            nextSpawnTime = manuallyStopped
+                ? float.PositiveInfinity
+                : spawnImmediately ? Time.time : Time.time + interval;
         }
 
         private void OnDisable()
@@ -189,6 +192,8 @@ namespace MixMaster.World
 
         public void SpawnEnemy()
         {
+            GetEffectiveSpawnInterval(out bool manuallyStopped);
+            if (manuallyStopped) return;
             GameObject prefab = ResolveEnemyPrefab();
 
             if (prefab == null ||
@@ -332,22 +337,31 @@ namespace MixMaster.World
             return Mathf.Max(0f, spawnInterval);
         }
 
-        private float GetEffectiveSpawnInterval()
+        private float GetEffectiveSpawnInterval() => GetEffectiveSpawnInterval(out _);
+
+        private float GetEffectiveSpawnInterval(out bool manuallyStopped)
         {
-            float interval = GetAltarSpawnInterval() /
-                (float)(1d + SkillProgressionManager.PartyBonus(SkillPassiveType.RespawnSpeed) / 100d);
-            if (!RegionDeliveryManager.IsField) return interval;
-
-            float adjustment = RegionDeliveryManager.PercentFraction(DeliveryBonus.FieldRespawn);
-            if (adjustment == 0f) return interval;
-
+            manuallyStopped = false;
+            MapSO map = GetMapDefinition();
             MonsterSO definition = monsterDefinition != null
                 ? monsterDefinition : enemyPrefab?.GetComponent<MonsterRuntimeSetup>()?.Definition;
-            return IsStrongEnemy(GetMapDefinition(), definition) ? interval : interval * (1f + adjustment);
+            float interval = SpawnManager.ApplyRespawnBonuses(GetAltarSpawnInterval(out AltarProgressRecord record),
+                RegionDeliveryManager.IsField, IsStrongEnemy(map, definition));
+
+            // Map roots, not dungeon room or raid spawners. A map can activate
+            // before MapManager announces its new mode, so use its own data.
+            if (map != null && !map.isTown && record != null)
+            {
+                int setting = FieldRespawnRules.Setting(record);
+                manuallyStopped = setting == FieldRespawnRules.Stopped;
+                return FieldRespawnRules.Delay(GetBaseSpawnInterval(), interval, setting);
+            }
+            return interval;
         }
 
-        private float GetAltarSpawnInterval()
+        private float GetAltarSpawnInterval(out AltarProgressRecord altarRecord)
         {
+            altarRecord = null;
             float baseInterval =
                 Mathf.Max(
                     0f,
@@ -375,6 +389,7 @@ namespace MixMaster.World
                 altarManager.GetOrCreateMonster(
                     mapId,
                     monsterDefinition.monsterId);
+            altarRecord = record;
 
             bool canRespawn =
                 spawnManager.TryGetRespawnDelay(
@@ -443,6 +458,9 @@ namespace MixMaster.World
 
         private string ResolveCurrentMapId()
         {
+            // Resolve the owning map even during transition activation.
+            MapSO map = GetMapDefinition();
+            if (map != null && !string.IsNullOrWhiteSpace(map.mapId)) return map.mapId;
             if (mapManager != null &&
                 !string.IsNullOrWhiteSpace(
                     mapManager.CurrentMapId))

@@ -82,6 +82,16 @@ namespace MixMaster.UI
         [SerializeField] private Button nicknameCancelButton, nicknameSaveButton, comparisonCloseButton;
         [SerializeField] private Button comparisonLeftDetails, comparisonRightDetails;
         private int comparisonIndex;
+        private Button appearanceButton;
+        private RectTransform appearancePanel;
+        private TMP_InputField appearanceSearch;
+        private TMP_Text appearancePageLabel;
+        private Button appearancePrevious, appearanceNext;
+        private readonly List<MonsterSO> appearanceCandidates = new List<MonsterSO>();
+        private readonly Button[] appearanceRows = new Button[6];
+        private readonly TMP_Text[] appearanceNames = new TMP_Text[6];
+        private readonly Image[] appearanceIcons = new Image[6];
+        private int appearancePage;
         private Color defaultPartyButtonColor = Color.white;
         private InventoryBottomSheet detailSheet;
         private readonly List<RectTransform> sheetSections = new List<RectTransform>();
@@ -131,6 +141,8 @@ namespace MixMaster.UI
                 attackRangeToggle.gameObject.SetActive(!enabled);
             if (favoriteButton != null)
                 favoriteButton.transform.parent.gameObject.SetActive(!enabled);
+            if (appearanceButton != null) appearanceButton.gameObject.SetActive(!enabled);
+            if (enabled) CloseAppearancePicker();
             if (enabled) CloseSellConfirmation();
             RefreshPartyControls();
             RefreshProtectionControls();
@@ -168,6 +180,7 @@ namespace MixMaster.UI
                 comparisonRightDetails.onClick.AddListener(() => OpenComparedDetail(true));
             }
             EnsureProtectionControls();
+            EnsureAppearanceButton();
             EnsureFamilyTreeButton();
             if (familyTreeButton != null) familyTreeButton.onClick.AddListener(OpenFamilyTree);
             if (equipmentInventoryButton != null)
@@ -204,6 +217,7 @@ namespace MixMaster.UI
         private void OnDisable()
         {
             detailSheet?.HideImmediate();
+            CloseAppearancePicker();
             RecommendedEquipmentUI.Hide(transform);
             CloseSellConfirmation();
             if(skillManager!=null)skillManager.Changed-=Refresh;
@@ -252,6 +266,7 @@ namespace MixMaster.UI
             CloseSellConfirmation();
             CloseFamilyTree();
             CloseComparison();
+            CloseAppearancePicker();
             if (nicknamePanel != null) nicknamePanel.gameObject.SetActive(false);
             RecommendedEquipmentUI.Hide(transform);
             selectedRecord = record;
@@ -508,6 +523,7 @@ namespace MixMaster.UI
                 !(familyTreePanel != null && familyTreePanel.gameObject.activeInHierarchy) &&
                 !(comparisonPanel != null && comparisonPanel.gameObject.activeInHierarchy) &&
                 !(nicknamePanel != null && nicknamePanel.gameObject.activeInHierarchy) &&
+                !(appearancePanel != null && appearancePanel.gameObject.activeInHierarchy) &&
                 !(feedback != null && feedback.gameObject.activeInHierarchy);
         }
 
@@ -635,6 +651,7 @@ namespace MixMaster.UI
                 case "TitleDescription": return 7;
                 case "PartyStatusText": return 8;
                 case "PartyActionButton": return 9;
+                case "AppearanceButton": return 10;
                 case "FamilySummary": return 9;
                 case "OpenFamilyTree": return 10;
                 case "DisplayModeText": return 11;
@@ -710,11 +727,21 @@ namespace MixMaster.UI
 
             if (monsterIcon != null)
             {
-                monsterIcon.sprite = monster != null
-                    ? (monster.icon != null ? monster.icon : monster.sprite)
-                    : null;
+                monsterIcon.sprite = MonsterAppearance.Portrait(selectedRecord, catalog);
                 monsterIcon.enabled = monsterIcon.sprite != null;
                 monsterIcon.raycastTarget = false;
+            }
+
+            if (appearanceButton != null)
+            {
+                var visualSpecies = MonsterAppearance.Resolve(selectedRecord, catalog);
+                bool changed = visualSpecies != null && visualSpecies != monster;
+                SetText(appearanceButton.GetComponentInChildren<TMP_Text>(),
+                    changed ? "外見：" + (visualSpecies.displayName ?? visualSpecies.monsterId) + "（変更）"
+                            : "外見を変更");
+                appearanceButton.gameObject.SetActive(!readOnlyMode);
+                appearanceButton.interactable = !readOnlyMode && monsterManager != null &&
+                    monsterManager.FindOwnedMonster(selectedRecord.uniqueId) == selectedRecord;
             }
 
             SetText(levelText,
@@ -1528,6 +1555,171 @@ namespace MixMaster.UI
         private void ApplyMonsterFont(TMP_Text label)
         {
             if (monsterNameText != null) label.font = monsterNameText.font;
+        }
+
+        private void EnsureAppearanceButton()
+        {
+            if (appearanceButton != null || monsterNameText == null) return;
+            // The bottom sheet measures the original identity card, keeping
+            // this control alongside the actual species name and party action.
+            appearanceButton = InventoryUiFactory.Button(monsterNameText.transform.parent,
+                "AppearanceButton", "外見を変更", Vector2.zero, new Vector2(600f, 64f));
+            ApplyMonsterFont(appearanceButton.GetComponentInChildren<TMP_Text>());
+            appearanceButton.onClick.AddListener(OpenAppearancePicker);
+            appearanceButton.gameObject.SetActive(!readOnlyMode);
+        }
+
+        private bool CanChangeAppearance() => !readOnlyMode && selectedRecord != null &&
+            monsterManager != null && monsterManager.FindOwnedMonster(selectedRecord.uniqueId) == selectedRecord;
+
+        private void OpenAppearancePicker()
+        {
+            if (!CanChangeAppearance()) return;
+            if (appearancePanel == null) BuildAppearancePicker();
+            appearancePage = 0;
+            appearanceSearch.SetTextWithoutNotify(string.Empty);
+            appearancePanel.SetAsLastSibling();
+            appearancePanel.gameObject.SetActive(true);
+            RefreshAppearanceCandidates();
+        }
+
+        private void CloseAppearancePicker()
+        {
+            if (appearancePanel != null)
+            {
+                if (appearanceSearch != null) appearanceSearch.DeactivateInputField();
+                appearancePanel.gameObject.SetActive(false);
+            }
+        }
+
+        private void BuildAppearancePicker()
+        {
+            Image shade = FamilyImage(SafeAreaLayout.ContentRoot(transform), "AppearancePicker",
+                Vector2.zero, Vector2.one, new Color(.035f, .05f, .09f, .98f));
+            appearancePanel = shade.rectTransform;
+            shade.raycastTarget = true;
+            FamilyText(appearancePanel, "Heading", "モンスターの外見変更",
+                new Vector2(.04f, .92f), new Vector2(.96f, .99f), 40f);
+            FamilyText(appearancePanel, "Explanation", "獲得済みの種族から選択できます。能力・スキル・配合は変わりません。",
+                new Vector2(.04f, .84f), new Vector2(.96f, .92f), 30f);
+
+            Image search = FamilyImage(appearancePanel, "Search",
+                new Vector2(.05f, .765f), new Vector2(.95f, .835f), new Color(.19f, .25f, .34f));
+            search.raycastTarget = true;
+            appearanceSearch = search.gameObject.AddComponent<TMP_InputField>();
+            appearanceSearch.targetGraphic = search;
+            var searchText = FamilyText(search.transform, "Text", "",
+                new Vector2(.04f, .08f), new Vector2(.96f, .92f), 32f);
+            searchText.alignment = TextAlignmentOptions.MidlineLeft;
+            searchText.overflowMode = TextOverflowModes.Masking;
+            var placeholder = FamilyText(search.transform, "Placeholder", "名前・番号で検索",
+                new Vector2(.04f, .08f), new Vector2(.96f, .92f), 30f);
+            placeholder.alignment = TextAlignmentOptions.MidlineLeft;
+            placeholder.color = new Color(.7f, .75f, .8f, 1f);
+            search.gameObject.AddComponent<RectMask2D>();
+            appearanceSearch.textViewport = search.rectTransform;
+            appearanceSearch.textComponent = searchText;
+            appearanceSearch.placeholder = placeholder;
+            appearanceSearch.lineType = TMP_InputField.LineType.SingleLine;
+            appearanceSearch.onValueChanged.AddListener(_ => { appearancePage = 0; RefreshAppearanceCandidates(); });
+
+            for (int i = 0; i < appearanceRows.Length; i++)
+            {
+                int slot = i;
+                var row = InventoryUiFactory.Button(appearancePanel, "Species" + i, "",
+                    Vector2.zero, Vector2.zero);
+                float upper = .75f - i * .084f;
+                FamilyBounds((RectTransform)row.transform,
+                    new Vector2(.05f, upper - .075f), new Vector2(.95f, upper));
+                var label = row.GetComponentInChildren<TMP_Text>();
+                ApplyMonsterFont(label);
+                label.fontSize = 32f;
+                label.fontSizeMin = 24f;
+                label.fontSizeMax = 32f;
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.richText = false;
+                FamilyBounds(label.rectTransform, new Vector2(.20f, .04f), new Vector2(.96f, .96f));
+                var icon = FamilyImage(row.transform, "SpeciesIcon",
+                    new Vector2(.02f, .04f), new Vector2(.18f, .96f), Color.white);
+                icon.preserveAspect = true;
+                row.onClick.AddListener(() => SelectAppearance(slot));
+                appearanceRows[i] = row;
+                appearanceNames[i] = label;
+                appearanceIcons[i] = icon;
+            }
+
+            appearancePageLabel = FamilyText(appearancePanel, "Page", "",
+                new Vector2(.32f, .175f), new Vector2(.68f, .25f), 32f);
+            appearancePrevious = MakeDetailButton(appearancePanel, "Previous", "前へ", .05f, .30f, .175f,
+                () => { appearancePage--; RefreshAppearanceRows(); });
+            appearanceNext = MakeDetailButton(appearancePanel, "Next", "次へ", .70f, .95f, .175f,
+                () => { appearancePage++; RefreshAppearanceRows(); });
+            MakeDetailButton(appearancePanel, "Reset", "元の外見に戻す", .05f, .56f, .075f,
+                () => ApplyAppearance(string.Empty));
+            MakeDetailButton(appearancePanel, "Close", "閉じる", .59f, .95f, .075f, CloseAppearancePicker);
+            appearancePanel.gameObject.SetActive(false);
+        }
+
+        private void RefreshAppearanceCandidates()
+        {
+            appearanceCandidates.Clear();
+            if (!CanChangeAppearance() || catalog == null) { RefreshAppearanceRows(); return; }
+            string query = appearanceSearch.text.Trim();
+            foreach (var species in catalog.Monsters)
+            {
+                if (!MonsterAppearance.HasWorldSprite(species) ||
+                    string.Equals(species.monsterId, selectedRecord.monsterId, StringComparison.OrdinalIgnoreCase) ||
+                    !monsterManager.HasAcquiredMonster(species.monsterId)) continue;
+                if (query.Length > 0 &&
+                    (species.displayName ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    (species.monsterId ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                appearanceCandidates.Add(species);
+            }
+            RefreshAppearanceRows();
+        }
+
+        private void RefreshAppearanceRows()
+        {
+            int pages = Mathf.Max(1, (appearanceCandidates.Count + appearanceRows.Length - 1) / appearanceRows.Length);
+            appearancePage = Mathf.Clamp(appearancePage, 0, pages - 1);
+            appearancePageLabel.text = appearanceCandidates.Count == 0 ? "対象なし" : (appearancePage + 1) + " / " + pages;
+            appearancePrevious.interactable = appearancePage > 0;
+            appearanceNext.interactable = appearancePage + 1 < pages;
+            for (int i = 0; i < appearanceRows.Length; i++)
+            {
+                int index = appearancePage * appearanceRows.Length + i;
+                bool visible = index < appearanceCandidates.Count;
+                appearanceRows[i].gameObject.SetActive(visible);
+                if (!visible)
+                {
+                    appearanceIcons[i].sprite = null;
+                    continue;
+                }
+                var species = appearanceCandidates[index];
+                bool selected = selectedRecord != null && species.monsterId == selectedRecord.skinMonsterId;
+                appearanceNames[i].text = (selected ? "選択中　" : "") +
+                    (species.displayName ?? species.monsterId);
+                appearanceIcons[i].sprite = species.icon != null ? species.icon : species.sprite;
+            }
+        }
+
+        private void SelectAppearance(int slot)
+        {
+            int index = appearancePage * appearanceRows.Length + slot;
+            if (slot < 0 || slot >= appearanceRows.Length || index >= appearanceCandidates.Count) return;
+            ApplyAppearance(appearanceCandidates[index].monsterId);
+        }
+
+        private void ApplyAppearance(string id)
+        {
+            if (!CanChangeAppearance()) { CloseAppearancePicker(); return; }
+            if (monsterManager.SetMonsterAppearance(selectedRecord.uniqueId, id))
+            {
+                // Existing save guard prevents overwriting unreadable saves.
+                FindFirstObjectByType<SaveManager>()?.SaveGame();
+                Refresh();
+            }
+            CloseAppearancePicker();
         }
 
         private void OpenNicknameEditor()
