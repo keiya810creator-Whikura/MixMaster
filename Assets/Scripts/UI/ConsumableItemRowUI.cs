@@ -22,6 +22,75 @@ namespace MixMaster.UI
             if (actionButton != null) actionButton.onClick.RemoveListener(Act);
             if (shortcutButton != null) shortcutButton.onClick.RemoveListener(Select);
         }
+        // Called from the safe-area panel after binding and on width changes.
+        // Reflow the old prefab instead of shrinking text into its fixed slots.
+        internal void LayoutWide(float width, bool shop)
+        {
+            if (width <= 0f) return;
+            const float pad = 12f, gap = 10f, portrait = 120f;
+            bool sideActions = width >= 680f;
+            float buttonWidth = sideActions ? Mathf.Min(220f, width * .24f) : 0f;
+            float textX = pad + portrait + gap;
+            float textWidth = Mathf.Max(1f, width - textX - pad - (sideActions ? buttonWidth + gap : 0f));
+            if (icon != null)
+            {
+                icon.preserveAspect = true;
+                MonsterInventoryLayout.Place(icon.rectTransform, pad, pad, portrait, portrait);
+            }
+            float y = pad;
+            y += MonsterInventoryLayout.Text(nameText, textX, y, textWidth, 36f) + 4f;
+            y += MonsterInventoryLayout.Text(descriptionText, textX, y, textWidth, 32f) + 4f;
+            if (shop && priceText != null && quantityText != null && textWidth >= 480f)
+            {
+                float quantityWidth = (textWidth - gap) * .5f;
+                MonsterInventoryLayout.Style(quantityText, 32f, TextAlignmentOptions.TopLeft);
+                MonsterInventoryLayout.Style(priceText, 32f, TextAlignmentOptions.TopLeft);
+                float q = MonsterInventoryLayout.Measure(quantityText, quantityWidth, 46f);
+                float p = MonsterInventoryLayout.Measure(priceText, textWidth - quantityWidth - gap, 46f);
+                if (q <= 46f && p <= 46f)
+                {
+                    MonsterInventoryLayout.Place(quantityText.rectTransform, textX, y, quantityWidth, q);
+                    MonsterInventoryLayout.Place(priceText.rectTransform, textX + quantityWidth + gap, y, textWidth - quantityWidth - gap, p);
+                    y += Mathf.Max(q, p);
+                }
+                else
+                {
+                    y += MonsterInventoryLayout.Text(quantityText, textX, y, textWidth, 32f) + 4f;
+                    y += MonsterInventoryLayout.Text(priceText, textX, y, textWidth, 32f);
+                }
+            }
+            else
+            {
+                y += MonsterInventoryLayout.Text(quantityText, textX, y, textWidth, 32f);
+                if (shop) y += MonsterInventoryLayout.Text(priceText, textX, y + 4f, textWidth, 32f) + 4f;
+            }
+            float bottom = Mathf.Max(y, pad + portrait);
+            if (sideActions)
+            {
+                float buttonX = width - pad - buttonWidth;
+                float by = pad;
+                by += MonsterInventoryLayout.Button(actionButton, buttonX, by, buttonWidth) + gap;
+                if (!shop) by += MonsterInventoryLayout.Button(shortcutButton, buttonX, by, buttonWidth) + gap;
+                bottom = Mathf.Max(bottom, by);
+            }
+            else
+            {
+                // On unusual narrow layouts the actions move below the item.
+                float w = Mathf.Max(1f, (width - pad * 2f - (shop ? 0f : gap)) / (shop ? 1f : 2f));
+                float by = bottom + gap;
+                float a = MonsterInventoryLayout.Button(actionButton, pad, by, w);
+                float b = shop ? 0f : MonsterInventoryLayout.Button(shortcutButton, pad + w + gap, by, w);
+                bottom = by + Mathf.Max(a, b);
+            }
+            float rowHeight = Mathf.Ceil(bottom + pad);
+            var element = GetComponent<LayoutElement>();
+            if (element != null)
+            {
+                element.minHeight = rowHeight;
+                element.preferredHeight = rowHeight;
+            }
+        }
+
         private void Act() => action?.Invoke();
         private void Select() => select?.Invoke();
         public void Bind(ConsumableDefinition item, long owned, bool shop, int amount, bool canBuy, Action onAction, Action onSelect, float cooldownRemaining = 0f)

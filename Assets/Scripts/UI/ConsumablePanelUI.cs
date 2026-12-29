@@ -25,6 +25,10 @@ namespace MixMaster.UI
         private ConsumableManager manager;
         private GameManager game;
         private string selectedItemId;
+        // Existing scene instances and the authored shop/inventory prefabs share
+        // this responsive layout, without changing any serialized references.
+        private RectTransform wideCard;
+        private float layoutWidth = -1f, layoutHeight = -1f;
         public bool IsShop => shopMode;
         public event Action Closed;
         public static ConsumablePanelUI Find(bool shop)
@@ -48,7 +52,13 @@ namespace MixMaster.UI
                 if (shortcutAssignmentButtons[i] != null) shortcutAssignmentButtons[i].onClick.AddListener(action);
             }
         }
-        private void OnEnable() { Connect(); Refresh(); }
+        private void OnEnable() { EnsureWideLayout(); Connect(); Refresh(); }
+        private void LateUpdate()
+        {
+            if (wideCard != null && (Mathf.Abs(wideCard.rect.width - layoutWidth) > .5f ||
+                Mathf.Abs(wideCard.rect.height - layoutHeight) > .5f))
+                LayoutWidePanel();
+        }
         private int lastCooldown = -1;
         private void Update()
         {
@@ -98,7 +108,11 @@ namespace MixMaster.UI
         {
             lastCooldown = manager != null ? Mathf.CeilToInt(manager.RecoveryCooldownRemaining) : 0;
             if (goldText != null) goldText.text = "所持ゴールド " + (game != null ? game.Gold : 0L).ToString("N0") + " G";
-            if (manager == null || manager.Catalog == null || manager.Catalog.items == null || rowsRoot == null || rowPrefab == null) return;
+            if (manager == null || manager.Catalog == null || manager.Catalog.items == null || rowsRoot == null || rowPrefab == null)
+            {
+                LayoutWidePanel();
+                return;
+            }
             int index = 0;
             foreach (ConsumableDefinition item in manager.Catalog.items)
             {
@@ -123,7 +137,129 @@ namespace MixMaster.UI
                 ConsumableDefinition assigned = manager.Catalog.Get(manager.Shortcut(i));
                 if (shortcutAssignmentTexts[i] != null) shortcutAssignmentTexts[i].text = (i + 1) + "：" + (assigned != null ? assigned.displayName : "未登録");
             }
+            LayoutWidePanel();
         }
+
+        private void EnsureWideLayout()
+        {
+            if (wideCard != null) return;
+            var card = closeButton != null ? closeButton.transform.parent as RectTransform : null;
+            if (card == null) card = transform.Find("Card") as RectTransform;
+            if (card == null || card == transform) return;
+            // The full-screen dim background remains outside the safe frame.
+            // If the screen already has one, reuse it and never double inset.
+            SafeAreaLayout safe = card.parent != null ? card.parent.GetComponent<SafeAreaLayout>() : null;
+            if (safe == null)
+            {
+                Transform oldParent = card.parent;
+                int oldSibling = card.GetSiblingIndex();
+                var frame = new GameObject("SafeArea", typeof(RectTransform));
+                frame.layer = card.gameObject.layer;
+                var rect = (RectTransform)frame.transform;
+                rect.SetParent(oldParent, false);
+                rect.SetSiblingIndex(oldSibling);
+                MonsterInventoryLayout.Stretch(rect, 0f, 0f, 0f, 0f);
+                card.SetParent(rect, false);
+                safe = frame.AddComponent<SafeAreaLayout>();
+            }
+            safe.Apply();
+            MonsterInventoryLayout.Stretch(card, 8f, 12f, 8f, 12f);
+            wideCard = card;
+        }
+
+        private static void BottomBand(RectTransform rect, float x, float bottom, float width, float height)
+        {
+            if (rect == null) return;
+            rect.anchorMin = rect.anchorMax = Vector2.zero;
+            rect.pivot = Vector2.zero;
+            rect.anchoredPosition = new Vector2(x, bottom);
+            rect.sizeDelta = new Vector2(Mathf.Max(1f, width), Mathf.Max(1f, height));
+        }
+
+        private static float BottomText(TMP_Text text, float x, float bottom, float width, float font, float minimum)
+        {
+            if (text == null) return 0f;
+            MonsterInventoryLayout.Style(text, font, TextAlignmentOptions.MidlineLeft);
+            float height = MonsterInventoryLayout.Measure(text, width, minimum);
+            BottomBand(text.rectTransform, x, bottom, width, height);
+            return height;
+        }
+
+        private void LayoutWidePanel()
+        {
+            if (wideCard == null) return;
+            float width = wideCard.rect.width;
+            float height = wideCard.rect.height;
+            if (width < 300f || height < 300f) return;
+            layoutWidth = width;
+            layoutHeight = height;
+            const float pad = 16f, gap = 12f, closeWidth = 144f;
+            float inner = width - pad * 2f;
+            float top = 12f;
+            TMP_Text title = wideCard.Find("Title")?.GetComponent<TMP_Text>();
+            float titleH = MonsterInventoryLayout.Text(title, pad, top, Mathf.Max(1f, inner - closeWidth - gap), 44f);
+            float closeH = MonsterInventoryLayout.Button(closeButton, width - pad - closeWidth, top, closeWidth);
+            top += Mathf.Max(72f, Mathf.Max(titleH, closeH)) + gap;
+            top += MonsterInventoryLayout.Text(goldText, pad, top, inner, 36f) + gap;
+            if (shopMode && purchaseQuantityDropdown != null)
+                top += MonsterInventoryLayout.Dropdown(purchaseQuantityDropdown, pad, top,
+                    Mathf.Min(inner, Mathf.Max(360f, inner * .56f))) + gap;
+
+            // Keep status/options fixed at the bottom, and give the item list
+            // all of the extra vertical space. The five shortcut slots share
+            // the actual safe width and wrap their labels without shrinking.
+            float bottom = 12f;
+            bottom += BottomText(statusText, pad, bottom, inner, 32f, 74f) + gap;
+            if (!shopMode)
+            {
+                TMP_Text hint = wideCard.Find("ShortcutHelp")?.GetComponent<TMP_Text>();
+                bottom += BottomText(hint, pad, bottom, inner, 30f, 48f) + gap;
+                if (shortcutAssignmentButtons.Length > 0)
+                {
+                    int count = shortcutAssignmentButtons.Length;
+                    float slotWidth = Mathf.Max(1f, (inner - gap * (count - 1)) / count);
+                    float slotHeight = 86f;
+                    for (int i = 0; i < count; i++)
+                    {
+                        var label = i < shortcutAssignmentTexts.Length ? shortcutAssignmentTexts[i] : null;
+                        if (label == null && shortcutAssignmentButtons[i] != null)
+                            label = shortcutAssignmentButtons[i].GetComponentInChildren<TMP_Text>(true);
+                        MonsterInventoryLayout.Style(label, 32f, TextAlignmentOptions.Center);
+                        slotHeight = Mathf.Max(slotHeight, MonsterInventoryLayout.Measure(label, slotWidth - 16f, 62f) + 12f);
+                        if (label != null) MonsterInventoryLayout.Stretch(label.rectTransform, 8f, 6f, 8f, 6f);
+                    }
+                    for (int i = 0; i < count; i++)
+                        if (shortcutAssignmentButtons[i] != null)
+                            BottomBand(shortcutAssignmentButtons[i].transform as RectTransform,
+                                pad + i * (slotWidth + gap), bottom, slotWidth, slotHeight);
+                    bottom += slotHeight + gap;
+                }
+                bottom += BottomText(selectedText, pad, bottom, inner, 32f, 52f) + gap;
+                if (mpAutoUse != null)
+                {
+                    float block = mpAutoUse.LayoutWide(inner);
+                    BottomBand(mpAutoUse.transform as RectTransform, pad, bottom, inner, block);
+                    bottom += block + gap;
+                }
+                if (hpAutoUse != null)
+                {
+                    float block = hpAutoUse.LayoutWide(inner);
+                    BottomBand(hpAutoUse.transform as RectTransform, pad, bottom, inner, block);
+                    bottom += block + gap;
+                }
+            }
+            var itemScroll = rowsRoot != null ? rowsRoot.GetComponentInParent<ScrollRect>(true) : null;
+            if (itemScroll != null && itemScroll.transform.parent == wideCard)
+            {
+                MonsterInventoryLayout.Stretch((RectTransform)itemScroll.transform, pad, top, pad, bottom);
+                float rowWidth = inner;
+                if (rowsRoot.GetComponent<VerticalLayoutGroup>() is VerticalLayoutGroup layout)
+                    rowWidth -= layout.padding.horizontal;
+                foreach (var row in rows)
+                    if (row != null && row.gameObject.activeSelf) row.LayoutWide(rowWidth, shopMode);
+            }
+        }
+
         private void Act(string id)
         {
             if (manager == null) return;

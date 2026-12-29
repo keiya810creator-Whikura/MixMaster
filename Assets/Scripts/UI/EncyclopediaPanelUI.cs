@@ -57,6 +57,8 @@ namespace MixMaster.UI
         private bool ascending = true;
         private ProgressionPanelUI reversePanel;
         private OwnedMonsterDetailUI reverseDetail;
+        private bool wideLayoutReady;
+        private float wideGridWidth = -1f;
 
         private void Awake()
         {
@@ -99,7 +101,9 @@ namespace MixMaster.UI
         public void Open(Action onBack)
         {
             gameObject.SetActive(true);
-            transform.SetAsLastSibling();
+            EnsureWideLayout();
+            CollectionWideLayout.SafeCard((RectTransform)transform, true);
+            ConfigureWideGrid();
             returnToMenu = onBack;
             if (progress != null) progress.Changed -= ProgressChanged;
             progress = EncyclopediaManager.Instance;
@@ -140,6 +144,82 @@ namespace MixMaster.UI
             MenuTutorialPanelUI.ShowOnce(kind == EncyclopediaKind.Monster
                 ? MenuTutorialId.MonsterEncyclopedia : kind == EncyclopediaKind.Title
                     ? MenuTutorialId.TitleEncyclopedia : MenuTutorialId.EquipmentEncyclopedia, transform);
+        }
+
+        private void LateUpdate()
+        {
+            if (wideLayoutReady && listRoot != null && listRoot.activeInHierarchy && ConfigureWideGrid())
+                grid.RefreshVisible();
+        }
+
+        private void EnsureWideLayout()
+        {
+            if (wideLayoutReady) return;
+            CollectionWideLayout.SafeCard((RectTransform)transform, true);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(heading), 16f, 240f, 12f, 76f);
+            CollectionWideLayout.RightTop(CollectionWideLayout.Rect(backButton), 12f, 12f, 210f, 74f);
+            CollectionWideLayout.Label(heading, 30f, 44f, TextAlignmentOptions.MidlineLeft);
+            CollectionWideLayout.Label(backLabel, 28f, 34f, TextAlignmentOptions.Center);
+
+            CollectionWideLayout.Stretch(CollectionWideLayout.Rect(listRoot), 12f, 100f, 12f, 12f);
+            CollectionWideLayout.Stretch(CollectionWideLayout.Rect(detailRoot), 12f, 100f, 12f, 12f);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(progressText), 4f, 4f, 0f, 100f);
+            CollectionWideLayout.Label(progressText, 22f, 28f, TextAlignmentOptions.TopLeft);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(sortDropdown), 4f, 232f, 106f, 74f);
+            CollectionWideLayout.RightTop(CollectionWideLayout.Rect(directionButton), 4f, 106f, 214f, 74f);
+            CollectionWideLayout.Label(sortDropdown != null ? sortDropdown.captionText : null,
+                27f, 34f, TextAlignmentOptions.MidlineLeft);
+            CollectionWideLayout.ButtonLabel(directionButton, 28f, 34f);
+            if (monsterCategoryTabs != null)
+                CollectionWideLayout.Top(monsterCategoryTabs.Rect, 4f, 4f, 188f, 68f);
+            var gridRect = grid != null ? grid.GetComponent<RectTransform>() : null;
+            CollectionWideLayout.Stretch(gridRect, 0f, monsterCategoryTabs != null ? 264f : 188f, 0f, 0f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(emptyText), 0f, 1f, .5f, .5f,
+                16f, -48f, -16f, 48f);
+
+            // Content and text already flow in vertically fitted layout groups.
+            // Its identity/material children used absolute authored widths;
+            // stretch them to the new card without changing the link pool.
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(detailName), 168f, 8f, 8f, 140f);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(materialText), 112f, 4f, 8f, 92f);
+            LayoutPopup();
+            wideLayoutReady = true;
+        }
+
+        private bool ConfigureWideGrid()
+        {
+            if (grid == null || grid.Viewport == null) return false;
+            float width = grid.Viewport.rect.width;
+            if (width < 400f || Mathf.Abs(width - wideGridWidth) < .5f) return false;
+            wideGridWidth = width;
+            const int columns = 6;
+            const float gap = 10f;
+            // Keep existing six-column paging behavior and all shared cell
+            // functionality. Only the encyclopedia requests this larger cell.
+            float cellWidth = Mathf.Floor((width - gap * (columns - 1)) / columns);
+            grid.ConfigureLayout(columns, new Vector2(cellWidth, 200f), new Vector2(gap, 12f));
+            return true;
+        }
+
+        private void LayoutWideCell(EncyclopediaCellUI cell)
+        {
+            var label = CollectionWideLayout.Rect(cell.transform, "Name");
+            CollectionWideLayout.Bottom(label, 4f, 4f, 6f, 50f);
+            CollectionWideLayout.Label(label != null ? label.GetComponent<TMP_Text>() : null,
+                18f, 27f, TextAlignmentOptions.Center);
+        }
+
+        private void LayoutPopup()
+        {
+            var window = popupRoot != null ? CollectionWideLayout.Rect(popupRoot.transform, "Window") : null;
+            if (window == null) return;
+            CollectionWideLayout.Stretch(window, 8f, 12f, 8f, 12f);
+            CollectionWideLayout.Top(CollectionWideLayout.Rect(popupName), 144f, 16f, 16f, 130f);
+            CollectionWideLayout.Stretch(CollectionWideLayout.Rect(popupScroll), 16f, 160f, 16f, 112f);
+            CollectionWideLayout.Band(CollectionWideLayout.Rect(popupCloseButton),
+                .5f, .5f, 0f, 0f, -160f, 16f, 160f, 96f);
+            CollectionWideLayout.Label(popupName, 28f, 38f, TextAlignmentOptions.MidlineLeft);
+            CollectionWideLayout.ButtonLabel(popupCloseButton);
         }
 
         private int Count => kind == EncyclopediaKind.Monster ? monsters.Count :
@@ -267,6 +347,7 @@ namespace MixMaster.UI
                     equipmentProgress != null ? ToggleAutoSell : (Action<int>)null,
                     equipmentProgress != null && equipmentProgress.IsAutoSellEquipment(item.equipmentId), item.equipmentId);
             }
+            if (wideLayoutReady) LayoutWideCell(cell);
         }
 
         private IReadOnlyList<MonsterSO> GetTitleSources(TitleSO title) =>
@@ -403,8 +484,8 @@ namespace MixMaster.UI
             if (!string.IsNullOrEmpty(autoSellFeedback)) countText += "　" + autoSellFeedback;
             countText += "\n長押しで自動売却対象にする（再長押しで解除）／通常自動売却より優先・OFFでも有効";
             progressText.enableAutoSizing = true;
-            progressText.fontSizeMin = 17f;
-            progressText.fontSizeMax = 22f;
+            progressText.fontSizeMin = 22f;
+            progressText.fontSizeMax = 28f;
             return countText;
         }
 
@@ -556,6 +637,7 @@ namespace MixMaster.UI
                     journal?.RegisterBreedingGoal(monster.monsterId, monster.displayName);
                     ShowReverse(monster);
                 });
+            CollectionWideLayout.Progression(reversePanel);
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.BreedingRecipes, reversePanel.transform);
         }
 
@@ -594,6 +676,7 @@ namespace MixMaster.UI
                 BreedingGoalContent.Name(catalog, recipe.parentAId) + " × " + BreedingGoalContent.Name(catalog, recipe.parentBId) +
                 (string.Equals(recipe.parentAId, recipe.parentBId, StringComparison.OrdinalIgnoreCase) ? "（異なる2体が必要）" : ""),
                 "レシピへ戻る", () => ShowReverse(child));
+            CollectionWideLayout.Progression(reversePanel);
         }
 
         private EncyclopediaLinkUI Link(List<EncyclopediaLinkUI> pool, int index, RectTransform root)

@@ -79,8 +79,11 @@ namespace MixMaster.UI
         {
             if (selectionRoot == null) return;
             var card = selectionRoot.transform as RectTransform;
-            if (card != null && card.anchorMin == card.anchorMax)
-                card.sizeDelta = new Vector2(820f, 820f);
+            CollectionWideLayout.SafeCard(card, true);
+            CollectionWideLayout.Label(CollectionWideLayout.Rect(card, "Title")?.GetComponent<TMP_Text>(),
+                32f, 48f, TextAlignmentOptions.Center);
+            foreach (var button in new[] { monsterButton, equipmentButton, titleButton, rewardsButton, restoreConfirmationButton, closeButton })
+                CollectionWideLayout.ButtonLabel(button, 30f, 40f);
             Place(selectionRoot.transform.Find("Title") as RectTransform, .05f, .87f, .95f, .97f);
             Place(monsterButton, .075f, .73f, .925f, .84f);
             Place(equipmentButton, .075f, .60f, .925f, .71f);
@@ -264,6 +267,7 @@ namespace MixMaster.UI
                 }
             }
             rewardPanel.Show("図鑑達成報酬", rows, note, keepPage: true);
+            CollectionWideLayout.Progression(rewardPanel);
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.CollectionRewards, rewardPanel.transform);
         }
 
