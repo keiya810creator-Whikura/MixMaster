@@ -297,10 +297,10 @@ namespace MixMaster.UI
                 float textX = padding + iconSize + 20f;
                 float textWidth = Mathf.Max(100f, width - textX - padding);
                 float y = padding;
-                y += MonsterInventoryLayout.Text(monsterNameText, textX, y, textWidth, 34f) + 8f;
-                y += MonsterInventoryLayout.Text(levelText, textX, y, textWidth, 32f);
+                y += MonsterInventoryLayout.Text(monsterNameText, textX, y, textWidth, 36f) + 8f;
+                y += MonsterInventoryLayout.Text(levelText, textX, y, textWidth, 34f);
                 float top = Mathf.Max(y, padding + iconSize) + 12f;
-                float valuesHeight = MonsterInventoryLayout.Text(ivText, padding, top, width - padding * 2f, 30f);
+                float valuesHeight = MonsterInventoryLayout.Text(ivText, padding, top, width - padding * 2f, 36f);
                 ReadableHeight = Mathf.Max(190f, top + valuesHeight + padding);
                 var layout = GetComponent<LayoutElement>();
                 if (layout == null) layout = gameObject.AddComponent<LayoutElement>();

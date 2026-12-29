@@ -365,7 +365,7 @@ namespace MixMaster.UI
                     MonsterInventoryLayout.Place(monsterIcon.rectTransform, padding, y, icon, icon);
                 float left = padding + icon + 18f, available = Mathf.Max(150f, inner - icon - 18f);
                 float start = y;
-                y += MonsterInventoryLayout.Text(monsterNameText, left, y, available, 36f) + gap;
+                y += MonsterInventoryLayout.Text(monsterNameText, left, y, available, 40f) + gap;
                 y += MonsterInventoryLayout.Text(levelText, left, y, available) + gap;
                 y += MonsterInventoryLayout.Text(elementText, left, y, available) + gap;
                 y = Mathf.Max(y, start + icon + gap);
@@ -381,7 +381,7 @@ namespace MixMaster.UI
                 if (displayModeText != null && child == displayModeText.rectTransform &&
                     individualValuesToggle != null && individualValuesToggle.gameObject.activeSelf)
                 {
-                    float h = MonsterInventoryLayout.Text(displayModeText, padding, y, inner - 86f, 30f);
+                    float h = MonsterInventoryLayout.Text(displayModeText, padding, y, inner - 86f, 32f);
                     h = Mathf.Max(60f, h);
                     MonsterInventoryLayout.Place((RectTransform)individualValuesToggle.transform,
                         padding + inner - 72f, y, 72f, h);
@@ -403,7 +403,7 @@ namespace MixMaster.UI
                     if (label != null) MonsterInventoryLayout.Stretch(label.rectTransform, 72f, 6f, 8f, 6f);
                 }
                 else if (child.TryGetComponent(out TMP_Text text))
-                    hgt = MonsterInventoryLayout.Text(text, padding, y, inner, child.name == "Header" ? 36f : 32f);
+                    hgt = MonsterInventoryLayout.Text(text, padding, y, inner, child.name == "Header" ? 40f : 36f);
                 else
                 {
                     hgt = Mathf.Max(60f, child.rect.height);

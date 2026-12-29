@@ -9,8 +9,8 @@ namespace MixMaster.UI
     // font never shrinks to squeeze a long name into a legacy 20px label.
     internal static class MonsterInventoryLayout
     {
-        internal const float BodyFont = 32f;
-        internal const float ButtonFont = 30f;
+        internal const float BodyFont = 36f;
+        internal const float ButtonFont = 32f;
         private sealed class Metrics { internal string Text; internal TMP_FontAsset FontAsset; internal bool Rich; internal float Width, Font, Minimum, Height; }
         private sealed class DropdownMetrics { internal float Width, Line; internal int OptionsHash; }
         private static readonly ConditionalWeakTable<TMP_Dropdown, DropdownMetrics> dropdownMeasurements = new ConditionalWeakTable<TMP_Dropdown, DropdownMetrics>();

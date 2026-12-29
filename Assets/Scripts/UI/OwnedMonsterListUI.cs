@@ -1248,10 +1248,10 @@ namespace MixMaster.UI
             chromeDirty = false;
             const float pad = 22f, gap = 10f, closeWidth = 176f, directionWidth = 172f;
             float inner = width - pad * 2f, y = pad;
-            float countH = MonsterInventoryLayout.Text(countText, pad, y, inner - closeWidth - gap, 34f);
+            float countH = MonsterInventoryLayout.Text(countText, pad, y, inner - closeWidth - gap, 36f);
             float closeH = MonsterInventoryLayout.Button(closeButton, width - pad - closeWidth, y, closeWidth);
             y += Mathf.Max(countH, closeH) + gap;
-            float modeH = MonsterInventoryLayout.Text(displayModeText, pad, y, inner - 100f, 30f);
+            float modeH = MonsterInventoryLayout.Text(displayModeText, pad, y, inner - 100f, 32f);
             if (displayModeToggle != null)
                 MonsterInventoryLayout.Place((RectTransform)displayModeToggle.transform, width - pad - 80f, y, 80f, 60f);
             y += Mathf.Max(60f, modeH) + gap;
@@ -1262,11 +1262,11 @@ namespace MixMaster.UI
             TMP_Text sortHint = filterPanel.Find("SortHint")?.GetComponent<TMP_Text>();
             TMP_Text statHint = filterPanel.Find("FilterHint")?.GetComponent<TMP_Text>();
             TMP_Text thresholdHint = filterPanel.Find("ThresholdHint")?.GetComponent<TMP_Text>();
-            fy += MonsterInventoryLayout.Text(sortHint, 0f, fy, inner, 30f);
+            fy += MonsterInventoryLayout.Text(sortHint, 0f, fy, inner, 32f);
             float sortH = MonsterInventoryLayout.Dropdown(sortDropdown, 0f, fy, inner - directionWidth - gap);
             float directionH = MonsterInventoryLayout.Button(sortDirectionButton, inner - directionWidth, fy, directionWidth);
             fy += Mathf.Max(sortH, directionH) + gap;
-            float h1 = MonsterInventoryLayout.Text(statHint, 0f, fy, half, 30f);
+            float h1 = MonsterInventoryLayout.Text(statHint, 0f, fy, half, 32f);
             float h2 = MonsterInventoryLayout.Text(thresholdHint, half + gap, fy, half, 30f);
             fy += Mathf.Max(h1, h2);
             h1 = MonsterInventoryLayout.Dropdown(statFilterDropdown, 0f, fy, half);
@@ -1299,12 +1299,12 @@ namespace MixMaster.UI
             float prevH = MonsterInventoryLayout.Button(previousPageButton, pad, 8f, buttonW);
             float nextH = MonsterInventoryLayout.Button(nextPageButton, width - pad - buttonW, 8f, buttonW);
             float middleW = Mathf.Max(100f, inner - buttonW * 2f - 24f);
-            MonsterInventoryLayout.Style(pageNumberText, 30f, TextAlignmentOptions.Center);
+            MonsterInventoryLayout.Style(pageNumberText, 32f, TextAlignmentOptions.Center);
             float numberH = MonsterInventoryLayout.Measure(pageNumberText, middleW, 62f);
             float firstH = Mathf.Max(numberH, Mathf.Max(prevH, nextH));
             if (pageNumberText != null)
                 MonsterInventoryLayout.Place(pageNumberText.rectTransform, pad + buttonW + 12f, 8f, middleW, firstH);
-            MonsterInventoryLayout.Style(goldText, 30f, TextAlignmentOptions.Center);
+            MonsterInventoryLayout.Style(goldText, 32f, TextAlignmentOptions.Center);
             float goldH = MonsterInventoryLayout.Measure(goldText, inner, 44f);
             if (goldText != null) MonsterInventoryLayout.Place(goldText.rectTransform, pad, firstH + 15f, inner, goldH);
             float total = firstH + goldH + 23f;
