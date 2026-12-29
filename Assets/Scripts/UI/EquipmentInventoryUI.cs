@@ -49,7 +49,26 @@ namespace MixMaster.UI
         private InventoryBulkSaleDialog saleDialog;
         private readonly List<string> filteredIds = new List<string>();
         private const int PageSize = 30;
-        private const float ExpandedDetailSpace = 63f;
+        private const float RowFontSize = 36f;
+        private const float ControlFontSize = 32f;
+        private const float OwnerPortraitWidth = 232f;
+        private const float ListBottom = 110f;
+        private const string ListHint = "装備をタップして詳細・付け替え";
+        private InventoryBottomSheet detailSheet;
+        private TMP_Text sheetOwnerHeading;
+        private TMP_Text comparisonHint;
+        private TMP_Text sheetNotice;
+        private TMP_Text listStatus;
+        private float lastLogicalWidth;
+        private int renderedPageIndex;
+        private bool layoutReady;
+        private bool resetScrollNextRebuild;
+        private sealed class ListAnchor
+        {
+            public readonly List<string> ids = new List<string>(PageSize);
+            public int first;
+            public float offset;
+        }
         private int pageIndex;
         private Button previousPageButton;
         private Button nextPageButton;
@@ -98,9 +117,12 @@ namespace MixMaster.UI
                 gameObject.AddComponent<GraphicRaycaster>();
 
             EnsureControls();
+            EnsureDetailSheet();
             EnsureEquipmentActions();
             EnsureSaleActions();
             EnsurePagingControls();
+            LayoutInventoryChrome();
+            layoutReady = true;
             EnsureComparisonPanel();
             saleDialog = InventoryBulkSaleDialog.Ensure(SafeAreaLayout.ContentRoot(transform));
             autoSellDialog = InventoryAutoSellDialog.Ensure(SafeAreaLayout.ContentRoot(transform));
@@ -116,6 +138,7 @@ namespace MixMaster.UI
 
         private void OnDisable()
         {
+            HideDetail();
             ResetBulkSelection();
             SetEnhancementAccess(false);
             if (comparisonPanel != null)
@@ -184,8 +207,14 @@ namespace MixMaster.UI
             // End the previous building session before changing its mode.
             if (gameObject.activeSelf && EnhancementAllowed != allowEnhancement)
                 Close();
+            HideDetail();
             ResetBulkSelection();
             if (saleDialog != null) saleDialog.Close();
+            if (comparisonPanel != null) comparisonPanel.Close();
+            if (enhancementPanel != null) enhancementPanel.Close();
+            if (autoSellDialog != null) autoSellDialog.Close();
+            resetScrollNextRebuild = true;
+            if (listStatus != null) listStatus.text = ListHint;
             SetEnhancementAccess(allowEnhancement);
             targetMonster = monster;
             inspectedId = null;
@@ -220,6 +249,7 @@ namespace MixMaster.UI
 
         public void Close()
         {
+            HideDetail();
             SetEnhancementAccess(false);
             if (comparisonPanel != null)
                 comparisonPanel.Close();
@@ -238,6 +268,7 @@ namespace MixMaster.UI
                 sortDropdown.SetValueWithoutNotify(
                     Mathf.Clamp(selected, 0, SortChoices.Length - 1));
             pageIndex = 0;
+            resetScrollNextRebuild = true;
             Rebuild();
         }
 
@@ -248,6 +279,7 @@ namespace MixMaster.UI
                     Mathf.Clamp(selected, 0,
                         FilterChoices.Length - 1));
             pageIndex = 0;
+            resetScrollNextRebuild = true;
             Rebuild();
         }
 
@@ -257,6 +289,7 @@ namespace MixMaster.UI
                 rarityFilter.SetValueWithoutNotify(
                     Mathf.Clamp(selected, 0, RarityChoices.Length - 1));
             pageIndex = 0;
+            resetScrollNextRebuild = true;
             Rebuild();
         }
 
@@ -281,6 +314,10 @@ namespace MixMaster.UI
         {
             if (manager == null) BindManager();
 
+            // Capture the first visible row before changing filter order or row sizes.
+            // Passive inventory notifications must not send the list to its top.
+            ListAnchor anchor = resetScrollNextRebuild ? null : CaptureListAnchor();
+            resetScrollNextRebuild = false;
             // Preserve the 30 pooled row views between all rebuilds.
             filteredIds.Clear();
 
@@ -374,7 +411,7 @@ namespace MixMaster.UI
 
             pageIndex = Mathf.Clamp(pageIndex, 0, Math.Max(0,
                 (filteredIds.Count + PageSize - 1) / PageSize - 1));
-            RenderPage();
+            RenderPage(anchor);
             if (!bulkSelecting) RefreshInspectedDetail();
         }
 
@@ -385,30 +422,32 @@ namespace MixMaster.UI
                 typeof(Button), typeof(LayoutElement));
             row.transform.SetParent(contentRoot, false);
             LayoutElement layout = row.GetComponent<LayoutElement>();
-            layout.preferredHeight = 120f;
-            layout.minHeight = 120f;
+            layout.preferredHeight = 140f;
+            layout.minHeight = 140f;
 
             GameObject icon = new GameObject("Icon",
                 typeof(RectTransform), typeof(Image));
             icon.transform.SetParent(row.transform, false);
             InventoryUiFactory.TopLeft(icon.GetComponent<RectTransform>(),
-                new Vector2(10f, -17f), new Vector2(84f, 84f));
+                new Vector2(10f, -18f), new Vector2(96f, 96f));
             Image iconImage = icon.GetComponent<Image>();
             iconImage.preserveAspect = true;
             iconImage.raycastTarget = false;
 
             TMP_Text summary = InventoryUiFactory.Text(
                 row.transform, "Summary", "",
-                new Vector2(112f, -10f), new Vector2(625f, 104f), 23f);
+                new Vector2(122f, -10f), new Vector2(610f, 114f), RowFontSize);
+            InventoryTextStyle.Fixed(summary, RowFontSize);
             // Leave a fixed-width portrait area at the right. Use anchors
             // so existing prefab viewport widths also lay out correctly.
             RectTransform summaryRect = summary.rectTransform;
             summaryRect.anchorMin = new Vector2(0f, 0f);
             summaryRect.anchorMax = new Vector2(1f, 1f);
             summaryRect.pivot = new Vector2(0f, 0.5f);
-            summaryRect.offsetMin = new Vector2(112f, 8f);
-            summaryRect.offsetMax = new Vector2(-147f, -8f);
+            summaryRect.offsetMin = new Vector2(122f, 12f);
+            summaryRect.offsetMax = new Vector2(-OwnerPortraitWidth - 22f, -12f);
             summary.enableWordWrapping = true;
+            summary.overflowMode = TextOverflowModes.Overflow;
 
             GameObject owner = new GameObject("EquippedOwner",
                 typeof(RectTransform), typeof(Image));
@@ -418,7 +457,7 @@ namespace MixMaster.UI
             ownerRect.anchorMax = ownerRect.anchorMin;
             ownerRect.pivot = new Vector2(1f, 0.5f);
             ownerRect.anchoredPosition = new Vector2(-8f, 0f);
-            ownerRect.sizeDelta = new Vector2(132f, 112f);
+            ownerRect.sizeDelta = new Vector2(OwnerPortraitWidth, 128f);
             Image ownerBackground = owner.GetComponent<Image>();
             ownerBackground.color = new Color(0.05f, 0.08f, 0.12f, 0.48f);
             ownerBackground.raycastTarget = false;
@@ -429,15 +468,17 @@ namespace MixMaster.UI
             RectTransform portraitRect =
                 portrait.GetComponent<RectTransform>();
             InventoryUiFactory.TopLeft(portraitRect,
-                new Vector2(33f, -3f), new Vector2(66f, 69f));
+                new Vector2((OwnerPortraitWidth - 76f) / 2f, -6f), new Vector2(76f, 76f));
             Image portraitImage = portrait.GetComponent<Image>();
             portraitImage.preserveAspect = true;
             portraitImage.raycastTarget = false;
 
             TMP_Text ownerLabel = InventoryUiFactory.Text(
                 owner.transform, "OwnerLabel", "",
-                new Vector2(4f, -76f), new Vector2(124f, 33f), 19f);
-            ownerLabel.alignment = TextAlignmentOptions.Center;
+                new Vector2(8f, -88f), new Vector2(OwnerPortraitWidth - 16f, 40f), 30f);
+            InventoryTextStyle.Fixed(ownerLabel, 30f);
+            ownerLabel.alignment = TextAlignmentOptions.Top;
+            ownerLabel.overflowMode = TextOverflowModes.Overflow;
             ownerLabel.enableWordWrapping = true;
             ownerLabel.raycastTarget = false;
             owner.SetActive(false);
@@ -484,13 +525,16 @@ namespace MixMaster.UI
             if (options.Length > 0)
                 summary.text += "\n" + EquipmentDropOptions.Highlight(options.TrimStart('\n'));
 
-            // A long set of modifiers or options can wrap on a narrow viewport.
-            float width = contentRoot.rect.width > 259f ? contentRoot.rect.width - 259f : 625f;
-            float height = Mathf.Max(120f, Mathf.Ceil(summary.GetPreferredValues(summary.text, width, 0f).y) + 16f);
+            // Measure the fixed-size text at the actual row width. Give unowned
+            // equipment the full text column; equipped gear keeps a separate
+            // portrait/caption that also grows vertically for long names.
+            float right = string.IsNullOrEmpty(equippedOwner) ? 12f : OwnerPortraitWidth + 22f;
+            summary.rectTransform.offsetMax = new Vector2(-right, -12f);
+            float width = Mathf.Max(80f, ListRowWidth() - 122f - right);
+            float height = Mathf.Max(140f, Measure(summary, width, 0f) + 24f);
+            height = Mathf.Max(height, BindOwnerPortrait(row, equippedOwner) + 16f);
             var layout = row.GetComponent<LayoutElement>();
             layout.minHeight = layout.preferredHeight = height;
-
-            BindOwnerPortrait(row, equippedOwner);
             InventoryProtectionIcons.Set(row.transform,
                 record.isFavorite, record.isLocked,
                 favoriteSprite, lockSprite,
@@ -502,14 +546,14 @@ namespace MixMaster.UI
         /// clear the old owner icon/label before showing a new equipment
         /// record, otherwise a previous item's owner can linger.
         /// </summary>
-        private void BindOwnerPortrait(GameObject row, string ownerUniqueId)
+        private float BindOwnerPortrait(GameObject row, string ownerUniqueId)
         {
             Transform owner = row.transform.Find("EquippedOwner");
-            if (owner == null) return;
+            if (owner == null) return 0f;
 
             bool equipped = !string.IsNullOrWhiteSpace(ownerUniqueId);
             owner.gameObject.SetActive(equipped);
-            if (!equipped) return;
+            if (!equipped) return 0f;
 
             Image portrait = owner.Find("Portrait").GetComponent<Image>();
             TMP_Text label = owner.Find("OwnerLabel").GetComponent<TMP_Text>();
@@ -557,9 +601,14 @@ namespace MixMaster.UI
             portrait.sprite = image;
             portrait.enabled = image != null;
             label.text = caption;
+            float textHeight = Measure(label, OwnerPortraitWidth - 16f, 38f);
+            label.rectTransform.sizeDelta = new Vector2(OwnerPortraitWidth - 16f, textHeight);
+            float ownerHeight = 98f + textHeight;
+            ((RectTransform)owner).sizeDelta = new Vector2(OwnerPortraitWidth, ownerHeight);
+            return ownerHeight;
         }
 
-        private void RenderPage()
+        private void RenderPage(ListAnchor anchor = null)
         {
             if (manager == null || contentRoot == null)
                 return;
@@ -591,16 +640,15 @@ namespace MixMaster.UI
             RefreshBulkMarks();
             RefreshPageControls();
 
-            ScrollRect scroll =
-                contentRoot.GetComponentInParent<ScrollRect>();
-            if (scroll != null)
-                scroll.verticalNormalizedPosition = 1f;
+            renderedPageIndex = pageIndex;
+            RestoreListAnchor(anchor);
         }
 
         public void NextPage()
         {
             if ((pageIndex + 1) * PageSize >= filteredIds.Count)
                 return;
+            HideDetail();
             pageIndex++;
             RenderPage();
         }
@@ -608,18 +656,19 @@ namespace MixMaster.UI
         public void PreviousPage()
         {
             if (pageIndex <= 0) return;
+            HideDetail();
             pageIndex--;
             RenderPage();
         }
 
         private void RefreshInspectedDetail()
         {
+            // A notification may refresh an open sheet, but never opens it.
+            if (detailSheet == null || !detailSheet.IsOpen) return;
             EquipmentRecord record = manager != null
                 ? manager.FindEquipment(inspectedId) : null;
             if (record != null) Inspect(record);
-            else if (detailText != null)
-                detailText.text = filteredIds.Count == 0
-                    ? "条件に一致する装備がありません。" : "装備を選んでください。";
+            else HideDetail();
         }
 
         private void Inspect(EquipmentRecord record)
@@ -644,6 +693,8 @@ namespace MixMaster.UI
             }
             RefreshActionControls();
             RefreshSaleActions();
+            if (detailSheet != null && detailSheet.IsOpen)
+                detailSheet.RefreshHeight(LayoutDetailSheet());
         }
 
         private string GetOwnerDisplayName(string ownerUniqueId)
@@ -675,70 +726,191 @@ namespace MixMaster.UI
                 : (IReadOnlyList<string>)(targetMonster.equippedItemUniqueIds
                     ?? new List<string>());
 
+        private void EnsureDetailSheet()
+        {
+            if (detailSheet != null) return;
+            Transform host = SafeAreaLayout.ContentRoot(transform);
+            detailSheet = InventoryBottomSheet.Create(host, "EquipmentDetailSheet", () =>
+            {
+                inspectedId = null;
+                RefreshActionControls();
+                RefreshSaleActions();
+            }, () => !IsActive(comparisonPanel) && !IsActive(saleDialog) &&
+                !IsActive(enhancementPanel) && !IsActive(autoSellDialog) && !IsActive(bulkPanel));
+            detailSheet.Title.text = "装備詳細";
+            if (detailText == null)
+                detailText = InventoryUiFactory.Text(detailSheet.Content, "SelectedEquipment", "",
+                    Vector2.zero, Vector2.zero, RowFontSize);
+            else detailText.transform.SetParent(detailSheet.Content, false);
+            StyleBody(detailText, RowFontSize);
+            detailText.gameObject.SetActive(true);
+            sheetOwnerHeading = InventoryUiFactory.Text(detailSheet.Content, "SheetOwner", "",
+                Vector2.zero, Vector2.zero, ControlFontSize);
+            StyleBody(sheetOwnerHeading, ControlFontSize);
+            comparisonHint = InventoryUiFactory.Text(detailSheet.Content, "ComparisonHint",
+                "装備：比較して確定 ／ 解除：すぐに反映",
+                Vector2.zero, Vector2.zero, 30f);
+            StyleBody(comparisonHint, 30f);
+            comparisonHint.color = new Color32(200, 210, 220, 255);
+            sheetNotice = InventoryUiFactory.Text(detailSheet.Content, "SheetNotice", "",
+                Vector2.zero, Vector2.zero, ControlFontSize);
+            StyleBody(sheetNotice, ControlFontSize);
+            sheetNotice.color = new Color32(255, 224, 128, 255);
+            listStatus = InventoryUiFactory.Text(host, "InventoryHint", ListHint,
+                Vector2.zero, Vector2.zero, 30f);
+            StyleBody(listStatus, 30f);
+            listStatus.color = new Color32(200, 210, 220, 255);
+        }
+
+        private static bool IsActive(Component component) =>
+            component != null && component.gameObject.activeInHierarchy;
+
+        private void HideDetail()
+        {
+            if (detailSheet != null) detailSheet.HideImmediate();
+            inspectedId = null;
+            if (sheetNotice != null) sheetNotice.text = "";
+        }
+
+        private void SetNotice(string message)
+        {
+            if (detailSheet != null && detailSheet.IsOpen)
+            {
+                sheetNotice.text = message;
+                detailSheet.RefreshHeight(LayoutDetailSheet());
+            }
+            else if (listStatus != null) listStatus.text = message;
+        }
+
         private void EnsureEquipmentActions()
         {
             if (unequipButton != null) return;
-
-            ownerHeading = InventoryUiFactory.Text(SafeAreaLayout.ContentRoot(transform),
+            Transform host = SafeAreaLayout.ContentRoot(transform);
+            ownerHeading = InventoryUiFactory.Text(host,
                 "CurrentOwner", "装備先: プレイヤー",
-                new Vector2(470f, -83f), new Vector2(440f, 36f), 23f);
-
-            TMP_Text compareHint = InventoryUiFactory.Text(SafeAreaLayout.ContentRoot(transform),
-                "ComparisonHint",
-                "装備：比較して確定 ／ 解除：すぐに反映",
-                new Vector2(25f, -308f), new Vector2(850f, 28f), 20f);
-            compareHint.color = new Color32(184, 184, 184, 255);
+                Vector2.zero, Vector2.zero, ControlFontSize);
+            StyleBody(ownerHeading, ControlFontSize);
 
             for (int i = 0; i < 3; i++)
             {
                 int slot = i;
-                Button button = InventoryUiFactory.Button(SafeAreaLayout.ContentRoot(transform),
-                    "EquipSlot" + (i + 1),
-                    (i + 1) + "枠に装備",
-                    new Vector2(23f + i * 180f, 18f),
-                    new Vector2(170f, 53f));
-                RectTransform rt = button.GetComponent<RectTransform>();
-                rt.anchorMin = Vector2.zero;
-                rt.anchorMax = Vector2.zero;
-                rt.pivot = Vector2.zero;
-                rt.anchoredPosition = new Vector2(23f + i * 180f, 13f);
+                Button button = MakeAction(detailSheet.Content, "EquipSlot" + (i + 1),
+                    (i + 1) + "枠に装備");
                 equipSlotButtons[i] = button;
                 slotButtonTexts[i] = button.GetComponentInChildren<TMP_Text>();
                 button.onClick.AddListener(() => PreviewEquip(slot));
             }
 
-            unequipButton = InventoryUiFactory.Button(SafeAreaLayout.ContentRoot(transform),
-                "UnequipButton", "装備解除",
-                new Vector2(566f, 18f), new Vector2(170f, 53f));
-            RectTransform un = unequipButton.GetComponent<RectTransform>();
-            un.anchorMin = Vector2.zero;
-            un.anchorMax = Vector2.zero;
-            un.pivot = Vector2.zero;
-            un.anchoredPosition = new Vector2(566f, 13f);
+            unequipButton = MakeAction(detailSheet.Content, "UnequipButton", "選択装備を解除");
             unequipButton.onClick.AddListener(UnequipSelected);
 
-            unequipAllButton = InventoryUiFactory.Button(SafeAreaLayout.ContentRoot(transform),
-                "UnequipAllButton", "装備全解除",
-                new Vector2(745f, 18f), new Vector2(170f, 53f));
-            RectTransform allRect = unequipAllButton.GetComponent<RectTransform>();
-            allRect.anchorMin = Vector2.zero;
-            allRect.anchorMax = Vector2.zero;
-            allRect.pivot = Vector2.zero;
-            allRect.anchoredPosition = new Vector2(745f, 13f);
+            // This is an owner-wide action, not an action on an inspected item.
+            // Keep it available even when the current filter has no results.
+            Transform toolbar = host.Find("FilterControls");
+            unequipAllButton = MakeAction(toolbar != null ? toolbar : host,
+                "UnequipAllButton", "装備全解除");
             unequipAllButton.GetComponent<Image>().color =
                 new Color(0.43f, 0.22f, 0.23f, 1f);
             unequipAllButton.onClick.AddListener(UnequipAll);
+        }
 
-            // Keep the selected-item text visible above the action buttons.
-            if (detailText != null)
+        private static Button MakeAction(Transform parent, string name, string caption)
+        {
+            Button button = InventoryUiFactory.Button(parent, name, caption,
+                Vector2.zero, new Vector2(0f, 76f));
+            StyleButton(button);
+            return button;
+        }
+
+        private static void StyleBody(TMP_Text label, float size)
+        {
+            if (label == null) return;
+            InventoryTextStyle.Fixed(label, size);
+            label.enableWordWrapping = true;
+            label.overflowMode = TextOverflowModes.Overflow;
+            label.alignment = TextAlignmentOptions.TopLeft;
+        }
+
+        private static void StyleButton(Button button)
+        {
+            if (button == null) return;
+            TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
+            if (label == null) return;
+            StyleBody(label, ControlFontSize);
+            label.alignment = TextAlignmentOptions.Center;
+            RectTransform rect = label.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(12f, 6f);
+            rect.offsetMax = new Vector2(-12f, -6f);
+        }
+
+        private static float Measure(TMP_Text label, float width, float minimum)
+        {
+            if (label == null) return minimum;
+            float height = label.GetPreferredValues(label.text, Mathf.Max(1f, width), 0f).y;
+            return Mathf.Max(minimum, Mathf.Ceil(height));
+        }
+
+        // Rect anchored to the top of its parent, with width as a fraction of
+        // that parent's logical area (not the physical pixel size).
+        private static void TopBand(RectTransform rect, float left, float right,
+            float top, float height, float insetLeft = 0f, float insetRight = 0f)
+        {
+            if (rect == null) return;
+            rect.anchorMin = new Vector2(left, 1f);
+            rect.anchorMax = new Vector2(right, 1f);
+            rect.pivot = new Vector2(.5f, 1f);
+            rect.offsetMin = new Vector2(insetLeft, -top - height);
+            rect.offsetMax = new Vector2(-insetRight, -top);
+        }
+
+        private float LogicalWidth()
+        {
+            RectTransform host = SafeAreaLayout.ContentRoot(transform) as RectTransform;
+            return host != null && host.rect.width > 100f ? host.rect.width : 1080f;
+        }
+
+        private float ListRowWidth()
+        {
+            float width = contentRoot.rect.width > 100f ? contentRoot.rect.width : LogicalWidth() - 40f;
+            var group = contentRoot.GetComponent<VerticalLayoutGroup>();
+            return width - (group != null ? group.padding.horizontal : 24f);
+        }
+
+        private float LayoutDetailSheet()
+        {
+            if (detailSheet == null) return 0f;
+            float width = detailSheet.Content.rect.width;
+            if (width <= 100f) width = LogicalWidth() - 48f;
+            float y = 12f;
+            float PlaceText(TMP_Text label, float minimum)
             {
-                RectTransform rt = detailText.rectTransform;
-                rt.anchorMin = new Vector2(0f, 0f);
-                rt.anchorMax = new Vector2(1f, 0f);
-                rt.pivot = new Vector2(0f, 0f);
-                rt.anchoredPosition = new Vector2(28f, 75f);
-                rt.sizeDelta = new Vector2(-56f, 125f + ExpandedDetailSpace);
+                float h = Measure(label, width - 32f, minimum);
+                TopBand(label.rectTransform, 0f, 1f, y, h, 16f, 16f);
+                y += h + 12f;
+                return h;
             }
+            void PlaceButtons(Button left, Button right = null)
+            {
+                bool pair = right != null && right.gameObject.activeSelf;
+                float lineWidth = pair ? (width - 44f) * .5f : width - 32f;
+                float h = Mathf.Max(76f, Measure(left.GetComponentInChildren<TMP_Text>(true), lineWidth - 24f, 0f) + 20f);
+                if (pair) h = Mathf.Max(h, Measure(right.GetComponentInChildren<TMP_Text>(true), lineWidth - 24f, 0f) + 20f);
+                TopBand((RectTransform)left.transform, 0f, pair ? .5f : 1f, y, h, 16f, pair ? 6f : 16f);
+                if (pair) TopBand((RectTransform)right.transform, .5f, 1f, y, h, 6f, 16f);
+                y += h + 10f;
+            }
+            if (!string.IsNullOrWhiteSpace(sheetNotice.text)) PlaceText(sheetNotice, 36f);
+            else TopBand(sheetNotice.rectTransform, 0f, 1f, y, 0f);
+            PlaceText(detailText, 48f);
+            PlaceText(sheetOwnerHeading, 42f);
+            PlaceText(comparisonHint, 36f);
+            foreach (Button button in equipSlotButtons) PlaceButtons(button);
+            PlaceButtons(unequipButton);
+            PlaceButtons(favoriteButton, lockButton);
+            PlaceButtons(sellButton, enhanceButton);
+            return y + 10f;
         }
 
         private void RefreshActionControls()
@@ -748,8 +920,9 @@ namespace MixMaster.UI
             if (ownerHeading != null)
             {
                 ownerHeading.text = targetMonster == null
-                    ? "装備先: プレイヤー"
-                    : "装備先: 仲間  " + targetMonster.monsterId;
+                    ? "装備先: 主人公"
+                    : "装備先: " + GetOwnerDisplayName(targetMonster.uniqueId);
+                if (sheetOwnerHeading != null) sheetOwnerHeading.text = ownerHeading.text;
             }
 
             EquipmentRecord selected = manager.FindEquipment(inspectedId);
@@ -834,8 +1007,7 @@ namespace MixMaster.UI
                 EquipmentRecord selected = manager.FindEquipment(id);
                 if (selected != null)
                     Inspect(selected);
-                if (detailText != null)
-                    detailText.text += "\n装備を解除しました。";
+                SetNotice("装備を解除しました。");
             }
 
             RefreshActionControls();
@@ -857,9 +1029,7 @@ namespace MixMaster.UI
                 EquipmentRecord selected = manager.FindEquipment(inspectedId);
                 if (selected != null)
                     Inspect(selected);
-                if (detailText != null)
-                    detailText.text = "装備3枠をすべて解除しました。" +
-                        "\n装備は所持品に残っています。";
+                SetNotice("装備3枠をすべて解除しました。装備は所持品に残っています。");
             }
 
             RefreshActionControls();
@@ -881,8 +1051,7 @@ namespace MixMaster.UI
                     out EquipmentComparisonCalculator.Comparison preview,
                     out string error))
             {
-                if (detailText != null)
-                    detailText.text = error;
+                SetNotice(error);
                 return;
             }
 
@@ -896,8 +1065,7 @@ namespace MixMaster.UI
                         out EquipmentComparisonCalculator.Comparison latest,
                         out string latestError))
                 {
-                    if (detailText != null)
-                        detailText.text = latestError;
+                    SetNotice(latestError);
                     return;
                 }
 
@@ -946,7 +1114,7 @@ namespace MixMaster.UI
                     out EquipmentComparisonCalculator.Comparison current,
                     out string error))
             {
-                if (detailText != null) detailText.text = error;
+                SetNotice(error);
                 return;
             }
 
@@ -967,8 +1135,7 @@ namespace MixMaster.UI
 
             if (!success)
             {
-                if (detailText != null)
-                    detailText.text = "装備を変更できません。装備状況を確認してください。";
+                SetNotice("装備を変更できません。装備状況を確認してください。");
             }
             else
             {
@@ -984,29 +1151,11 @@ namespace MixMaster.UI
         {
             if (favoriteButton != null) return;
 
-            favoriteButton = InventoryUiFactory.Button(SafeAreaLayout.ContentRoot(transform),
-                "FavoriteEquipment", "☆ お気に入り",
-                new Vector2(23f, 0f), new Vector2(205f, 54f));
-            lockButton = InventoryUiFactory.Button(SafeAreaLayout.ContentRoot(transform),
-                "LockEquipment", "ロックする",
-                new Vector2(238f, 0f), new Vector2(175f, 54f));
-            sellButton = InventoryUiFactory.Button(SafeAreaLayout.ContentRoot(transform),
-                "SellEquipment", "売却",
-                new Vector2(423f, 0f), new Vector2(235f, 54f));
-            enhanceButton = InventoryUiFactory.Button(SafeAreaLayout.ContentRoot(transform),
-                "EnhanceEquipment", "強化",
-                new Vector2(668f, 0f), new Vector2(247f, 54f));
-
-            var controls = new[] { favoriteButton, lockButton, sellButton, enhanceButton };
-            float[] positions = { 23f, 238f, 423f, 668f };
-            for (int i = 0; i < controls.Length; i++)
-            {
-                RectTransform rect = controls[i].GetComponent<RectTransform>();
-                rect.anchorMin = Vector2.zero;
-                rect.anchorMax = Vector2.zero;
-                rect.pivot = Vector2.zero;
-                rect.anchoredPosition = new Vector2(positions[i], 215f + ExpandedDetailSpace);
-            }
+            favoriteButton = MakeAction(detailSheet.Content,
+                "FavoriteEquipment", "☆ お気に入り");
+            lockButton = MakeAction(detailSheet.Content, "LockEquipment", "ロックする");
+            sellButton = MakeAction(detailSheet.Content, "SellEquipment", "売却");
+            enhanceButton = MakeAction(detailSheet.Content, "EnhanceEquipment", "強化");
             favoriteLabel = favoriteButton.GetComponentInChildren<TMP_Text>();
             lockLabel = lockButton.GetComponentInChildren<TMP_Text>();
             sellLabel = sellButton.GetComponentInChildren<TMP_Text>();
@@ -1042,18 +1191,6 @@ namespace MixMaster.UI
                 enhancementPanel.Open(manager, inspectedId);
             });
             SetEnhancementAccess(EnhancementAllowed);
-
-            // Keep paging/detail actions clear of the longer filtering bar.
-            ScrollRect scroll = contentRoot != null
-                ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
-            if (scroll != null)
-            {
-                RectTransform rect = scroll.GetComponent<RectTransform>();
-                rect.offsetMax = new Vector2(rect.offsetMax.x,
-                    Mathf.Min(rect.offsetMax.y, -325f));
-                rect.offsetMin = new Vector2(rect.offsetMin.x,
-                    Mathf.Max(rect.offsetMin.y, 300f + ExpandedDetailSpace));
-            }
         }
 
         private void RefreshSaleActions()
@@ -1097,7 +1234,9 @@ namespace MixMaster.UI
             if (record == null) return;
             if (!bulkSelecting)
             {
+                if (sheetNotice != null) sheetNotice.text = "";
                 Inspect(record);
+                detailSheet.Show(LayoutDetailSheet());
                 return;
             }
 
@@ -1123,9 +1262,13 @@ namespace MixMaster.UI
             if (bulkSellLabel != null)
                 bulkSellLabel.text = bulkSelecting
                     ? $"選択 {bulkSelected.Count}個・操作" : "まとめ操作";
-            if (bulkSelecting && detailText != null)
-                detailText.text = $"まとめ操作：{bulkSelected.Count}個選択中。\n" +
-                    "装備をタップして選択を切り替え、上の「操作」で実行します。";
+            if (listStatus != null)
+            {
+                if (bulkSelecting)
+                    listStatus.text = $"まとめ操作：{bulkSelected.Count}個選択中。タップで選択を切り替えます。";
+                else if (listStatus.text.StartsWith("まとめ操作：", StringComparison.Ordinal))
+                    listStatus.text = ListHint;
+            }
 
             RefreshActionControls();
             RefreshSaleActions();
@@ -1134,6 +1277,7 @@ namespace MixMaster.UI
         private void OpenBulkMenu()
         {
             if (manager == null) return;
+            HideDetail();
             if (bulkPanel == null)
                 bulkPanel = ProgressionPanelUI.Create(
                     SafeAreaLayout.ContentRoot(transform), "EquipmentBulkActions");
@@ -1200,10 +1344,9 @@ namespace MixMaster.UI
                     bool saved = FindFirstObjectByType<SaveManager>()?.SaveGame() == true;
                     if (!saved)
                         Debug.LogWarning("[EquipmentSale] 売却結果を保存できませんでした。", this);
-                    if (inspectedId == id) inspectedId = null;
-                    if (detailText != null)
-                        detailText.text = "売却しました: " + earned.ToString("N0") + " G" +
-                            (!saved ? "\nセーブに失敗しました。保存状況を確認してください。" : "");
+                    if (inspectedId == id) HideDetail();
+                    SetNotice("売却しました: " + earned.ToString("N0") + " G" +
+                        (!saved ? "\nセーブに失敗しました。保存状況を確認してください。" : ""));
                     RefreshActionControls();
                 });
         }
@@ -1259,7 +1402,7 @@ namespace MixMaster.UI
             bar.anchorMin = new Vector2(0f, 0f);
             bar.anchorMax = new Vector2(1f, 0f);
             bar.pivot = new Vector2(0.5f, 0f);
-            bar.anchoredPosition = new Vector2(0f, 275f + ExpandedDetailSpace);
+            bar.anchoredPosition = new Vector2(0f, 12f);
             bar.sizeDelta = new Vector2(0f, 87f);
 
             var buttonSize = new Vector2(277.5f, 81f);
@@ -1286,14 +1429,239 @@ namespace MixMaster.UI
 
             previousPageButton.onClick.AddListener(PreviousPage);
             nextPageButton.onClick.AddListener(NextPage);
+            StyleButton(previousPageButton);
+            StyleButton(nextPageButton);
+            StyleBody(pageText, ControlFontSize);
+            pageText.alignment = TextAlignmentOptions.Center;
+            TopBand((RectTransform)previousPageButton.transform, 0f, .26f, 3f, 81f, 24f, 4f);
+            TopBand((RectTransform)nextPageButton.transform, .74f, 1f, 3f, 81f, 4f, 24f);
+            TopBand(pageText.rectTransform, .26f, .74f, 3f, 81f, 6f, 6f);
+        }
+
+        private void LateUpdate()
+        {
+            if (!layoutReady) return;
+            float width = LogicalWidth();
+            if (Mathf.Abs(lastLogicalWidth - width) < 1f) return;
+            LayoutInventoryChrome();
+            // Rebind the current page after a real width change, preserving
+            // its visible anchor; all text-driven row heights may change.
+            Rebuild();
+        }
+
+        private void LayoutInventoryChrome()
+        {
+            Transform host = SafeAreaLayout.ContentRoot(transform);
+            float width = LogicalWidth();
+            lastLogicalWidth = width;
+            var title = host.Find("Title")?.GetComponent<TMP_Text>();
+            if (title != null)
+            {
+                StyleBody(title, 42f);
+                title.alignment = TextAlignmentOptions.MidlineLeft;
+                TopBand(title.rectTransform, 0f, .78f, 14f, 70f, 26f, 8f);
+            }
+            if (closeButton != null)
+            {
+                StyleButton(closeButton);
+                TopBand((RectTransform)closeButton.transform, .78f, 1f, 14f, 70f, 5f, 24f);
+            }
+            if (countText != null)
+            {
+                StyleBody(countText, ControlFontSize);
+                TopBand(countText.rectTransform, 0f, .48f, 90f, 110f, 26f, 8f);
+            }
+            if (ownerHeading != null)
+                TopBand(ownerHeading.rectTransform, .48f, 1f, 90f, 110f, 8f, 24f);
+
+            Transform filters = host.Find("FilterControls");
+            float filterHeight = 0f;
+            if (filters is RectTransform filterRect && sortDropdown != null &&
+                statFilter != null && rarityFilter != null)
+            {
+                float colWidth = (width / 3f) - 24f;
+                float sortHeight = PrepareDropdown(sortDropdown, colWidth);
+                float statHeight = PrepareDropdown(statFilter, colWidth);
+                float rarityHeight = PrepareDropdown(rarityFilter, colWidth);
+                float dropdownHeight = Mathf.Max(sortHeight, Mathf.Max(statHeight, rarityHeight));
+                string[] hints = { "SortHint", "StatHint", "RarityHint" };
+                TMP_Dropdown[] selectors = { sortDropdown, statFilter, rarityFilter };
+                for (int i = 0; i < selectors.Length; i++)
+                {
+                    float left = i / 3f, right = (i + 1) / 3f;
+                    var hint = filters.Find(hints[i])?.GetComponent<TMP_Text>();
+                    if (hint != null)
+                    {
+                        StyleBody(hint, 28f);
+                        hint.alignment = TextAlignmentOptions.MidlineLeft;
+                        TopBand(hint.rectTransform, left, right, 0f, 42f, 12f, 12f);
+                    }
+                    TopBand((RectTransform)selectors[i].transform, left, right, 42f,
+                        dropdownHeight, 12f, 12f);
+                }
+                Button[] buttons = { autoSellSettingsButton, bulkSellButton, directionButton, unequipAllButton };
+                float rowWidth = width / 4f - 24f;
+                float buttonHeight = 72f;
+                foreach (Button button in buttons)
+                {
+                    if (button == null) continue;
+                    StyleButton(button);
+                    buttonHeight = Mathf.Max(buttonHeight,
+                        Measure(button.GetComponentInChildren<TMP_Text>(true), rowWidth - 24f, 0f) + 20f);
+                }
+                // Reserve a two-line caption even when today's selection count
+                // is short. A later large bulk count cannot overlap the list.
+                buttonHeight = Mathf.Max(buttonHeight, 96f);
+                for (int i = 0; i < buttons.Length; i++)
+                    if (buttons[i] != null)
+                        TopBand((RectTransform)buttons[i].transform, i / 4f, (i + 1) / 4f,
+                            54f + dropdownHeight, buttonHeight, 12f, 12f);
+                filterHeight = 54f + dropdownHeight + buttonHeight + 8f;
+                TopBand(filterRect, 0f, 1f, 205f, filterHeight, 0f, 0f);
+            }
+            else if (unequipAllButton != null)
+            {
+                TopBand((RectTransform)unequipAllButton.transform, 0f, 1f, 205f, 76f, 20f, 20f);
+                filterHeight = 84f;
+            }
+            float hintTop = 205f + filterHeight;
+            if (listStatus != null)
+                TopBand(listStatus.rectTransform, 0f, 1f, hintTop, 78f, 26f, 26f);
             ScrollRect scroll = contentRoot != null
                 ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
             if (scroll != null)
             {
                 RectTransform rect = scroll.GetComponent<RectTransform>();
-                rect.offsetMin = new Vector2(rect.offsetMin.x,
-                    Mathf.Max(rect.offsetMin.y, 382f + ExpandedDetailSpace));
+                // Replace both old inline action/detail reservations. Only the
+                // fixed paging bar remains below the full-height list now.
+                rect.offsetMax = new Vector2(rect.offsetMax.x, -hintTop - 82f);
+                rect.offsetMin = new Vector2(rect.offsetMin.x, ListBottom);
             }
+        }
+
+        private static float PrepareDropdown(TMP_Dropdown dropdown, float width)
+        {
+            float height = 78f;
+            if (dropdown.captionText != null)
+            {
+                StyleBody(dropdown.captionText, ControlFontSize);
+                dropdown.captionText.alignment = TextAlignmentOptions.MidlineLeft;
+                RectTransform rect = dropdown.captionText.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = new Vector2(12f, 6f);
+                rect.offsetMax = new Vector2(-12f, -6f);
+                foreach (TMP_Dropdown.OptionData option in dropdown.options)
+                    height = Mathf.Max(height, Mathf.Ceil(dropdown.captionText.GetPreferredValues(
+                        option.text ?? "", Mathf.Max(1f, width - 24f), 0f).y) + 18f);
+            }
+            if (dropdown.itemText != null)
+            {
+                StyleBody(dropdown.itemText, ControlFontSize);
+                dropdown.itemText.alignment = TextAlignmentOptions.MidlineLeft;
+                RectTransform rect = dropdown.itemText.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = new Vector2(12f, 6f);
+                rect.offsetMax = new Vector2(-12f, -6f);
+                Toggle item = dropdown.itemText.GetComponentInParent<Toggle>(true);
+                if (item != null)
+                {
+                    RectTransform rt = (RectTransform)item.transform;
+                    rt.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+                }
+            }
+            if (dropdown.template != null)
+            {
+                dropdown.template.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
+                    Mathf.Min(height * 5f, 420f));
+                ScrollViewLayout.Prepare(dropdown.template.GetComponent<ScrollRect>());
+            }
+            return height;
+        }
+
+        private float RowHeight(int index)
+        {
+            LayoutElement element = activeRows[index].GetComponent<LayoutElement>();
+            return element != null ? Mathf.Max(1f, element.preferredHeight) : 140f;
+        }
+
+        private ListAnchor CaptureListAnchor()
+        {
+            if (contentRoot == null || activeRows.Count == 0) return null;
+            int start = renderedPageIndex * PageSize;
+            int count = Mathf.Min(activeRows.Count, Mathf.Max(0, filteredIds.Count - start));
+            if (count == 0) return null;
+            var group = contentRoot.GetComponent<VerticalLayoutGroup>();
+            float top = group != null ? group.padding.top : 8f;
+            float spacing = group != null ? group.spacing : 8f;
+            float scrollY = Mathf.Max(0f, contentRoot.anchoredPosition.y);
+            var anchor = new ListAnchor();
+            for (int i = 0; i < count; i++) anchor.ids.Add(filteredIds[start + i]);
+            for (int i = 0; i < count; i++)
+            {
+                float rowHeight = RowHeight(i);
+                if (scrollY < top + rowHeight + spacing || i == count - 1)
+                {
+                    anchor.first = i;
+                    anchor.offset = scrollY - top;
+                    break;
+                }
+                top += rowHeight + spacing;
+            }
+            return anchor;
+        }
+
+        private void RestoreListAnchor(ListAnchor anchor)
+        {
+            ScrollRect scroll = contentRoot.GetComponentInParent<ScrollRect>();
+            if (scroll == null) return;
+            int start = pageIndex * PageSize;
+            int count = Mathf.Min(activeRows.Count, Mathf.Max(0, filteredIds.Count - start));
+            scroll.StopMovement();
+            if (anchor == null || count == 0)
+            {
+                contentRoot.anchoredPosition = new Vector2(contentRoot.anchoredPosition.x, 0f);
+                return;
+            }
+
+            // Keep the page. If sorting/protection/sale removed the exact
+            // visible row, prefer the nearest surviving neighbour on that page.
+            int index = Mathf.Clamp(anchor.first, 0, count - 1);
+            bool found = false;
+            for (int distance = 0; distance < anchor.ids.Count && !found; distance++)
+            {
+                int nearest = anchor.first + distance;
+                if (nearest < anchor.ids.Count)
+                {
+                    int absolute = filteredIds.IndexOf(anchor.ids[nearest], start, count);
+                    if (absolute >= 0) { index = absolute - start; found = true; }
+                }
+                nearest = anchor.first - distance;
+                if (!found && distance > 0 && nearest >= 0)
+                {
+                    int absolute = filteredIds.IndexOf(anchor.ids[nearest], start, count);
+                    if (absolute >= 0) { index = absolute - start; found = true; }
+                }
+            }
+            var group = contentRoot.GetComponent<VerticalLayoutGroup>();
+            float top = group != null ? group.padding.top : 8f;
+            float bottom = group != null ? group.padding.bottom : 12f;
+            float spacing = group != null ? group.spacing : 8f;
+            float position = top;
+            float total = top + bottom + Mathf.Max(0, count - 1) * spacing;
+            for (int i = 0; i < count; i++)
+            {
+                float height = RowHeight(i);
+                total += height;
+                if (i < index) position += height + spacing;
+            }
+            position += Mathf.Clamp(anchor.offset, -top, RowHeight(index) - 1f);
+            float viewportHeight = scroll.viewport != null
+                ? scroll.viewport.rect.height : ((RectTransform)scroll.transform).rect.height;
+            float max = Mathf.Max(0f, total - viewportHeight);
+            contentRoot.anchoredPosition = new Vector2(contentRoot.anchoredPosition.x,
+                Mathf.Clamp(position, 0f, max));
         }
 
         private void RefreshPageControls()
@@ -1380,6 +1748,7 @@ namespace MixMaster.UI
                 if (directionLabel != null)
                     directionLabel.text = ascending ? "昇順" : "降順";
                 pageIndex = 0;
+                resetScrollNextRebuild = true;
                 Rebuild();
             });
         }
