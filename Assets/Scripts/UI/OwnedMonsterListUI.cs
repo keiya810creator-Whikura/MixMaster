@@ -40,6 +40,7 @@ namespace MixMaster.UI
         private const int PageSize = 30;
         public const string FarmHoldHintText = "長押しでファーム登録・解除";
         internal static int StageSortIndex => InventoryStatFilter.Labels.Length + 3;
+        internal static int TotalIvSortIndex => StageSortIndex + 1;
         private readonly List<OwnedMonsterEntryUI> entries =
             new List<OwnedMonsterEntryUI>(PageSize);
         private readonly List<int> filteredIndices = new List<int>();
@@ -72,6 +73,10 @@ namespace MixMaster.UI
         private readonly bool[] quickFilters = new bool[3];
         private int minimumPerfectIv = MaxIvFilterPicker.DefaultMinimum;
         private MaxIvFilterPicker perfectIvPicker;
+        private InventoryNumericPicker numericPicker;
+        private InventoryNumericCondition numericCondition;
+        private int customRankPercent = 25;
+        private Button numericFilterButton, rankPercentButton;
         private string farmStatusMessage, emptyListMessage;
         private readonly HashSet<string> bulkSelected = new HashSet<string>(StringComparer.Ordinal);
         private ProgressionPanelUI bulkPanel;
@@ -79,6 +84,8 @@ namespace MixMaster.UI
         private PartyFormationBarUI partyFormationBar;
         private float chromeWidth = -1f;
         private bool chromeDirty = true;
+        private InventoryScrollDragTracker scrollDrag;
+        private bool acquisitionPending;
         private struct ListAnchor
         {
             public string Id;
@@ -149,6 +156,10 @@ namespace MixMaster.UI
             EnsureQuickControls();
             partyFormationBar = GetComponentInChildren<PartyFormationBarUI>(true);
             EnsureDisplayToggleHitArea();
+            var scroll = contentRoot != null ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
+            if (scroll != null)
+                scrollDrag = scroll.GetComponent<InventoryScrollDragTracker>() ??
+                    scroll.gameObject.AddComponent<InventoryScrollDragTracker>();
             LayoutInventoryChrome();
             if (previousPageButton != null)
                 previousPageButton.onClick.AddListener(PreviousPage);
@@ -230,8 +241,9 @@ namespace MixMaster.UI
 
         public void Rebuild() => Rebuild(true);
 
-        private void Rebuild(bool preserveAnchor)
+        private void Rebuild(bool preserveAnchor, bool passiveAcquisition = false)
         {
+            acquisitionPending = false;
             ListAnchor anchor = preserveAnchor ? CaptureListAnchor() : default;
             CacheReferences();
             filteredIndices.Clear();
@@ -258,7 +270,8 @@ namespace MixMaster.UI
                     MatchesMonsterFilter(filterValue, record) &&
                     (!quickFilters[0] || record.isFavorite) &&
                     (!quickFilters[1] || MonsterNameBadge.CountMax(record.individualValues) >= minimumPerfectIv) &&
-                    (!quickFilters[2] || record.isLocked))
+                    (!quickFilters[2] || record.isLocked) &&
+                    InventoryNumericMetrics.MatchesMonster(numericCondition, record, GetCachedStats))
                     filteredIndices.Add(i);
             }
 
@@ -280,9 +293,8 @@ namespace MixMaster.UI
                     if (bottom) scores.Sort();
                     else scores.Sort((x, y) => y.CompareTo(x));
                     int quartile = bottom ? thresholdValue - 3 : thresholdValue + 1;
-                    float fraction = quartile * 0.25f;
-                    int cutoff = Mathf.Clamp(
-                        Mathf.CeilToInt(scores.Count * fraction) - 1,
+                    int percent = quartile == 1 ? customRankPercent : quartile * 25;
+                    int cutoff = Mathf.Clamp((int)(((long)scores.Count * percent + 99L) / 100L) - 1,
                         0, scores.Count - 1);
                     double boundary = scores[cutoff];
                     filteredIndices.RemoveAll(index => bottom
@@ -314,6 +326,9 @@ namespace MixMaster.UI
                     cmp = owned[b].isFavorite.CompareTo(owned[a].isFavorite);
                 else if (sortValue == InventoryStatFilter.Labels.Length + 2)
                     cmp = owned[b].isLocked.CompareTo(owned[a].isLocked);
+                else if (sortValue == TotalIvSortIndex)
+                    cmp = InventoryNumericMetrics.TotalIv(owned[b].individualValues).CompareTo(
+                        InventoryNumericMetrics.TotalIv(owned[a].individualValues));
                 else
                 {
                     InventoryStat stat = (InventoryStat)(sortValue - 1);
@@ -329,7 +344,34 @@ namespace MixMaster.UI
             pageIndex = Mathf.Clamp(pageIndex, 0, pages - 1);
             int anchorIndex = preserveAnchor ? ResolveListAnchor(anchor, owned) : -1;
             if (anchorIndex >= 0) pageIndex = anchorIndex / PageSize;
-            RenderPage(anchorIndex >= 0 ? anchorIndex % PageSize : -1, anchor.Offset);
+            // If the captured monster was excluded by the active filters (or
+            // auto-sold), the visible page has not changed. Keep existing
+            // row bindings and scroll inertia exactly as they are.
+            if (passiveAcquisition && CurrentPageUnchanged(owned))
+            {
+                RefreshCount(filteredIndices.Count);
+                RefreshPageControls();
+                RefreshBulkSaleButton();
+                return;
+            }
+            RenderPage(anchorIndex >= 0 ? anchorIndex % PageSize : -1, anchor.Offset,
+                settleLayout: passiveAcquisition);
+        }
+
+        private bool CurrentPageUnchanged(IReadOnlyList<OwnedMonsterRecord> owned)
+        {
+            int start = pageIndex * PageSize;
+            int visible = Mathf.Min(PageSize, Mathf.Max(0, filteredIndices.Count - start));
+            if (entries.Count < visible) return false;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var row = entries[i];
+                bool active = row != null && row.gameObject.activeSelf;
+                if (active != (i < visible)) return false;
+                if (active && row.Record?.uniqueId != owned[filteredIndices[start + i]]?.uniqueId)
+                    return false;
+            }
+            return true;
         }
 
         internal static int[] GetStageSortKeys(IReadOnlyList<OwnedMonsterRecord> owned,
@@ -382,7 +424,7 @@ namespace MixMaster.UI
             return stats;
         }
 
-        private void RenderPage(int anchorRow = -1, float anchorOffset = 0f)
+        private void RenderPage(int anchorRow = -1, float anchorOffset = 0f, bool settleLayout = false)
         {
             if (monsterManager == null || entryPrefab == null || contentRoot == null)
                 return;
@@ -427,6 +469,9 @@ namespace MixMaster.UI
             RefreshCount(filteredIndices.Count);
             RefreshPageControls();
             RefreshBulkSaleButton();
+            // Resolve the newly bound row sizes before restoring the anchor
+            // so ScrollRect's next update cannot clamp against stale bounds.
+            if (settleLayout) LayoutRebuilder.ForceRebuildLayoutImmediate(contentRoot);
             RestoreListScroll(anchorRow, anchorOffset);
         }
 
@@ -588,10 +633,12 @@ namespace MixMaster.UI
 
         private void HandlePanelClosed()
         {
+            acquisitionPending = false;
             bulkSelecting = false;
             bulkSelected.Clear();
             quickControls?.Close();
             perfectIvPicker?.Hide();
+            numericPicker?.Hide();
             quickControls?.RefreshBulk(false, 0, "体");
             if (bulkPanel != null) bulkPanel.Close();
             if (detailPanel != null)
@@ -669,7 +716,7 @@ namespace MixMaster.UI
                 HandleMonsterExperienceChanged;
             monsterManager.MonsterLeveledUp += HandleMonsterLevelChanged;
             monsterManager.MonsterIntimacyLeveledUp += HandleMonsterLevelChanged;
-            monsterManager.PartyChanged += RefreshAll;
+            monsterManager.PartyChanged += HandlePartyChanged;
 
             subscribed = true;
         }
@@ -698,7 +745,7 @@ namespace MixMaster.UI
                 HandleMonsterExperienceChanged;
             monsterManager.MonsterLeveledUp -= HandleMonsterLevelChanged;
             monsterManager.MonsterIntimacyLeveledUp -= HandleMonsterLevelChanged;
-            monsterManager.PartyChanged -= RefreshAll;
+            monsterManager.PartyChanged -= HandlePartyChanged;
 
             subscribed = false;
         }
@@ -788,7 +835,15 @@ namespace MixMaster.UI
         private void HandleMonsterObtained(
             OwnedMonsterRecord record)
         {
-            Rebuild();
+            // A capture while a finger is dragging should never rebind the
+            // touched row or reset ScrollRect's drag baseline. The manager
+            // appends captures, so existing filtered indices remain valid.
+            if (scrollDrag != null && scrollDrag.IsDragging)
+            {
+                acquisitionPending = true;
+                return;
+            }
+            Rebuild(true, passiveAcquisition: true);
         }
 
         private void RefreshFarmMarks()
@@ -809,7 +864,8 @@ namespace MixMaster.UI
             if (detailPanel != null && detailPanel.SelectedRecord != null &&
                 detailPanel.SelectedRecord.uniqueId == uniqueId)
                 detailPanel.Hide();
-            Rebuild();
+            // Auto-sale also reports a sale for a monster never displayed.
+            Rebuild(true, passiveAcquisition: true);
         }
 
         private void HandleMonstersBulkSold()
@@ -833,6 +889,17 @@ namespace MixMaster.UI
             Rebuild();
         }
 
+        private void HandlePartyChanged()
+        {
+            statCache.Clear();
+            // Actual stats can depend on field-party bonuses.
+            if (numericCondition.Active || (sortDropdown != null && sortDropdown.value != 0) ||
+                (statFilterDropdown != null && statFilterDropdown.value > 0 &&
+                 statFilterDropdown.value < InventoryStatFilter.Labels.Length))
+                Rebuild();
+            else RefreshAll();
+        }
+
         private void HandleMonsterLevelChanged(OwnedMonsterRecord record)
         {
             if (record != null) statCache.Remove(record.uniqueId);
@@ -840,9 +907,9 @@ namespace MixMaster.UI
             if ((sortDropdown != null && sortDropdown.value != 0) ||
                 (filter > 0 && filter < InventoryStatFilter.Labels.Length) ||
                 filter == MonsterFilterOptions.Length - 2 ||
-                filter == MonsterFilterOptions.Length - 1)
-                Rebuild();
-            else RefreshAll();
+                filter == MonsterFilterOptions.Length - 1 || numericCondition.Active)
+                Rebuild(true, passiveAcquisition: true);
+            HandleMonsterExperienceChanged(record);
         }
 
         private void HandleMonsterExperienceChanged(OwnedMonsterRecord record)
@@ -855,7 +922,7 @@ namespace MixMaster.UI
             for (int i = 0; i < entries.Count; i++)
             {
                 OwnedMonsterEntryUI entry = entries[i];
-                if (entry == null || entry.Record == null ||
+                if (entry == null || !entry.gameObject.activeSelf || entry.Record == null ||
                     entry.Record.uniqueId != record.uniqueId)
                     continue;
 
@@ -1010,6 +1077,10 @@ namespace MixMaster.UI
             }
             if (farmHoldHint != null) farmHoldHint.text = FarmHoldHintText;
             EnsureSortOptions(sortDropdown);
+            // Keep the shared breeding selector's indices stable; the total
+            // IV sort is added only to this inventory.
+            sortDropdown.options.Add(new TMP_Dropdown.OptionData("個体値合計"));
+            sortDropdown.RefreshShownValue();
             if (thresholdDropdown.options.Count != ThresholdOptions.Length)
             {
                 int selected = thresholdDropdown.value;
@@ -1017,6 +1088,7 @@ namespace MixMaster.UI
                 thresholdDropdown.AddOptions(new List<string>(ThresholdOptions));
                 thresholdDropdown.SetValueWithoutNotify(Mathf.Clamp(selected, 0, ThresholdOptions.Length - 1));
             }
+            RefreshRankLabels();
             if (thresholdDropdown.template != null &&
                 thresholdDropdown.template.TryGetComponent(out ScrollRect thresholdScroll))
                 thresholdScroll.vertical = true;
@@ -1141,6 +1213,25 @@ namespace MixMaster.UI
                 sortDirectionButton, ResetFilters, new[] { "売却", "ファーム", "他の操作", "終了" },
                 new Action[] { () => { EnsureBulkPanel(); PreviewSelectedSale(); }, OpenFarmBulkMenu, OpenBulkMenu, EndBulkSelection },
                 new[] { true, true, false, false });
+            numericPicker = new InventoryNumericPicker(SafeAreaLayout.ContentRoot(transform), "Monster", InventoryNumericMetrics.MonsterLabels);
+            numericFilterButton = quickControls.AddAdvancedButton("MonsterNumericCondition", "数値条件なし", () =>
+                numericPicker.ShowCondition(numericCondition,
+                    "レベルや実際のステータス（％系は画面表示と同じ単位）、個体値合計で絞り込みます。個体値表示中でも実ステータスを判定します。",
+                    value =>
+                    {
+                        numericCondition = value;
+                        RefreshNumericControls();
+                        RequestFirstPage();
+                    }));
+            rankPercentButton = quickControls.AddAdvancedButton("MonsterRankPercent", "順位割合を変更", () =>
+                numericPicker.ShowPercent(customRankPercent, value =>
+                {
+                    customRankPercent = value;
+                    RefreshRankLabels();
+                    RefreshNumericControls();
+                    RequestFirstPage();
+                }));
+            RefreshNumericControls();
             perfectIvPicker = new MaxIvFilterPicker(SafeAreaLayout.ContentRoot(transform), "MonsterPerfectIv");
             quickControls.AttachLongPress(1, () =>
                 perfectIvPicker.Show(minimumPerfectIv, value =>
@@ -1153,12 +1244,32 @@ namespace MixMaster.UI
             RefreshQuickChips();
         }
 
+        private void RefreshRankLabels()
+        {
+            if (thresholdDropdown == null || thresholdDropdown.options.Count < ThresholdOptions.Length) return;
+            thresholdDropdown.options[0].text = $"上位{customRankPercent}%";
+            thresholdDropdown.options[4].text = $"下位{customRankPercent}%";
+            thresholdDropdown.RefreshShownValue();
+        }
+
+        private void RefreshNumericControls()
+        {
+            if (numericFilterButton != null)
+                numericFilterButton.GetComponentInChildren<TMP_Text>(true).text =
+                    numericCondition.Caption(InventoryNumericMetrics.MonsterLabels) + "（変更）";
+            if (rankPercentButton != null)
+                rankPercentButton.GetComponentInChildren<TMP_Text>(true).text =
+                    $"上位・下位の割合 {customRankPercent}%（変更）";
+            quickControls?.RefreshAdvancedLayout();
+        }
+
         private void RefreshQuickChips()
         {
             if (quickControls == null) return;
             quickControls.SetChipCaption(1, MaxIvFilterPicker.Caption(minimumPerfectIv));
             quickControls.RefreshChips(quickFilters,
-                statFilterDropdown != null && statFilterDropdown.value != 0 ? 1 : 0);
+                (statFilterDropdown != null && statFilterDropdown.value != 0 ? 1 : 0) +
+                (numericCondition.Active ? 1 : 0));
         }
 
         private void ToggleQuickFilter(int index)
@@ -1171,6 +1282,10 @@ namespace MixMaster.UI
         private void ResetFilters()
         {
             Array.Clear(quickFilters, 0, quickFilters.Length);
+            numericCondition = default;
+            customRankPercent = 25;
+            RefreshRankLabels();
+            RefreshNumericControls();
             statFilterDropdown.SetValueWithoutNotify(0);
             thresholdDropdown.SetValueWithoutNotify(0);
             thresholdDropdown.interactable = false;
@@ -1395,13 +1510,25 @@ namespace MixMaster.UI
         private void LateUpdate()
         {
             if (panelRoot == null || !panelRoot.activeInHierarchy) return;
+            if (acquisitionPending && (scrollDrag == null || !scrollDrag.IsDragging))
+                Rebuild(true, passiveAcquisition: true);
             var root = SafeAreaLayout.ContentRoot(transform) as RectTransform;
             float w = MonsterInventoryLayout.Width(root);
             if (chromeDirty || Mathf.Abs(w - chromeWidth) > .5f)
             {
                 ListAnchor anchor = CaptureListAnchor();
+                var scroll = contentRoot != null ? contentRoot.GetComponentInParent<ScrollRect>(true) : null;
+                var rect = scroll != null ? scroll.transform as RectTransform : null;
+                Vector2 oldMin = rect != null ? rect.offsetMin : Vector2.zero;
+                Vector2 oldMax = rect != null ? rect.offsetMax : Vector2.zero;
+                Vector2 oldSize = rect != null ? rect.rect.size : Vector2.zero;
+                bool widthChanged = Mathf.Abs(w - chromeWidth) > .5f;
                 LayoutInventoryChrome();
-                if (anchor.Valid) RestoreListScroll(anchor.Row, anchor.Offset);
+                // Count/page labels often change on capture without altering
+                // the viewport. Do not stop an otherwise unaffected scroll.
+                if (anchor.Valid && (widthChanged || rect != null &&
+                    (rect.offsetMin != oldMin || rect.offsetMax != oldMax || rect.rect.size != oldSize)))
+                    RestoreListScroll(anchor.Row, anchor.Offset);
             }
         }
 
@@ -1536,7 +1663,7 @@ namespace MixMaster.UI
         {
             if (sortDropdown != null)
                 sortDropdown.SetValueWithoutNotify(
-                    Mathf.Clamp(index, 0, SortOptions.Length - 1));
+                    Mathf.Clamp(index, 0, sortDropdown.options.Count - 1));
             RequestFirstPage();
         }
 
