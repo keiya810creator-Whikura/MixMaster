@@ -47,6 +47,21 @@ namespace MixMaster.World
         internal long ReadyUtcTicks => readyUtcTicks;
         internal long EggReadyUtcTicks => eggReadyUtcTicks;
 
+        // The minimap already knows the displayed field. Expose only this
+        // manager's live instances for that exact root; no scene scan or
+        // separate collectible registration is needed.
+        internal void GetMinimapCollectibles(TilemapMapRoot displayedField,
+            out MapBuildingAccess chest, out MapBuildingAccess egg)
+        {
+            chest = null;
+            egg = null;
+            if (!CanPlaceOrOpen || !IsMatchingField(displayedField)) return;
+            if (activeMap == displayedField && activeChest != null && activeChest.isActiveAndEnabled)
+                chest = activeChest;
+            if (eggMap == displayedField && activeEgg != null && activeEgg.isActiveAndEnabled)
+                egg = activeEgg;
+        }
+
         private void Awake()
         {
             save = GetComponent<SaveManager>();

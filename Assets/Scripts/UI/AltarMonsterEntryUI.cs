@@ -147,8 +147,17 @@ namespace MixMaster.UI
             var handle = FacilityAccordionCard.Rect(handleArea, "Handle");
             handle.anchorMin = handle.anchorMax = new Vector2(.5f, .5f);
             handle.sizeDelta = new Vector2(52f, 64f);
-            Image handleImage = handle.gameObject.AddComponent<Image>();
+            // Keep the full 52 x 64 drag rectangle and the 76-high tappable
+            // row. Only the visible thumb is reduced, so touch precision and
+            // the slider's endpoints do not change.
+            var handleVisual = FacilityAccordionCard.Rect(handle, "Visual");
+            handleVisual.anchorMin = handleVisual.anchorMax = new Vector2(.5f, .5f);
+            handleVisual.pivot = new Vector2(.5f, .5f);
+            handleVisual.anchoredPosition = Vector2.zero;
+            handleVisual.sizeDelta = new Vector2(28f, 36f);
+            Image handleImage = handleVisual.gameObject.AddComponent<Image>();
             handleImage.color = new Color(.85f, .93f, .98f);
+            handleImage.raycastTarget = false;
             respawnSlider.handleRect = handle;
             respawnSlider.targetGraphic = handleImage;
             respawnSlider.onValueChanged.AddListener(_ => RefreshRespawnLabel());

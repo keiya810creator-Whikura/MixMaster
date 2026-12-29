@@ -22,6 +22,9 @@ namespace MixMaster.UI
         [SerializeField] private Color altarColor = new Color(0.3f, 1f, 0.45f);
         [SerializeField] private Color dungeonColor = new Color(0.25f, 0.6f, 1f);
         [SerializeField] private Color playerColor = Color.white;
+        [SerializeField] private Color chestColor = new Color(1f, 0.55f, 0.18f);
+        [SerializeField] private Color eggColor = new Color(1f, 0.48f, 0.82f);
+        [SerializeField, Min(2f)] private float collectiblePointSize = 18f;
         [SerializeField, Min(2f)] private float pointSize = 10f;
         [SerializeField, Min(2f)] private float playerPointSize = 14f;
         [SerializeField, Min(0f)] private float padding = 12f;
@@ -41,6 +44,9 @@ namespace MixMaster.UI
         private readonly List<Point> points = new List<Point>();
         private PlayerController player;
         private MapManager maps;
+        private FieldTreasureManager collectibles;
+        private MinimapDotGraphic chestPoint;
+        private MinimapDotGraphic eggPoint;
         private TilemapMapRoot field;
         private DungeonMapGenerator dungeon;
         private Rect worldBounds;
@@ -73,6 +79,7 @@ namespace MixMaster.UI
             SceneManager.sceneLoaded -= OnSceneLoaded;
             if (maps != null && subscribed) maps.MapChanged -= OnMapChanged;
             subscribed = false;
+            HideCollectiblePoints();
         }
 
         private void OnDestroy()
@@ -90,13 +97,29 @@ namespace MixMaster.UI
         public void SetVisible(bool visible)
         {
             if (mapPanel == null) return;
+            HideCollectiblePoints();
             mapPanel.SetActive(visible);
             if (visibilityToggle != null) visibilityToggle.SetIsOnWithoutNotify(visible);
             nextDiscovery = nextPosition = 0f;
         }
 
-        private void OnMapChanged(string _) => nextDiscovery = 0f;
-        private void OnSceneLoaded(Scene _, LoadSceneMode __) => nextDiscovery = 0f;
+        private void OnMapChanged(string _) => InvalidateMap();
+        private void OnSceneLoaded(Scene _, LoadSceneMode __) => InvalidateMap();
+
+        private void InvalidateMap()
+        {
+            // Hide old-map collectibles synchronously, before the next
+            // discovery/position pass (including same-scene transitions).
+            field = null;
+            nextDiscovery = nextPosition = 0f;
+            HideCollectiblePoints();
+        }
+
+        private void HideCollectiblePoints()
+        {
+            if (chestPoint != null) chestPoint.gameObject.SetActive(false);
+            if (eggPoint != null) eggPoint.gameObject.SetActive(false);
+        }
 
         private void LateUpdate()
         {
@@ -120,6 +143,8 @@ namespace MixMaster.UI
                 maps = FindFirstObjectByType<MapManager>();
                 subscribed = false;
             }
+            if (maps != null && collectibles == null)
+                collectibles = maps.GetComponent<FieldTreasureManager>();
             if (maps != null && !subscribed)
             {
                 maps.MapChanged += OnMapChanged;
@@ -220,6 +245,48 @@ namespace MixMaster.UI
                 Vector3 position = point.fixedPoint ? point.fixedPosition : point.target.position;
                 point.dot.rectTransform.anchoredPosition = Project(position, worldBounds, size, padding);
             }
+
+            // Resolve these two dynamic points on the existing 20 Hz
+            // position pass rather than the once-per-second scene scan.
+            // The manager provides only current-field live instances.
+            MapBuildingAccess chest = null, egg = null;
+            if (hasBounds && field != null && collectibles != null)
+                collectibles.GetMinimapCollectibles(field, out chest, out egg);
+            UpdateCollectiblePoint(ref chestPoint, chest, MinimapMarkerShape.Chest, chestColor, size);
+            UpdateCollectiblePoint(ref eggPoint, egg, MinimapMarkerShape.Egg, eggColor, size);
+        }
+
+        private void UpdateCollectiblePoint(ref MinimapDotGraphic dot, MapBuildingAccess target,
+            MinimapMarkerShape shape, Color color, Vector2 mapSize)
+        {
+            // Never clamp invalid/off-map objects onto the visible map edge.
+            bool visible = target != null && target.isActiveAndEnabled &&
+                worldBounds.Contains(target.transform.position);
+            if (!visible)
+            {
+                if (dot != null && dot.gameObject.activeSelf) dot.gameObject.SetActive(false);
+                return;
+            }
+
+            // Allocate once per kind, then reuse; a closed minimap performs
+            // no discoveries or position passes.
+            if (dot == null)
+            {
+                dot = Instantiate(dotTemplate, mapArea);
+                dot.name = shape == MinimapMarkerShape.Chest ? "FieldChestPoint" : "FieldEggPoint";
+                dot.SetMarkerShape(shape);
+                dot.color = color;
+                dot.raycastTarget = false;
+                RectTransform rect = dot.rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+                rect.sizeDelta = Vector2.one * collectiblePointSize;
+                // Keep the protagonist's white position dot above pickups.
+                rect.SetAsFirstSibling();
+            }
+
+            dot.rectTransform.anchoredPosition =
+                Project(target.transform.position, worldBounds, mapSize, padding);
+            if (!dot.gameObject.activeSelf) dot.gameObject.SetActive(true);
         }
 
         public static Vector2 Project(Vector3 position, Rect bounds, Vector2 size, float margin)
