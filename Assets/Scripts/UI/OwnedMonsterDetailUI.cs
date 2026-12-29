@@ -107,6 +107,8 @@ namespace MixMaster.UI
         private TMP_Text individualDetailText;
         private TMP_Text familySummaryText;
         private bool usingDetailFoldouts;
+        private bool detailFoldoutsInitialized;
+        private bool previousInitialIvsRequest;
 
         public OwnedMonsterRecord SelectedRecord => selectedRecord;
 
@@ -265,7 +267,7 @@ namespace MixMaster.UI
                 gameObject.SetActive(true);
             SubscribeEquipment();
             EnsureBottomSheet();
-            ResetDetailFoldouts(showIvsInitially);
+            RestoreDetailFoldouts(showIvsInitially);
 
             if (individualValuesToggle != null)
             {
@@ -462,11 +464,23 @@ namespace MixMaster.UI
                     : new Color(.16f, .25f, .33f, 1f);
         }
 
-        private void ResetDetailFoldouts(bool expandIvs)
+        private void RestoreDetailFoldouts(bool expandIvs)
         {
             if (!usingDetailFoldouts) return;
+
+            // A reused detail panel remembers the player's section choices,
+            // including explicitly closed sections, when moving between items
+            // or closing/reopening the panel. The inventory's IV-view request
+            // only opens the IV card on first use or when explicitly switched
+            // from the status view; basic status is always visible.
+            bool revealIvs = expandIvs &&
+                (!detailFoldoutsInitialized || !previousInitialIvsRequest);
             foreach (var foldout in detailFoldouts)
-                SetDetailFoldout(foldout, foldout == ivFoldout && expandIvs);
+                SetDetailFoldout(foldout, foldout.Expanded ||
+                    (foldout == ivFoldout && revealIvs));
+
+            detailFoldoutsInitialized = true;
+            previousInitialIvsRequest = expandIvs;
             sheetLayoutDirty = true;
         }
 

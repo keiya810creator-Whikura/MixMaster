@@ -58,6 +58,12 @@ namespace MixMaster.UI
         private const float ListBottom = 110f;
         private const string ListHint = "装備をタップして詳細・付け替え";
         private InventoryBottomSheet detailSheet;
+        // Keep each section choice for the reused inventory screen rather than
+        // resetting it when closing, changing the selected item or owner.
+        private bool modifiersExpanded = true, descriptionExpanded = true;
+        private TMP_Text sheetModifiers, sheetDescription;
+        private Button modifiersFoldout, descriptionFoldout;
+        private TMP_Text modifiersCaption, descriptionCaption;
         private TMP_Text sheetOwnerHeading;
         private TMP_Text comparisonHint;
         private TMP_Text sheetNotice;
@@ -696,12 +702,12 @@ namespace MixMaster.UI
                 string owner = manager.GetEquippedOwner(record.uniqueId);
                 detailText.richText = true;
                 detailText.text = EquipmentRarityUtility.FormatInventoryName(name, record) +
-                    "\n" + (definition != null
-                        ? InventoryStatFilter.FormatEquipmentModifiers(manager, record) +
-                            "\n" + definition.description
-                        : "装備定義が未登録です。") +
-                    (string.IsNullOrEmpty(owner) ? "" :
-                        "\n装備者: " + GetOwnerDisplayName(owner));
+                    (string.IsNullOrEmpty(owner) ? "" : "\n装備者: " + GetOwnerDisplayName(owner));
+                sheetModifiers.text = definition != null
+                    ? InventoryStatFilter.FormatEquipmentModifiers(manager, record)
+                    : "装備定義が未登録です。";
+                sheetDescription.text = definition != null ? definition.description ?? "" : "";
+                UpdateDetailFoldouts();
             }
             RefreshActionControls();
             RefreshSaleActions();
@@ -756,6 +762,31 @@ namespace MixMaster.UI
             else detailText.transform.SetParent(detailSheet.Content, false);
             StyleBody(detailText, RowFontSize);
             detailText.gameObject.SetActive(true);
+            modifiersFoldout = MakeAction(detailSheet.Content, "EquipmentModifiersFoldout", "");
+            modifiersCaption = modifiersFoldout.GetComponentInChildren<TMP_Text>();
+            modifiersFoldout.onClick.AddListener(() =>
+            {
+                modifiersExpanded = !modifiersExpanded;
+                UpdateDetailFoldouts();
+                if (detailSheet.IsOpen) detailSheet.RefreshHeight(LayoutDetailSheet());
+            });
+            sheetModifiers = InventoryUiFactory.Text(detailSheet.Content, "EquipmentModifiers", "",
+                Vector2.zero, Vector2.zero, RowFontSize);
+            sheetModifiers.richText = true;
+            StyleBody(sheetModifiers, RowFontSize);
+            descriptionFoldout = MakeAction(detailSheet.Content, "EquipmentDescriptionFoldout", "");
+            descriptionCaption = descriptionFoldout.GetComponentInChildren<TMP_Text>();
+            descriptionFoldout.onClick.AddListener(() =>
+            {
+                descriptionExpanded = !descriptionExpanded;
+                UpdateDetailFoldouts();
+                if (detailSheet.IsOpen) detailSheet.RefreshHeight(LayoutDetailSheet());
+            });
+            sheetDescription = InventoryUiFactory.Text(detailSheet.Content, "EquipmentDescription", "",
+                Vector2.zero, Vector2.zero, RowFontSize);
+            sheetDescription.richText = true;
+            StyleBody(sheetDescription, RowFontSize);
+            UpdateDetailFoldouts();
             sheetOwnerHeading = InventoryUiFactory.Text(detailSheet.Content, "SheetOwner", "",
                 Vector2.zero, Vector2.zero, ControlFontSize);
             StyleBody(sheetOwnerHeading, ControlFontSize);
@@ -772,6 +803,17 @@ namespace MixMaster.UI
                 Vector2.zero, Vector2.zero, 30f);
             StyleBody(listStatus, 30f);
             listStatus.color = new Color32(200, 210, 220, 255);
+        }
+
+        private void UpdateDetailFoldouts()
+        {
+            if (modifiersFoldout == null || descriptionFoldout == null) return;
+            modifiersCaption.text = (modifiersExpanded ? "▼ " : "▶ ") + "装備補正・オプション";
+            descriptionCaption.text = (descriptionExpanded ? "▼ " : "▶ ") + "装備説明";
+            sheetModifiers.gameObject.SetActive(modifiersExpanded);
+            bool hasDescription = !string.IsNullOrWhiteSpace(sheetDescription.text);
+            descriptionFoldout.gameObject.SetActive(hasDescription);
+            sheetDescription.gameObject.SetActive(hasDescription && descriptionExpanded);
         }
 
         private static bool IsActive(Component component) =>
@@ -921,6 +963,13 @@ namespace MixMaster.UI
             if (!string.IsNullOrWhiteSpace(sheetNotice.text)) PlaceText(sheetNotice, 36f);
             else TopBand(sheetNotice.rectTransform, 0f, 1f, y, 0f);
             PlaceText(detailText, 48f);
+            PlaceButtons(modifiersFoldout);
+            if (sheetModifiers.gameObject.activeSelf) PlaceText(sheetModifiers, 48f);
+            if (descriptionFoldout.gameObject.activeSelf)
+            {
+                PlaceButtons(descriptionFoldout);
+                if (sheetDescription.gameObject.activeSelf) PlaceText(sheetDescription, 48f);
+            }
             PlaceText(sheetOwnerHeading, 42f);
             PlaceText(comparisonHint, 36f);
             foreach (Button button in equipSlotButtons) PlaceButtons(button);

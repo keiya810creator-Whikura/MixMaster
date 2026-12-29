@@ -30,6 +30,9 @@ namespace MixMaster.UI
         private float holdDeadline;
         private int suppressClickFrame = -1;
         private bool readableLayout;
+        private const float ProtectionMarkSize = 42f;
+        private const float ProtectionMarkGap = 8f;
+        private const float ProtectionMarkInset = 16f;
         private bool layingOut;
         private float lastWidth = -1f;
         private string lastName, lastLevel, lastValues;
@@ -189,6 +192,7 @@ namespace MixMaster.UI
                 InventoryProtectionIcons.Set(transform, false, false,
                     favoriteSprite, lockSprite,
                     new Vector2(20f, -26f), new Vector2(64f, -26f));
+                PositionProtectionMarks();
                 Clear();
                 return;
             }
@@ -197,6 +201,7 @@ namespace MixMaster.UI
                 record.isFavorite, record.isLocked,
                 favoriteSprite, lockSprite,
                 new Vector2(20f, -26f), new Vector2(64f, -26f));
+            PositionProtectionMarks();
 
             MonsterSO monster =
                 catalog != null
@@ -272,7 +277,25 @@ namespace MixMaster.UI
         public void EnableReadableInventoryLayout()
         {
             readableLayout = true;
+            PositionProtectionMarks();
             ReflowReadableLayout();
+        }
+
+        private void PositionProtectionMarks()
+        {
+            // Other screens still use the original compact authored rows.
+            if (!readableLayout) return;
+            PlaceProtectionMark("LockSprite", ProtectionMarkInset);
+            PlaceProtectionMark("FavoriteSprite", ProtectionMarkInset + ProtectionMarkSize + ProtectionMarkGap);
+        }
+
+        private void PlaceProtectionMark(string name, float inset)
+        {
+            if (!(transform.Find(name) is RectTransform mark)) return;
+            mark.anchorMin = mark.anchorMax = new Vector2(1f, 1f);
+            mark.pivot = new Vector2(1f, 1f);
+            mark.anchoredPosition = new Vector2(-inset, -ProtectionMarkInset);
+            mark.sizeDelta = new Vector2(ProtectionMarkSize, ProtectionMarkSize);
         }
 
         private void OnRectTransformDimensionsChange()
@@ -295,8 +318,13 @@ namespace MixMaster.UI
                 const float padding = 16f, iconSize = 150f;
                 if (monsterIcon != null) MonsterInventoryLayout.Place(monsterIcon.rectTransform, padding, padding, iconSize, iconSize);
                 float textX = padding + iconSize + 20f;
-                float textWidth = Mathf.Max(100f, width - textX - padding);
-                float y = padding;
+                float textWidth = Mathf.Max(1f, width - textX - padding);
+                // Reserve a corner lane for both markers, whether or not they
+                // are enabled. A very narrow layout uses an extra line instead.
+                float badgeLane = 2f * ProtectionMarkSize + ProtectionMarkGap + 12f;
+                bool separateLine = textWidth - badgeLane < 140f;
+                float y = padding + (separateLine ? ProtectionMarkSize + ProtectionMarkGap : 0f);
+                if (!separateLine) textWidth -= badgeLane;
                 y += MonsterInventoryLayout.Text(monsterNameText, textX, y, textWidth, 36f) + 8f;
                 y += MonsterInventoryLayout.Text(levelText, textX, y, textWidth, 34f);
                 float top = Mathf.Max(y, padding + iconSize) + 12f;

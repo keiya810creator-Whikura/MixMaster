@@ -70,6 +70,9 @@ namespace MixMaster.UI
         private bool bulkSelecting;
         private InventoryQuickControls quickControls;
         private readonly bool[] quickFilters = new bool[3];
+        private int minimumPerfectIv = MaxIvFilterPicker.DefaultMinimum;
+        private MaxIvFilterPicker perfectIvPicker;
+        private string farmStatusMessage, emptyListMessage;
         private readonly HashSet<string> bulkSelected = new HashSet<string>(StringComparer.Ordinal);
         private ProgressionPanelUI bulkPanel;
         private RectTransform filterPanel;
@@ -254,7 +257,7 @@ namespace MixMaster.UI
                 if (record != null &&
                     MatchesMonsterFilter(filterValue, record) &&
                     (!quickFilters[0] || record.isFavorite) &&
-                    (!quickFilters[1] || MonsterNameBadge.CountMax(record.individualValues) >= 3) &&
+                    (!quickFilters[1] || MonsterNameBadge.CountMax(record.individualValues) >= minimumPerfectIv) &&
                     (!quickFilters[2] || record.isLocked))
                     filteredIndices.Add(i);
             }
@@ -575,6 +578,8 @@ namespace MixMaster.UI
 
             // Combat can progress while the list is closed.
             statCache.Clear();
+            farmStatusMessage = null;
+            RefreshFarmHint();
             LayoutInventoryChrome();
             Rebuild(false);
             MenuTutorialPanelUI.ShowOnce(MenuTutorialId.MonsterInventory,
@@ -586,6 +591,7 @@ namespace MixMaster.UI
             bulkSelecting = false;
             bulkSelected.Clear();
             quickControls?.Close();
+            perfectIvPicker?.Hide();
             quickControls?.RefreshBulk(false, 0, "体");
             if (bulkPanel != null) bulkPanel.Close();
             if (detailPanel != null)
@@ -716,9 +722,8 @@ namespace MixMaster.UI
             else
                 message = "ファームは満員です";
 
-            if (farmHoldHint != null)
-                farmHoldHint.text = FarmHoldHintText + "　｜　" + message;
-            chromeDirty = true;
+            farmStatusMessage = message;
+            RefreshFarmHint();
         }
 
         public void OpenDetail(OwnedMonsterRecord record)
@@ -882,10 +887,40 @@ namespace MixMaster.UI
                     : "仲間 " + count.ToString("N0") + "体";
             }
 
-            if (emptyState != null)
+            bool empty = displayed >= 0 ? displayed == 0 : count <= 0;
+            string message = empty ? (count == 0
+                ? "まだ仲間がいません" : "条件に一致する仲間がいません") : null;
+            if (emptyListMessage != message)
             {
-                emptyState.SetActive(
-                    displayed >= 0 ? displayed == 0 : count <= 0);
+                emptyListMessage = message;
+                // Don't resurrect an old farm notification when a filter becomes empty.
+                if (empty) farmStatusMessage = null;
+                RefreshFarmHint();
+            }
+
+            // Legacy prefab's empty-state panel is anchored over the now-pinned
+            // party. Use the measured hint row instead.
+            if (emptyState != null && emptyState != (farmHoldHint != null ? farmHoldHint.gameObject : null))
+            {
+                emptyState.SetActive(farmHoldHint == null && empty);
+                if (farmHoldHint == null && empty)
+                {
+                    TMP_Text label = emptyState.GetComponentInChildren<TMP_Text>(true);
+                    if (label != null) label.text = message;
+                }
+            }
+        }
+
+        private void RefreshFarmHint()
+        {
+            if (farmHoldHint == null) return;
+            string status = emptyListMessage ?? farmStatusMessage;
+            string caption = bulkSelecting ? (emptyListMessage ?? string.Empty) :
+                FarmHoldHintText + (string.IsNullOrEmpty(status) ? "" : "　｜　" + status);
+            if (farmHoldHint.text != caption)
+            {
+                farmHoldHint.text = caption;
+                chromeDirty = true;
             }
         }
 
@@ -1101,16 +1136,30 @@ namespace MixMaster.UI
                 thresholdDropdown == null || sortDirectionButton == null || bulkSellButton == null ||
                 autoSellSettingsButton == null) return;
             quickControls = new InventoryQuickControls(SafeAreaLayout.ContentRoot(transform), filterPanel,
-                "Monster", new[] { "★お気に入り", "◆3以上", "ロック" }, ToggleQuickFilter,
+                "Monster", new[] { "★お気に入り", MaxIvFilterPicker.Caption(minimumPerfectIv), "ロック" }, ToggleQuickFilter,
                 new[] { sortDropdown, statFilterDropdown, thresholdDropdown }, new[] { "SortHint", "FilterHint", "ThresholdHint" },
                 sortDirectionButton, ResetFilters, new[] { "売却", "ファーム", "他の操作", "終了" },
                 new Action[] { () => { EnsureBulkPanel(); PreviewSelectedSale(); }, OpenFarmBulkMenu, OpenBulkMenu, EndBulkSelection },
                 new[] { true, true, false, false });
+            perfectIvPicker = new MaxIvFilterPicker(SafeAreaLayout.ContentRoot(transform), "MonsterPerfectIv");
+            quickControls.AttachLongPress(1, () =>
+                perfectIvPicker.Show(minimumPerfectIv, value =>
+                {
+                    minimumPerfectIv = value;
+                    RefreshQuickChips();
+                    chromeDirty = true;
+                    if (quickFilters[1]) RequestFirstPage();
+                }));
             RefreshQuickChips();
         }
 
-        private void RefreshQuickChips() => quickControls?.RefreshChips(quickFilters,
-            statFilterDropdown != null && statFilterDropdown.value != 0 ? 1 : 0);
+        private void RefreshQuickChips()
+        {
+            if (quickControls == null) return;
+            quickControls.SetChipCaption(1, MaxIvFilterPicker.Caption(minimumPerfectIv));
+            quickControls.RefreshChips(quickFilters,
+                statFilterDropdown != null && statFilterDropdown.value != 0 ? 1 : 0);
+        }
 
         private void ToggleQuickFilter(int index)
         {
@@ -1140,6 +1189,7 @@ namespace MixMaster.UI
             if (monsterManager == null) return;
             ListAnchor anchor = CaptureListAnchor();
             quickControls.Close();
+            perfectIvPicker?.Hide();
             bulkSelecting = true;
             RefreshBulkMarks();
             LayoutInventoryChrome();
@@ -1234,8 +1284,8 @@ namespace MixMaster.UI
                 message = "モンスターを選択してください。";
             if (!saved)
                 message += "\nセーブに失敗しました。保存状況を確認してください。";
-            if (farmHoldHint != null)
-                farmHoldHint.text = FarmHoldHintText + "　｜　" + (register ? $"{changed}体登録" : $"{changed}体解除");
+            farmStatusMessage = register ? $"{changed}体登録" : $"{changed}体解除";
+            RefreshFarmHint();
             bulkPanel.ShowText("ファームまとめ操作の結果", message, "操作へ戻る", OpenBulkMenu);
         }
 
@@ -1386,8 +1436,10 @@ namespace MixMaster.UI
                 fy = quickControls.LayoutToolbar(width, inner, autoSellSettingsButton, bulkSellButton);
                 if (farmHoldHint != null)
                 {
-                    farmHoldHint.gameObject.SetActive(!bulkSelecting);
-                    if (!bulkSelecting)
+                    RefreshFarmHint();
+                    bool showHint = !bulkSelecting || !string.IsNullOrEmpty(emptyListMessage);
+                    farmHoldHint.gameObject.SetActive(showHint);
+                    if (showHint)
                         fy += MonsterInventoryLayout.Text(farmHoldHint, 0f, fy, inner, 30f) + gap;
                 }
             }
