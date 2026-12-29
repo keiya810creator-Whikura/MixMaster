@@ -15,7 +15,8 @@ namespace MixMaster.World
         TeleportCircle,
         RaidReception,
         MaterialDelivery,
-        FieldTreasure
+        FieldTreasure,
+        FieldEgg
     }
 
     [DisallowMultipleComponent]
