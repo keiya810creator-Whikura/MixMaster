@@ -32,6 +32,9 @@ namespace MixMaster.UI
         private TMP_Text bulkSellLabel;
         private ProgressionPanelUI bulkPanel;
         private bool bulkSelecting;
+        private InventoryQuickControls quickControls;
+        private readonly bool[] quickFilters = new bool[3];
+        private static readonly int GodRareFilterIndex = Array.FindIndex(EquipmentRarityUtility.FilterLabels, label => label.Contains("ゴッド"));
         private readonly HashSet<string> bulkSelected =
             new HashSet<string>(StringComparer.Ordinal);
         private Button autoSellSettingsButton;
@@ -120,6 +123,7 @@ namespace MixMaster.UI
             EnsureControls();
             EnsureDetailSheet();
             EnsureEquipmentActions();
+            EnsureQuickControls();
             EnsureSaleActions();
             EnsurePagingControls();
             LayoutInventoryChrome();
@@ -140,6 +144,7 @@ namespace MixMaster.UI
         private void OnDisable()
         {
             HideDetail();
+            quickControls?.Close();
             ResetBulkSelection();
             SetEnhancementAccess(false);
             if (comparisonPanel != null)
@@ -209,6 +214,7 @@ namespace MixMaster.UI
             if (gameObject.activeSelf && EnhancementAllowed != allowEnhancement)
                 Close();
             HideDetail();
+            quickControls?.Close();
             ResetBulkSelection();
             if (saleDialog != null) saleDialog.Close();
             if (comparisonPanel != null) comparisonPanel.Close();
@@ -344,7 +350,11 @@ namespace MixMaster.UI
                 bool matchesFilter = statIndex >= OptionFilterStart
                     ? record.OptionCount == statIndex - OptionFilterStart
                     : InventoryProtectionIcons.MatchesCombinedStatFilter(statIndex, record.isFavorite, record.isLocked);
-                if (!matchesFilter) continue;
+                if (!matchesFilter || (quickFilters[0] && !record.isFavorite) ||
+                    (quickFilters[1] && !record.isLocked) ||
+                    (quickFilters[2] && (GodRareFilterIndex > 0
+                        ? (int)EquipmentRarityUtility.GetRarity(record.level) != GodRareFilterIndex - 1
+                        : record.level < 150))) continue;
 
                 if (rarityIndex != 0 &&
                     (int)EquipmentRarityUtility.GetRarity(record.level) !=
@@ -365,6 +375,7 @@ namespace MixMaster.UI
                 matches.Add(i);
             }
 
+            RefreshQuickChips();
             // Prune removed items on inventory changes, not on every tap.
             // Hidden selections remain selected across filters and pages.
             if (remainingSelections != null) bulkSelected.IntersectWith(remainingSelections);
@@ -1232,6 +1243,7 @@ namespace MixMaster.UI
             bulkSelecting = false;
             bulkSelected.Clear();
             if (bulkPanel != null) bulkPanel.Close();
+            quickControls?.RefreshBulk(false, 0, "個");
         }
 
         private void SelectOrInspect(string id)
@@ -1268,28 +1280,100 @@ namespace MixMaster.UI
             if (bulkSellButton != null)
                 bulkSellButton.interactable = manager.Inventory.Count > 0 || bulkSelecting;
             if (bulkSellLabel != null)
-                bulkSellLabel.text = bulkSelecting
-                    ? $"選択 {bulkSelected.Count}個・操作" : "まとめ操作";
+                bulkSellLabel.text = "まとめ操作";
+            bool chromeChanged = quickControls != null && bulkSellButton != null &&
+                bulkSellButton.gameObject.activeSelf == bulkSelecting;
+            if (chromeChanged) bulkSellButton.gameObject.SetActive(!bulkSelecting);
+            quickControls?.RefreshBulk(bulkSelecting, bulkSelected.Count, "個");
             if (listStatus != null)
             {
                 if (bulkSelecting)
-                    listStatus.text = $"まとめ操作：{bulkSelected.Count}個選択中。タップで選択を切り替えます。";
+                    listStatus.text = "まとめ操作：タップで選択を切り替えます。";
                 else if (listStatus.text.StartsWith("まとめ操作：", StringComparison.Ordinal))
                     listStatus.text = ListHint;
             }
 
             RefreshActionControls();
             RefreshSaleActions();
-            ApplyHeaderSpacing();
+            if (chromeChanged) LayoutInventoryChrome();
+            else ApplyHeaderSpacing();
+        }
+
+        private void EnsureQuickControls()
+        {
+            Transform host = SafeAreaLayout.ContentRoot(transform);
+            Transform toolbar = host.Find("FilterControls");
+            if (toolbar == null || sortDropdown == null || statFilter == null ||
+                rarityFilter == null || directionButton == null || bulkSellButton == null ||
+                autoSellSettingsButton == null) return;
+            quickControls = new InventoryQuickControls(host, toolbar, "Equipment",
+                new[] { "★お気に入り", "ロック", "ゴッドレア" }, ToggleQuickFilter,
+                new[] { sortDropdown, statFilter, rarityFilter }, new[] { "SortHint", "StatHint", "RarityHint" },
+                directionButton, ResetFilters, new[] { "売却", "他の操作", "終了" },
+                new Action[] { () => { EnsureBulkPanel(); PreviewBulkSale(bulkSelected); }, OpenBulkMenu, EndBulkSelection },
+                new[] { true, false, false });
+            RefreshQuickChips();
+        }
+
+        private void RefreshQuickChips() => quickControls?.RefreshChips(quickFilters,
+            (statFilter != null && statFilter.value != 0 ? 1 : 0) +
+            (rarityFilter != null && rarityFilter.value != 0 ? 1 : 0));
+
+        private void ToggleQuickFilter(int index)
+        {
+            quickFilters[index] = !quickFilters[index];
+            pageIndex = 0;
+            resetScrollNextRebuild = true;
+            Rebuild();
+            LayoutInventoryChrome();
+        }
+
+        private void ResetFilters()
+        {
+            Array.Clear(quickFilters, 0, quickFilters.Length);
+            statFilter.SetValueWithoutNotify(0);
+            rarityFilter.SetValueWithoutNotify(0);
+            pageIndex = 0;
+            resetScrollNextRebuild = true;
+            Rebuild();
+            LayoutInventoryChrome();
+        }
+
+        private void EnsureBulkPanel()
+        {
+            if (bulkPanel == null)
+                bulkPanel = ProgressionPanelUI.Create(
+                    SafeAreaLayout.ContentRoot(transform), "EquipmentBulkActions");
+        }
+
+        private void BeginBulkSelection()
+        {
+            if (quickControls == null) { OpenBulkMenu(); return; }
+            if (manager == null) return;
+            ListAnchor anchor = CaptureListAnchor();
+            HideDetail();
+            quickControls.Close();
+            bulkSelecting = true;
+            RefreshBulkMarks();
+            LayoutInventoryChrome();
+            RestoreListAnchor(anchor);
+        }
+
+        private void EndBulkSelection()
+        {
+            ListAnchor anchor = CaptureListAnchor();
+            ResetBulkSelection();
+            RefreshBulkMarks();
+            LayoutInventoryChrome();
+            RestoreListAnchor(anchor);
+            RefreshInspectedDetail();
         }
 
         private void OpenBulkMenu()
         {
             if (manager == null) return;
             HideDetail();
-            if (bulkPanel == null)
-                bulkPanel = ProgressionPanelUI.Create(
-                    SafeAreaLayout.ContentRoot(transform), "EquipmentBulkActions");
+            EnsureBulkPanel();
 
             bool anySelected = bulkSelected.Count > 0;
             var entries = new List<ProgressionPanelUI.Item>
@@ -1316,12 +1400,7 @@ namespace MixMaster.UI
             };
             bulkPanel.Show("装備のまとめ操作", entries,
                 $"選択中 {bulkSelected.Count}個。ページや絞り込みを変えても選択は保持します。",
-                "選択を解除・終了", () =>
-                {
-                    ResetBulkSelection();
-                    RefreshBulkMarks();
-                    RefreshInspectedDetail();
-                });
+                "選択を解除・終了", EndBulkSelection);
         }
 
         private void SetSelectedProtection(bool locked, bool value)
@@ -1485,7 +1564,12 @@ namespace MixMaster.UI
 
             Transform filters = host.Find("FilterControls");
             float filterHeight = 0f;
-            if (filters is RectTransform filterRect && sortDropdown != null &&
+            if (quickControls != null && filters is RectTransform quickRect)
+            {
+                filterHeight = quickControls.LayoutToolbar(width, width - 48f,
+                    autoSellSettingsButton, bulkSellButton, unequipAllButton);
+            }
+            else if (filters is RectTransform filterRect && sortDropdown != null &&
                 statFilter != null && rarityFilter != null)
             {
                 float colWidth = (width / 3f) - 24f;
@@ -1545,7 +1629,8 @@ namespace MixMaster.UI
             float filterTop = 98f + headerHeight;
             if (host.Find("FilterControls") is RectTransform filters &&
                 sortDropdown != null && statFilter != null && rarityFilter != null)
-                TopBand(filters, 0f, 1f, filterTop, filterChromeHeight);
+                TopBand(filters, 0f, 1f, filterTop, filterChromeHeight,
+                    quickControls != null ? 24f : 0f, quickControls != null ? 24f : 0f);
             else if (unequipAllButton != null)
                 TopBand((RectTransform)unequipAllButton.transform, 0f, 1f, filterTop, 76f, 20f, 20f);
             float hintTop = filterTop + filterChromeHeight;
@@ -1559,7 +1644,8 @@ namespace MixMaster.UI
                 // Replace both old inline action/detail reservations. Only the
                 // fixed paging bar remains below the full-height list now.
                 rect.offsetMax = new Vector2(rect.offsetMax.x, -hintTop - hintHeight - 8f);
-                rect.offsetMin = new Vector2(rect.offsetMin.x, ListBottom);
+                float bulkHeight = quickControls?.LayoutFooter(width, ListBottom) ?? 0f;
+                rect.offsetMin = new Vector2(rect.offsetMin.x, ListBottom + bulkHeight);
             }
         }
 
@@ -1763,7 +1849,7 @@ namespace MixMaster.UI
             sortDropdown.onValueChanged.AddListener(SortBy);
             statFilter.onValueChanged.AddListener(FilterByStat);
             rarityFilter.onValueChanged.AddListener(FilterByRarity);
-            bulkSellButton.onClick.AddListener(OpenBulkMenu);
+            bulkSellButton.onClick.AddListener(BeginBulkSelection);
             autoSellSettingsButton.onClick.AddListener(() =>
                 autoSellDialog?.OpenEquipment());
             directionButton.onClick.AddListener(() =>
