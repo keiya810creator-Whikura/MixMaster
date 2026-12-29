@@ -36,6 +36,12 @@ namespace MixMaster.UI
         private MaterialInventoryManager inventoryManager;
         private SpawnManager spawnManager;
         private FacilityAccordionCard card;
+        private MapSO mapDefinition;
+        private Slider respawnSlider;
+        private TMP_Text respawnSettingText;
+        private Button applyRespawnButton;
+        private int shownRespawnSetting = -1;
+        private float previewAutomaticDelay;
 
         public void Bind(
             string currentMapId,
@@ -51,6 +57,8 @@ namespace MixMaster.UI
             altarManager = altar;
             inventoryManager = inventory;
             spawnManager = spawn;
+            mapDefinition = MapCatalogSO.Load()?.GetMap(mapId);
+            shownRespawnSetting = -1;
 
             BuildFoldout();
 
@@ -83,6 +91,7 @@ namespace MixMaster.UI
             FacilityAccordionCard.MoveText(card.Body, spawnValueText, 34f);
             FacilityAccordionCard.MoveText(card.Body, spawnCostText, 32f);
             FacilityAccordionCard.MoveButton(card.Body, spawnUpgradeButton, 72f, 32f, "リスポーン強化（長押し可）");
+            BuildRespawnControl();
 
             FacilityAccordionCard.Text(card.Body, "DropHeading", "モンスター獲得率強化", 36f, monsterNameText);
             FacilityAccordionCard.MoveText(card.Body, dropLevelText, 34f);
@@ -90,6 +99,136 @@ namespace MixMaster.UI
             FacilityAccordionCard.MoveText(card.Body, dropCostText, 32f);
             FacilityAccordionCard.MoveButton(card.Body, dropUpgradeButton, 72f, 32f, "獲得率強化（長押し可）");
             card.HideUnusedOriginals();
+        }
+
+        private void BuildRespawnControl()
+        {
+            if (mapDefinition == null || mapDefinition.isTown) return;
+            FacilityAccordionCard.Text(card.Body, "RespawnSettingHeading", "出現速度設定（このモンスター）", 36f, monsterNameText);
+            FacilityAccordionCard.Text(card.Body, "RespawnSettingHint",
+                "祭壇の強化Lvは変わりません。停止しても出現済みの敵は残ります。", 30f, monsterNameText);
+            respawnSettingText = FacilityAccordionCard.Text(card.Body, "RespawnSettingValue", "", 32f, monsterNameText);
+
+            // The full row is tappable on small phones. A separate Apply
+            // button avoids a save write and timer reset for every drag event.
+            var sliderRect = FacilityAccordionCard.Rect(card.Body, "RespawnSpeedSlider");
+            FacilityAccordionCard.Element(sliderRect).minHeight =
+                FacilityAccordionCard.Element(sliderRect).preferredHeight = 76f;
+            Image hitArea = sliderRect.gameObject.AddComponent<Image>();
+            hitArea.color = new Color(0f, 0f, 0f, .14f);
+            respawnSlider = sliderRect.gameObject.AddComponent<Slider>();
+            respawnSlider.direction = Slider.Direction.LeftToRight;
+            respawnSlider.minValue = FieldRespawnRules.Stopped;
+            respawnSlider.maxValue = FieldRespawnRules.Automatic;
+            respawnSlider.wholeNumbers = true;
+
+            var track = FacilityAccordionCard.Rect(sliderRect, "Track");
+            track.anchorMin = new Vector2(0f, .39f);
+            track.anchorMax = new Vector2(1f, .61f);
+            track.offsetMin = new Vector2(26f, 0f);
+            track.offsetMax = new Vector2(-26f, 0f);
+            Image trackImage = track.gameObject.AddComponent<Image>();
+            trackImage.color = new Color(.09f, .13f, .18f);
+            trackImage.raycastTarget = false;
+            var fill = FacilityAccordionCard.Rect(track, "Fill");
+            InventoryUiFactory.Stretch(fill);
+            Image fillImage = fill.gameObject.AddComponent<Image>();
+            fillImage.color = new Color(.32f, .72f, .85f);
+            fillImage.raycastTarget = false;
+            respawnSlider.fillRect = fill;
+
+            var handleArea = FacilityAccordionCard.Rect(sliderRect, "HandleArea");
+            InventoryUiFactory.Stretch(handleArea);
+            handleArea.offsetMin = new Vector2(26f, 0f);
+            handleArea.offsetMax = new Vector2(-26f, 0f);
+            var handle = FacilityAccordionCard.Rect(handleArea, "Handle");
+            handle.anchorMin = handle.anchorMax = new Vector2(.5f, .5f);
+            handle.sizeDelta = new Vector2(52f, 64f);
+            Image handleImage = handle.gameObject.AddComponent<Image>();
+            handleImage.color = new Color(.85f, .93f, .98f);
+            respawnSlider.handleRect = handle;
+            respawnSlider.targetGraphic = handleImage;
+            respawnSlider.onValueChanged.AddListener(_ => RefreshRespawnLabel());
+
+            var presets = FacilityAccordionCard.Line(card.Body, "RespawnPresets", 72f);
+            MakeRespawnPreset(presets, "停止", FieldRespawnRules.Stopped);
+            MakeRespawnPreset(presets, "初期", FieldRespawnRules.Initial);
+            MakeRespawnPreset(presets, "強化どおり", FieldRespawnRules.Automatic);
+            applyRespawnButton = InventoryUiFactory.Button(card.Body, "ApplyRespawn", "設定を反映する",
+                Vector2.zero, new Vector2(300f, 72f));
+            FacilityAccordionCard.MoveButton(card.Body, applyRespawnButton, 72f, 32f);
+            applyRespawnButton.onClick.AddListener(ApplyRespawnSetting);
+            RefreshRespawnLabel();
+        }
+
+        private void MakeRespawnPreset(Transform parent, string label, int value)
+        {
+            Button button = InventoryUiFactory.Button(parent, "Preset" + value, label,
+                Vector2.zero, new Vector2(160f, 72f));
+            FacilityAccordionCard.MoveButton(parent, button, 72f, 30f);
+            LayoutElement element = FacilityAccordionCard.Element((RectTransform)button.transform);
+            element.minWidth = 0f;
+            element.preferredWidth = 0f;
+            element.flexibleWidth = 1f;
+            button.onClick.AddListener(() =>
+            {
+                respawnSlider.SetValueWithoutNotify(value);
+                RefreshRespawnLabel();
+                ApplyRespawnSetting();
+            });
+        }
+
+        private void RefreshRespawnControl(AltarProgressRecord record)
+        {
+            if (respawnSlider == null) return;
+            int setting = FieldRespawnRules.Setting(record);
+            // Material drops can refresh the panel while a player is dragging.
+            // Only an actual setting change replaces their uncommitted draft.
+            if (shownRespawnSetting != setting)
+            {
+                shownRespawnSetting = setting;
+                respawnSlider.SetValueWithoutNotify(setting);
+            }
+            RefreshRespawnLabel();
+        }
+
+        private void RefreshRespawnLabel()
+        {
+            if (respawnSlider == null || respawnSettingText == null ||
+                altarManager == null || monster == null) return;
+            int value = Mathf.RoundToInt(respawnSlider.value);
+            float delay = PreviewFieldDelay(value);
+            string mode = value == FieldRespawnRules.Stopped ? "停止"
+                : value == FieldRespawnRules.Initial ? "初期状態"
+                : value == FieldRespawnRules.Automatic ? "強化どおり"
+                : $"調整 {value}";
+            string time = float.IsPositiveInfinity(delay) ? "出現停止"
+                : delay <= .0001f ? "即時" : delay.ToString("0.##") + "秒";
+            bool pending = shownRespawnSetting >= 0 && value != shownRespawnSetting;
+            respawnSettingText.text = "設定：" + mode + "　間隔：" + time + (pending ? "（未反映）" : "");
+            if (applyRespawnButton != null) applyRespawnButton.interactable = pending;
+        }
+
+        private float CalculateAutomaticDelay(AltarProgressRecord record)
+        {
+            float automatic = monster.baseRespawnInterval;
+            if (spawnManager != null && !spawnManager.TryGetRespawnDelay(monster.baseRespawnInterval,
+                record.spawnEfficiencyLevel, AltarBalance.SpawnEfficiencyMaxLevel,
+                record.postMaxRespawnEnabled, record.postMaxRespawnDelayScale, out automatic))
+                automatic = float.PositiveInfinity;
+            return SpawnManager.ApplyRespawnBonuses(automatic, true, mapDefinition?.bossMonster == monster);
+        }
+
+        private float PreviewFieldDelay(int setting) =>
+            FieldRespawnRules.Delay(monster.baseRespawnInterval, previewAutomaticDelay, setting);
+
+        private void ApplyRespawnSetting()
+        {
+            if (respawnSlider == null || altarManager == null || monster == null) return;
+            if (altarManager.SetFieldRespawnSetting(mapId, monster.monsterId,
+                    Mathf.RoundToInt(respawnSlider.value)))
+                SaveUpgradeProgress();
+            RefreshRespawnLabel();
         }
 
         public void Refresh()
@@ -220,6 +359,12 @@ namespace MixMaster.UI
                     AltarBalance.SpawnEfficiencyMaxLevel;
             }
 
+            if (respawnSlider != null)
+            {
+                previewAutomaticDelay = CalculateAutomaticDelay(record);
+                RefreshRespawnControl(record);
+            }
+
             if (spawnValueText != null)
             {
                 float delay =
@@ -237,6 +382,12 @@ namespace MixMaster.UI
                             record.postMaxRespawnEnabled,
                             record.postMaxRespawnDelayScale,
                             out delay);
+                }
+
+                if (respawnSlider != null)
+                {
+                    delay = PreviewFieldDelay(FieldRespawnRules.Setting(record));
+                    canRespawn = !float.IsPositiveInfinity(delay);
                 }
 
                 if (!canRespawn)

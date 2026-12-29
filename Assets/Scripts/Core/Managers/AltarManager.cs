@@ -46,6 +46,7 @@ namespace MixMaster.Core
                         Mathf.Clamp01(record.postMaxRespawnDelayScale);
                     record.postMaxMonsterDropRateScale =
                         Mathf.Clamp01(record.postMaxMonsterDropRateScale);
+                    record.fieldRespawnSetting = FieldRespawnRules.Clamp(record.fieldRespawnSetting);
 
                     monsterRecords.Add(record);
                 }
@@ -397,6 +398,19 @@ namespace MixMaster.Core
 
             return AltarBalance.GetMonsterBodyDropRate(monster, record,
                 EncyclopediaManager.Instance?.MonsterDropRateBonus ?? 0f);
+        }
+
+        /// <summary>Changes only the field respawn setting for this species and map.</summary>
+        public bool SetFieldRespawnSetting(string mapId, string monsterId, int setting)
+        {
+            if (string.IsNullOrWhiteSpace(mapId) || string.IsNullOrWhiteSpace(monsterId)) return false;
+            AltarProgressRecord record = GetOrCreateMonster(mapId, monsterId);
+            setting = FieldRespawnRules.Clamp(setting);
+            if (FieldRespawnRules.Setting(record) == setting) return false;
+            record.fieldRespawnSettingConfigured = setting != FieldRespawnRules.Automatic;
+            record.fieldRespawnSetting = setting;
+            AltarProgressChanged?.Invoke(record);
+            return true;
         }
 
         public void SetPostMaxRespawnControl(

@@ -132,6 +132,10 @@ namespace MixMaster.Core
         public bool postMaxRespawnEnabled = true;
         public float postMaxRespawnDelayScale = 0f;
 
+        // Optional field-only speed setting; absent in old saves = automatic.
+        public bool fieldRespawnSettingConfigured;
+        public int fieldRespawnSetting;
+
         // 0..1 multiplier over the unlocked maximum monster-drop rate.
         public float postMaxMonsterDropRateScale = 1f;
     }

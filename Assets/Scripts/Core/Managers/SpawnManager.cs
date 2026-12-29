@@ -5,6 +5,16 @@ namespace MixMaster.Core
     [DisallowMultipleComponent]
     public sealed class SpawnManager : MonoBehaviour
     {
+        // Preserve the original automatic timing calculation in both field
+        // spawners and the altar's preview of the selected setting.
+        internal static float ApplyRespawnBonuses(float interval, bool inField, bool strong)
+        {
+            interval /= (float)(1d + SkillProgressionManager.PartyBonus(SkillPassiveType.RespawnSpeed) / 100d);
+            if (!inField || strong) return interval;
+            float adjustment = RegionDeliveryManager.PercentFraction(DeliveryBonus.FieldRespawn);
+            return adjustment == 0f ? interval : interval * (1f + adjustment);
+        }
+
         /// <summary>
         /// Returns respawn delay after altar efficiency is applied.
         /// At max level the delay becomes zero, allowing immediate respawn.
