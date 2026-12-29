@@ -661,11 +661,12 @@ namespace MixMaster.EditorTools
                 return;
             }
 
+            Sprite previousSprite = monster.sprite;
             monster.sprite = sprite;
 
-            // UI用アイコンがまだ未設定なら同じSpriteを初期値にする。
-            // 既存アイコンは上書きしない。
-            if (monster.icon == null)
+            // Keep a separately authored custom icon. If the icon was using the
+            // previous world sprite, repair both together when the slice changes.
+            if (monster.icon == null || monster.icon == previousSprite)
                 monster.icon = sprite;
         }
 
@@ -676,20 +677,29 @@ namespace MixMaster.EditorTools
                 AssetDatabase.LoadAssetAtPath<Sprite>(
                     assetPath);
 
-            if (direct != null)
+            var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+            if (direct != null && importer != null && importer.spriteImportMode != SpriteImportMode.Multiple)
                 return direct;
 
-            UnityEngine.Object[] assets =
-                AssetDatabase.LoadAllAssetsAtPath(
-                    assetPath);
-
+            // Automatic slicing may create tiny disconnected decorations as
+            // separate sprites (e.g. 30014_0 is 11x20, 30014_1 is 245x207).
+            // The primary portrait is the largest sprite, not the first subasset.
+            UnityEngine.Object[] assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+            Sprite best = direct;
+            float bestArea = best != null ? best.rect.width * best.rect.height : -1f;
             for (int i = 0; i < assets.Length; i++)
             {
-                if (assets[i] is Sprite sprite)
-                    return sprite;
+                if (!(assets[i] is Sprite sprite)) continue;
+                float area = sprite.rect.width * sprite.rect.height;
+                if (best == null || area > bestArea ||
+                    (Mathf.Approximately(area, bestArea) && string.CompareOrdinal(sprite.name, best.name) < 0))
+                {
+                    best = sprite;
+                    bestArea = area;
+                }
             }
 
-            return null;
+            return best;
         }
 
         private static bool TryGetMonsterNumber(
