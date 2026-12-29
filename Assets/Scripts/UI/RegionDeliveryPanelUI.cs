@@ -38,7 +38,25 @@ namespace MixMaster.UI
             public MapSO Map;
         }
 
-        private readonly HashSet<int> expandedRegions = new HashSet<int>();
+        // Only one material region is expanded. Its material controls are
+        // lazily created and moved between region bodies instead of building
+        // every region's controls at once.
+        private RegionRow activeMaterialRegion;
+        private bool rebindingRegions;
+        private RectTransform inlineMaterials;
+        private TMP_Text inlineStatus;
+        private Button inlineSubmit;
+        private sealed class MaterialRow
+        {
+            public RectTransform Root;
+            public Image Icon;
+            public TMP_Text Name, Summary;
+            public TMP_InputField Input;
+            public Button All, Clear;
+            public string Id;
+            public int Region;
+        }
+        private readonly List<MaterialRow> materialRows = new List<MaterialRow>();
         private readonly List<RegionRow> regionRows = new List<RegionRow>(RegionPageSize);
         private Coroutine rowBuild;
         private FrameSlicedRowWork pendingRows;
@@ -100,7 +118,6 @@ namespace MixMaster.UI
             regionPage = candidatePage = 0;
             regionEntries.Clear();
             equipmentRegions.Clear();
-            expandedRegions.Clear();
             // Only lightweight definitions are gathered here. The panel is still inactive;
             // build/bind rows after its shell has appeared, at most one per rendered frame.
             if (deliveries != null)
@@ -124,6 +141,10 @@ namespace MixMaster.UI
             region = 0;
             HideRegionRows();
             ClearRows(materialsContent);
+            materialRows.Clear();
+            inlineMaterials = null;
+            inlineStatus = null;
+            inlineSubmit = null;
             ClearRows(equipmentContent);
             draft.Clear();
         }
@@ -141,7 +162,6 @@ namespace MixMaster.UI
                 return;
             }
 
-            ClearRows(materialsContent);
             ClearRows(equipmentContent);
             SwitchContent(regionsContent);
             int pages = PageCount(regionEntries.Count, RegionPageSize);
@@ -153,7 +173,7 @@ namespace MixMaster.UI
                 ShowRegions();
             });
             heading.text = "納品屋";
-            progress.text = "地域の素材を累計1,000万個納品すると、永久強化を獲得します。";
+            progress.text = "地域をタップして素材を納品。累計1,000万個で永久強化を獲得します。";
             status.text = string.Empty;
             back.gameObject.SetActive(false);
             submit.gameObject.SetActive(false);
@@ -194,7 +214,6 @@ namespace MixMaster.UI
             CancelRowBuild();
             HideRegionRows();
             ClearRows(equipmentContent);
-            ClearRows(materialsContent);
             SwitchContent(equipmentContent);
             SetPageControls(0, 1, null);
             heading.text = name;
@@ -400,19 +419,11 @@ namespace MixMaster.UI
             var card = NewFoldout(regionsContent, "RegionRow", null, "", "");
             card.Root.gameObject.SetActive(false);
             var view = new RegionRow { Root = card.Root, Card = card };
-            FacilityAccordionCard.Text(card.Body, "Requirement",
-                "地域素材を累計1,000万個納品すると永久強化を獲得できます。", 32f);
-            FoldoutAction(card.Body, "OpenMaterials", "素材を選ぶ・納品", () =>
-            {
-                if (loadingRows || view.Map == null) return;
-                listPosition = scroll.verticalNormalizedPosition;
-                ShowMaterials(view.Id, view.Map);
-            });
             card.ExpansionChanged += expanded =>
             {
-                if (view.Map == null) return;
-                if (expanded) expandedRegions.Add(view.Id);
-                else expandedRegions.Remove(view.Id);
+                if (rebindingRegions || loadingRows || view.Map == null || browsingEquipment) return;
+                if (expanded) ExpandMaterials(view);
+                else if (activeMaterialRegion == view) DetachInlineMaterials();
             };
             regionRows.Add(view);
             return view;
@@ -425,62 +436,144 @@ namespace MixMaster.UI
             row.Map = map;
             row.Card.SetIcon(map.thumbnail);
             row.Card.Title.text = MapSO.FormatNumberedName(map.mapId, map.displayName);
-            long delivered = deliveries.GetDelivered(id);
-            bool unlocked = delivered >= RegionDeliveryRules.Target;
-            row.Card.Summary.text = RegionDeliveryRules.Describe(id) + "\n" +
-                (unlocked ? "永久強化 獲得済み" : $"{delivered:N0} / {RegionDeliveryRules.Target:N0}");
-            row.Card.Summary.color = unlocked ? AccentColor : MutedColor;
-            row.Card.SetExpanded(expandedRegions.Contains(id));
+            RefreshRegionSummary(row);
+            rebindingRegions = true;
+            try { row.Card.SetExpanded(false); }
+            finally { rebindingRegions = false; }
             row.Root.gameObject.SetActive(true);
+        }
+
+        private void RefreshRegionSummary(RegionRow row)
+        {
+            long delivered = deliveries.GetDelivered(row.Id);
+            bool unlocked = delivered >= RegionDeliveryRules.Target;
+            row.Card.Summary.text = RegionDeliveryRules.Describe(row.Id) + "\n" +
+                (unlocked ? "永久強化 獲得済み" : $"{delivered:N0} / {RegionDeliveryRules.Target:N0}") +
+                (row.Id == region && draft.Total > 0L ? $" ／ 投入予定 {draft.Total:N0}" : "");
+            row.Card.Summary.color = unlocked ? AccentColor : MutedColor;
         }
 
         private void HideRegionRows()
         {
-            foreach (var row in regionRows)
-                if (row.Root != null) row.Root.gameObject.SetActive(false);
-        }
-
-        private void ShowMaterials(int id, MapSO map, string notice = null)
-        {
-            CancelRowBuild();
-            HideRegionRows();
-            region = id;
-            collectionMode.gameObject.SetActive(false);
-            submitLabel.text = "納品する";
-            ClearMaterialRows();
-            SwitchContent(materialsContent);
-            SetPageControls(0, 1, null);
-            heading.text = MapSO.FormatNumberedName(map.mapId, map.displayName);
-            progress.text = RegionDeliveryRules.Describe(id) + "\n" + FormatProgress();
-            back.gameObject.SetActive(true);
-            submit.gameObject.SetActive(true);
-            var materials = RegionDeliveryManager.GetEligibleMaterials(map);
-            var work = new List<Action>(materials.Count);
-            submit.interactable = false;
-            foreach (MaterialSO material in materials)
-                work.Add(() => AddMaterialRow(material));
-            RenderRows(work, 1f, () =>
+            DetachInlineMaterials();
+            rebindingRegions = true;
+            try
             {
-                RefreshSelection();
-                if (materials.Count == 0) status.text = "この地域の納品素材が未設定です。";
-                else if (notice != null) status.text = notice;
-            });
+                foreach (var row in regionRows)
+                {
+                    if (row.Root == null) continue;
+                    row.Card.SetExpanded(false);
+                    row.Root.gameObject.SetActive(false);
+                }
+            }
+            finally { rebindingRegions = false; }
         }
 
-        private void AddMaterialRow(MaterialSO material)
+        private void EnsureInlineMaterials()
         {
-            string id = material.materialId;
-            string name = string.IsNullOrWhiteSpace(material.displayName) ? id : material.displayName;
-            long owned = inventory.GetAmount(id);
-            var card = NewFoldout(materialsContent, "Material_" + id, material.icon, name, "");
-            void UpdateSummary() => card.Summary.text =
-                $"所持 {inventory.GetAmount(id):N0}個 ／ 投入予定 {draft.Get(id):N0}個";
-            UpdateSummary();
+            if (inlineMaterials != null) return;
+            // The hidden old materials content now serves only as storage for
+            // the reusable inline controls. No separate material screen.
+            inlineMaterials = FacilityAccordionCard.Rect(materialsContent, "InlineMaterials");
+            FacilityAccordionCard.Stack(inlineMaterials, 6, 12f);
+            inlineMaterials.gameObject.SetActive(false);
+            inlineStatus = FacilityAccordionCard.Text(inlineMaterials, "InlineStatus", "", 32f);
+            inlineStatus.color = AccentColor;
+            inlineSubmit = FoldoutAction(inlineMaterials, "InlineSubmit", "まとめて納品する", SubmitMaterials);
+        }
 
-            // The collection draft is independent of expansion. Closing a card
-            // hides its controls, never discards the previously entered amount.
-            FacilityAccordionCard.Text(card.Body, "Remaining", "投入する個数を入力してください。", 32f);
-            RectTransform controls = FacilityAccordionCard.Line(card.Body, "Controls", 78f);
+        private void DetachInlineMaterials()
+        {
+            activeMaterialRegion = null;
+            if (inlineMaterials == null) return;
+            inlineMaterials.gameObject.SetActive(false);
+            inlineMaterials.SetParent(materialsContent, false);
+            foreach (var row in materialRows)
+            {
+                row.Id = null;
+                row.Region = 0;
+                row.Root.gameObject.SetActive(false);
+            }
+        }
+
+        private void ExpandMaterials(RegionRow view)
+        {
+            if (view == null || view.Map == null || deliveries == null || inventory == null) return;
+            CancelRowBuild();
+            float headerY = HeaderY(view);
+            DetachInlineMaterials();
+            rebindingRegions = true;
+            try
+            {
+                foreach (var row in regionRows)
+                    if (row != view && row.Card.Expanded) row.Card.SetExpanded(false);
+            }
+            finally { rebindingRegions = false; }
+            if (region != view.Id)
+            {
+                int previous = region;
+                draft.Clear();
+                foreach (var row in regionRows)
+                    if (row.Id == previous && row.Map != null) RefreshRegionSummary(row);
+            }
+            region = view.Id;
+            activeMaterialRegion = view;
+            EnsureInlineMaterials();
+            inlineMaterials.SetParent(view.Card.Body, false);
+            inlineMaterials.gameObject.SetActive(true);
+            inlineStatus.text = "素材を読み込み中…";
+            inlineSubmit.interactable = false;
+
+            var materials = RegionDeliveryManager.GetEligibleMaterials(view.Map);
+            var work = new List<Action>(materials.Count);
+            for (int i = 0; i < materials.Count; i++)
+            {
+                int slot = i;
+                var material = materials[i];
+                work.Add(() => BindMaterialRow(slot, view.Id, material));
+            }
+            RenderRows(work, scroll.verticalNormalizedPosition, () =>
+            {
+                if (activeMaterialRegion != view || !view.Card.Expanded) return;
+                RefreshInlineSelection();
+                if (materials.Count == 0) inlineStatus.text = "この地域の納品素材が未設定です。";
+                status.text = string.Empty;
+                // Keep the tapped region header near its previous screen position
+                // if a previously expanded region above it has shrunk.
+                RestoreHeaderY(view, headerY);
+                RuntimeMemoryDiagnostics.Mark("delivery-inline-materials-ready");
+            }, preserveScrollOffset: true);
+        }
+
+        private float HeaderY(RegionRow view) =>
+            viewport.InverseTransformPoint(view.Root.TransformPoint(new Vector3(0f, view.Root.rect.yMax, 0f))).y;
+
+        private void RestoreHeaderY(RegionRow view, float y)
+        {
+            float offset = regionsContent.anchoredPosition.y + y - HeaderY(view);
+            float maximum = Mathf.Max(0f, regionsContent.rect.height - viewport.rect.height);
+            regionsContent.anchoredPosition = new Vector2(regionsContent.anchoredPosition.x,
+                Mathf.Clamp(offset, 0f, maximum));
+        }
+
+        private MaterialRow CreateMaterialRow()
+        {
+            var root = FacilityAccordionCard.Rect(inlineMaterials, "Material");
+            root.gameObject.AddComponent<Image>().color = RowColor;
+            FacilityAccordionCard.Stack(root, 10, 8f);
+            root.SetSiblingIndex(inlineStatus.transform.GetSiblingIndex());
+            var headingLine = FacilityAccordionCard.Line(root, "MaterialHeading");
+            var iconRect = FacilityAccordionCard.Rect(headingLine, "Icon");
+            var icon = iconRect.gameObject.AddComponent<Image>();
+            FacilityAccordionCard.MoveImage(headingLine, icon, 84f);
+            var labels = FacilityAccordionCard.Rect(headingLine, "Labels");
+            FacilityAccordionCard.Stack(labels, 0, 4f);
+            FacilityAccordionCard.Element(labels).flexibleWidth = 1f;
+            var name = FacilityAccordionCard.Text(labels, "Name", "", 36f);
+            var summary = FacilityAccordionCard.Text(labels, "Summary", "", 32f);
+            summary.color = MutedColor;
+
+            RectTransform controls = FacilityAccordionCard.Line(root, "Controls", 78f);
             TMP_InputField input = QuantityInput(FacilityAccordionCard.Rect(controls, "Amount"));
             var inputLayout = FacilityAccordionCard.Element((RectTransform)input.transform);
             inputLayout.minWidth = 180f;
@@ -490,54 +583,85 @@ namespace MixMaster.UI
             Button clear = ActionButton(FacilityAccordionCard.Rect(controls, "Clear"), "投入解除");
             FacilityAccordionCard.MoveButton(controls, all, 78f);
             FacilityAccordionCard.MoveButton(controls, clear, 78f);
-            bool usable = owned > 0L && Remaining > 0L;
-            input.interactable = all.interactable = clear.interactable = usable;
 
-            void UpdateInput()
+            var row = new MaterialRow
             {
-                input.SetTextWithoutNotify(draft.Get(id).ToString(CultureInfo.InvariantCulture));
-                UpdateSummary();
-            }
+                Root = root, Icon = icon, Name = name, Summary = summary,
+                Input = input, All = all, Clear = clear
+            };
             input.onValueChanged.AddListener(text =>
             {
                 long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long amount);
-                SetSelection(id, amount);
-                UpdateSummary();
+                SetSelection(row, amount, false);
             });
-            input.onEndEdit.AddListener(_ => UpdateInput());
-            all.onClick.AddListener(() => { SetSelection(id, inventory.GetAmount(id)); UpdateInput(); });
-            clear.onClick.AddListener(() => { SetSelection(id, 0L); UpdateInput(); });
+            input.onEndEdit.AddListener(_ =>
+            {
+                if (IsCurrentMaterialRow(row)) RefreshMaterialRow(row, true);
+            });
+            all.onClick.AddListener(() =>
+            {
+                if (IsCurrentMaterialRow(row)) SetSelection(row, inventory.GetAmount(row.Id), true);
+            });
+            clear.onClick.AddListener(() => SetSelection(row, 0L, true));
+            materialRows.Add(row);
+            return row;
         }
 
-        private long Remaining => RegionDeliveryRules.Target - deliveries.GetDelivered(region);
-
-        private string FormatProgress() =>
-            $"累計 {deliveries.GetDelivered(region):N0} / {RegionDeliveryRules.Target:N0}個";
-
-        private void SetSelection(string id, long requested)
+        private void BindMaterialRow(int index, int regionId, MaterialSO material)
         {
-            if (region <= 0) return;
-            draft.Set(id, requested, inventory.GetAmount(id), Remaining);
-            RefreshSelection();
+            var row = index < materialRows.Count ? materialRows[index] : CreateMaterialRow();
+            row.Id = material.materialId;
+            row.Region = regionId;
+            row.Name.text = string.IsNullOrWhiteSpace(material.displayName) ? row.Id : material.displayName;
+            row.Icon.sprite = material.icon;
+            row.Icon.enabled = material.icon != null;
+            // Reopening the same region retains its draft, but cap it by the
+            // latest inventory and outstanding total before exposing controls.
+            draft.Set(row.Id, draft.Get(row.Id), inventory.GetAmount(row.Id), Remaining);
+            row.Root.gameObject.SetActive(true);
+            RefreshMaterialRow(row, true);
         }
 
-        private void RefreshSelection()
+        private bool IsCurrentMaterialRow(MaterialRow row) =>
+            !browsingEquipment && activeMaterialRegion != null && row.Region == region &&
+            row.Region == activeMaterialRegion.Id && !string.IsNullOrEmpty(row.Id) &&
+            row.Root.gameObject.activeInHierarchy;
+
+        private long Remaining => Math.Max(0L, RegionDeliveryRules.Target - deliveries.GetDelivered(region));
+
+        private void SetSelection(MaterialRow row, long requested, bool normalize)
         {
-            submit.interactable = draft.Total > 0L && Remaining > 0L;
-            status.text = Remaining == 0L ? "永久強化 獲得済み" :
+            if (loadingRows || !IsCurrentMaterialRow(row)) return;
+            draft.Set(row.Id, requested, inventory.GetAmount(row.Id), Remaining);
+            RefreshMaterialRow(row, normalize);
+            RefreshInlineSelection();
+        }
+
+        private void RefreshMaterialRow(MaterialRow row, bool normalize)
+        {
+            long owned = inventory.GetAmount(row.Id);
+            long planned = draft.Get(row.Id);
+            row.Summary.text = $"所持 {owned:N0}個 ／ 投入予定 {planned:N0}個";
+            if (normalize) row.Input.SetTextWithoutNotify(planned.ToString(CultureInfo.InvariantCulture));
+            bool usable = Remaining > 0L && owned > 0L;
+            row.Input.interactable = row.All.interactable = usable;
+            row.Clear.interactable = Remaining > 0L && planned > 0L;
+        }
+
+        private void RefreshInlineSelection()
+        {
+            if (activeMaterialRegion == null || inlineSubmit == null) return;
+            inlineSubmit.interactable = !loadingRows && draft.Total > 0L && Remaining > 0L;
+            RefreshRegionSummary(activeMaterialRegion);
+            inlineStatus.text = Remaining == 0L ? "永久強化 獲得済み" :
                 $"投入予定 {draft.Total:N0}個 ／ 納品後の残り {Remaining - draft.Total:N0}個";
         }
 
-        private void Submit()
+        private void SubmitMaterials()
         {
-            if (loadingRows) return;
-            if (browsingEquipment)
-            {
-                SubmitEquipment();
-                return;
-            }
+            if (loadingRows || browsingEquipment || activeMaterialRegion == null ||
+                !activeMaterialRegion.Card.Expanded || region != activeMaterialRegion.Id || draft.Total == 0L) return;
             int id = region;
-            if (id == 0 || draft.Total == 0L) return;
             if (!deliveries.TrySubmit(id, draft.Amounts, out string error))
             {
                 status.text = error;
@@ -546,8 +670,24 @@ namespace MixMaster.UI
             }
 
             bool unlocked = deliveries.GetDelivered(id) == RegionDeliveryRules.Target;
-            ShowMaterials(id, RegionDeliveryManager.GetRegion(id), unlocked ? "永久強化を獲得しました。" : null);
+            // Manager validation, consumption, save and rollback are unchanged.
+            // Refresh only the expanded card and its pooled rows.
+            draft.Clear();
+            if (activeMaterialRegion != null && activeMaterialRegion.Id == id && isActiveAndEnabled)
+            {
+                RefreshRegionSummary(activeMaterialRegion);
+                foreach (var row in materialRows)
+                    if (IsCurrentMaterialRow(row)) RefreshMaterialRow(row, true);
+                RefreshInlineSelection();
+                status.text = unlocked ? "永久強化を獲得しました。" : "納品しました。";
+            }
             GameAudio.Play(unlocked ? SoundCue.Clear : SoundCue.Material);
+        }
+
+        private void Submit()
+        {
+            if (loadingRows) return;
+            if (browsingEquipment) SubmitEquipment();
         }
 
         private void SwitchContent(RectTransform target)
@@ -557,12 +697,6 @@ namespace MixMaster.UI
             materialsContent.gameObject.SetActive(target == materialsContent);
             equipmentContent.gameObject.SetActive(target == equipmentContent);
             scroll.content = target;
-        }
-
-        private void ClearMaterialRows()
-        {
-            draft.Clear();
-            ClearRows(materialsContent);
         }
 
         private void ClearRows(RectTransform content)
@@ -577,16 +711,16 @@ namespace MixMaster.UI
             }
         }
 
-        private void RenderRows(List<Action> work, float position, Action completed)
+        private void RenderRows(List<Action> work, float position, Action completed, bool preserveScrollOffset = false)
         {
             // Close is always available; controls bound to partially rendered rows cannot be used.
             SetRowLoading(true);
             status.text = "読み込み中…";
             pendingRows = new FrameSlicedRowWork(work);
-            rowBuild = StartCoroutine(RenderRowsRoutine(pendingRows, position, completed));
+            rowBuild = StartCoroutine(RenderRowsRoutine(pendingRows, position, completed, preserveScrollOffset));
         }
 
-        private IEnumerator RenderRowsRoutine(FrameSlicedRowWork work, float position, Action completed)
+        private IEnumerator RenderRowsRoutine(FrameSlicedRowWork work, float position, Action completed, bool preserveScrollOffset)
         {
             // First show the shell, and allow Unity to rebuild canvases naturally between rows.
             yield return null;
@@ -616,7 +750,7 @@ namespace MixMaster.UI
             if (work.Cancelled) yield break;
             // Last row has now passed a normal canvas layout cycle. Do not force a second rebuild.
             scroll.StopMovement();
-            scroll.verticalNormalizedPosition = Mathf.Clamp01(position);
+            if (!preserveScrollOffset) scroll.verticalNormalizedPosition = Mathf.Clamp01(position);
             rowBuild = null;
             pendingRows = null;
             SetRowLoading(false);

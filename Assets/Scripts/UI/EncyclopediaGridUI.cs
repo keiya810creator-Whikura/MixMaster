@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 namespace MixMaster.UI
 {
@@ -21,6 +22,31 @@ namespace MixMaster.UI
         private bool dirty;
         private int previousFirstRow = -1, previousNeeded = -1;
         private float previousWidth, previousHeight, previousDx, previousDy;
+
+        // Material inventory uses a larger, measured five-column layout. Other
+        // encyclopedia grids continue to use their authored column count and geometry.
+        internal RectTransform Viewport => scroll != null ? scroll.viewport : null;
+        internal TMP_FontAsset CaptionFont => cellPrefab != null ? cellPrefab.CaptionFont : null;
+        internal void ConfigureLayout(int newColumns, Vector2 newSize, Vector2 newSpacing)
+        {
+            newColumns = Mathf.Max(1, newColumns);
+            if (columns == newColumns && cellSize == newSize && spacing == newSpacing) return;
+            float oldStride = Mathf.Max(1f, cellSize.y + Mathf.Max(0f, spacing.y));
+            float oldOffset = content != null ? Mathf.Max(0f, content.anchoredPosition.y) : 0f;
+            float oldRow = oldOffset / oldStride;
+            int firstItem = Mathf.FloorToInt(oldRow) * Mathf.Max(1, columns);
+            columns = newColumns; cellSize = newSize; spacing = newSpacing;
+            if (content != null)
+            {
+                float stride = Mathf.Max(1f, cellSize.y + Mathf.Max(0f, spacing.y));
+                float offset = (firstItem / columns + (oldRow - Mathf.Floor(oldRow))) * stride;
+                int rows = Mathf.CeilToInt((float)itemCount / columns);
+                float maxOffset = Mathf.Max(0f, rows * stride - spacing.y + ScrollViewLayout.DefaultEndPadding - (Viewport != null ? Viewport.rect.height : 0f));
+                if (scroll != null) scroll.StopMovement();
+                content.anchoredPosition = new Vector2(0f, Mathf.Clamp(offset, 0f, maxOffset));
+            }
+            dirty = true;
+        }
 
         private void Awake() { if (scroll != null) scroll.onValueChanged.AddListener(Scrolled); }
         private void OnDestroy() { if (scroll != null) scroll.onValueChanged.RemoveListener(Scrolled); }
