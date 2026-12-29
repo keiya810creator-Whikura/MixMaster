@@ -123,6 +123,23 @@ namespace MixMaster.UI
         private static Sprite policySprite;
         private string originalParentSelectionHint;
 
+        // Presentation-only wizard state; all breeding rules stay in BreedingManager.
+        private int flowStep = 1;
+        private bool flowReady, flowLayoutDirty;
+        private RectTransform flowCard;
+        private GameObject flowParents, flowSelection, flowPreview, flowMaterialA, flowMaterialB,
+            flowPaging, flowCandidates, flowActions, flowChipsOne, flowChipsTwo;
+        private TMP_Text[] flowSteps;
+        private Button flowBack, flowRestart, advancedFilterButton;
+        private Toggle eligibleOnlyToggle, perfectIvToggle;
+        private InventoryBottomSheet advancedFilterSheet;
+        private RectTransform confirmationScrollContent, confirmationCard;
+        private ScrollRect confirmationScroll, flowReviewScroll;
+        private RectTransform flowReviewContent;
+        private TMP_Text confirmationStepLabel;
+        private Button confirmationNext;
+        private GameObject confirmationActions;
+
         [Serializable]
         private sealed class CandidateRow
         {
@@ -145,6 +162,7 @@ namespace MixMaster.UI
         private void OnDisable()
         {
             confirmationVersion++;
+            if (advancedFilterSheet != null) advancedFilterSheet.HideImmediate();
             CancelDiscoverySearch();
             discoveryChildren.Clear();
             discoveryTypes.Clear();
@@ -194,6 +212,10 @@ namespace MixMaster.UI
             WireButtons();
             EnsureRecipeFilter();
             EnsureNewMonsterToggle();
+            PrepareFlow();
+            flowStep = 1;
+            if (eligibleOnlyToggle != null) eligibleOnlyToggle.SetIsOnWithoutNotify(false);
+            if (perfectIvToggle != null) perfectIvToggle.SetIsOnWithoutNotify(false);
             if (recipeOnlyToggle != null) recipeOnlyToggle.SetIsOnWithoutNotify(false);
             if (newMonsterToggle != null) newMonsterToggle.SetIsOnWithoutNotify(false);
             EnsureReferences();
@@ -218,7 +240,8 @@ namespace MixMaster.UI
             if (confirmationOverlay != null)
                 confirmationOverlay.SetActive(false);
             if (previewText != null)
-                previewText.text = "親を2体選んで「結果をプレビュー」を押してください。";
+                previewText.text = flowReady ? "親を2体選び、子の確認へ進んでください。" : "親を2体選んで「結果をプレビュー」を押してください。";
+            SetIcon(previewIcon, null);
             if (noticeText != null)
                 noticeText.text = $"親はLv.{MinimumParentLevel}以上が必要です。編成中・お気に入り・ロック中も選択不可。";
             RefreshAll();
@@ -460,12 +483,19 @@ namespace MixMaster.UI
         private void CancelConfirmation()
         {
             if (adPending) return;
+            if (flowReady && flowStep == 4)
+            {
+                SetFlowStep(3);
+                return;
+            }
             if (confirmationOverlay != null)
                 confirmationOverlay.SetActive(false);
+            if (flowReady) SetFlowStep(2);
         }
 
         private void SetActiveParent(int index)
         {
+            if (flowReady && flowStep != 1) return;
             selectingParent = index == 0 ? 0 : 1;
             page = 0;
             RefreshAll();
@@ -483,6 +513,7 @@ namespace MixMaster.UI
 
         private void SelectCandidate(string uniqueId)
         {
+            if (flowReady && flowStep != 1) return;
             EnsureReferences();
             if (monsterManager == null)
                 return;
@@ -532,8 +563,9 @@ namespace MixMaster.UI
         {
             previewChild = null;
             previewIsSpecial = false;
+            if (flowReady) SetFlowStep(1);
             if (previewText != null)
-                previewText.text = "結果はまだ確定していません。「結果をプレビュー」を押してください。";
+                previewText.text = flowReady ? "親を2体選び、子の確認へ進んでください。" : "結果はまだ確定していません。「結果をプレビュー」を押してください。";
             SetIcon(previewIcon, null);
         }
 
@@ -573,15 +605,24 @@ namespace MixMaster.UI
                 (breedingManager.ProtectParentsOnFailure
                     ? "\n※失敗時も親2体は保護されます。"
                     : "\n※失敗しても親2体は消費されます。");
+            if (flowReady && monsterManager != null)
+            {
+                var first = monsterManager.FindOwnedMonster(parentAUniqueId);
+                var second = monsterManager.FindOwnedMonster(parentBUniqueId);
+                if (first != null && second != null)
+                    previewText.text += "\n\n親A：" + FormatMonster(first) + "\n親B：" + FormatMonster(second);
+            }
             SetIcon(previewIcon, child.icon != null ? child.icon : child.sprite);
-            ShowNotice("プレビュー完了。「この結果で配合」を押して最終確認してください。");
+            ShowNotice(flowReady ? "子の情報と成功率を確認し、継承・保険の設定へ進んでください。" : "プレビュー完了。「この結果で配合」を押して最終確認してください。");
+            if (flowReady) SetFlowStep(2);
             RefreshAll();
         }
 
         private void OpenConfirmation()
         {
             EnsureReferences();
-            if (adPending || previewChild == null || breedingManager == null)
+            if (adPending || previewChild == null || breedingManager == null ||
+                (flowReady && flowStep != 2))
                 return;
 
             if (!breedingManager.TryGetOffer(
@@ -612,6 +653,7 @@ namespace MixMaster.UI
             insuranceGold = offer.insuranceGold;
             EnsureCharmButton();
             EnsureInsuranceButton();
+            if (flowReady) PrepareConfirmationFlow();
             var adLabel = confirmAdButton != null ? confirmAdButton.GetComponentInChildren<TMP_Text>(true) : null;
             if (adLabel != null) adLabel.text = RewardedAdManager.CanSkip ? "＋15％で配合" : "広告を見て＋15％で配合";
             float adRate = BreedingManager.GetRewardedAdSuccessPercent(offer.successPercent);
@@ -621,16 +663,19 @@ namespace MixMaster.UI
                 FormatMonster(a) + "\n＋\n" + FormatMonster(b) +
                 "\n\n" + FormatMaterialCost(offer.materialA, offer.requiredA) +
                 "\n" + FormatMaterialCost(offer.materialB, offer.requiredB) +
-                "\n\n成功: 【" + offer.child.displayName + "】獲得";
+                "\n\n成功: 【" + offer.child.displayName + "】獲得" +
+                (flowReady ? "\n個体値・称号等の継承は配合時に自動処理されます。" : string.Empty);
             ShowConfirmationStatus(null);
             confirmationVersion++;
             confirmationOverlay.SetActive(true);
+            if (flowReady) SetFlowStep(3);
             UpdateConfirmationButtons();
         }
 
         private void ConfirmWithAd()
         {
-            if (adPending || confirmationOverlay == null || !confirmationOverlay.activeInHierarchy)
+            if (adPending || confirmationOverlay == null || !confirmationOverlay.activeInHierarchy ||
+                (flowReady && flowStep != 4))
                 return;
 
             if (!ValidateConfirmation(out BreedingMaterialOffer offer)) return;
@@ -692,6 +737,7 @@ namespace MixMaster.UI
             bool canUseCharm = !useCharm || (PurchaseManager.Instance?.Charms ?? 0L) > 0L;
             if (confirmButton != null) confirmButton.interactable = !adPending && canPay && canUseCharm;
             if (cancelButton != null) cancelButton.interactable = !adPending;
+            if (confirmationNext != null) confirmationNext.interactable = !adPending && canPay && canUseCharm;
             if (confirmAdButton != null) confirmAdButton.interactable = !adPending && adAddsChance && canPay && canUseCharm;
             if (charmButton != null)
             {
@@ -839,6 +885,7 @@ namespace MixMaster.UI
             if (useCharm || useInsurance)
                 confirmationText.text += "\n成功して親が残ると、親のSP（使用済み含む）は子へ継承されて0になります。Lv・習得/強化済みスキルは維持。";
             if (!string.IsNullOrEmpty(message)) confirmationText.text += "\n\n" + message;
+            flowLayoutDirty = true;
         }
 
         private bool ValidateConfirmation(out BreedingMaterialOffer offer)
@@ -864,7 +911,7 @@ namespace MixMaster.UI
         private void Confirm(bool rewardedByAd)
         {
             if (adPending || confirmationOverlay == null || !confirmationOverlay.activeInHierarchy ||
-                !ValidateConfirmation(out BreedingMaterialOffer offer)) return;
+                (flowReady && flowStep != 4) || !ValidateConfirmation(out BreedingMaterialOffer offer)) return;
             if (useInsurance && (offer.insuranceGold != insuranceGold || !CanPayInsurance()))
             {
                 insuranceGold = offer.insuranceGold;
@@ -929,6 +976,7 @@ namespace MixMaster.UI
                     ? (protectedParents ? "配合失敗。親2体は保護されました（保険料消費）。" : "配合失敗。親縁保険は外れ、親2体を消費しました。")
                     : protectedParents ? "配合失敗。親2体は保護されました。" : "失敗しました。親2体は消費されました。");
             }
+            if (flowReady) SetFlowStep(5);
             RefreshAll();
         }
 
@@ -1044,12 +1092,18 @@ namespace MixMaster.UI
             if (recipeOnlyToggle != null)
             {
                 bool available = SingleSelectedParent() != null;
-                recipeOnlyToggle.gameObject.SetActive(available);
+                if (flowReady) recipeOnlyToggle.interactable = available;
+                else recipeOnlyToggle.gameObject.SetActive(available);
                 if (!available) recipeOnlyToggle.SetIsOnWithoutNotify(false);
             }
             CancelDiscoverySearch();
             discoveryTypes.Clear();
             discovery.Clear();
+            if (flowReady)
+            {
+                RefreshFlowLayout();
+                if (flowStep != 1) return;
+            }
             RestoreParentColors();
             BuildCandidateSnapshot();
             if (NewMonsterMode && breedingManager != null && monsterManager != null)
@@ -1155,6 +1209,14 @@ namespace MixMaster.UI
             for (int i = 0; i < owned.Count; i++)
             {
                 OwnedMonsterRecord record = owned[i];
+                // Additive quick filters preserve all recipe and stat rules.
+                if (eligibleOnlyToggle != null && eligibleOnlyToggle.isOn &&
+                    (!IsEligibleForDiscovery(record) || record.uniqueId ==
+                        (selectingParent == 0 ? parentBUniqueId : parentAUniqueId)))
+                    continue;
+                if (perfectIvToggle != null && perfectIvToggle.isOn &&
+                    (record == null || MonsterNameBadge.CountMax(record.individualValues) < 3))
+                    continue;
                 if (recipeParent != null && record != null)
                 {
                     if (record.uniqueId == recipeParent.uniqueId || string.IsNullOrEmpty(record.monsterId))
@@ -1551,6 +1613,7 @@ namespace MixMaster.UI
                 previousPageButton.interactable = page > 0;
             if (nextPageButton != null)
                 nextPageButton.interactable = page + 1 < totalPages;
+            flowLayoutDirty = true;
         }
 
         private static void SetIcon(Image image, Sprite sprite)
@@ -1566,10 +1629,12 @@ namespace MixMaster.UI
         {
             if (noticeText != null)
                 noticeText.text = message ?? string.Empty;
+            flowLayoutDirty = true;
         }
 
         public void Close()
         {
+            if (adPending) return;
             GameAudio.Play(SoundCue.Back);
             MapBuildingUIRouter router = MapBuildingUIRouter.Instance;
             if (router != null && router.IsOpen &&
@@ -1578,6 +1643,570 @@ namespace MixMaster.UI
             else
                 gameObject.SetActive(false);
             MapBuildingAccess.SuppressOpenFor(0.5f);
+        }
+
+        // Upgrade the saved prefab in place; no extra UI prefab or scene bake is
+        // required. Only the visible step keeps its existing controls active.
+        private void PrepareFlow()
+        {
+            if (flowReady || selectionHeader == null || parentAText == null ||
+                parentAButton == null || parentBButton == null || previewText == null ||
+                materialAText == null || materialBText == null || successRateText == null ||
+                listScroll == null || previewButton == null || breedButton == null ||
+                previousPageButton == null || noticeText == null || closeButton == null ||
+                confirmButton == null || cancelButton == null || confirmationText == null ||
+                confirmationOverlay == null) return;
+
+            flowCard = selectionHeader.transform.parent?.parent as RectTransform;
+            if (flowCard == null || flowCard.GetComponent<VerticalLayoutGroup>() == null ||
+                confirmButton.transform.parent?.parent?.GetComponent<VerticalLayoutGroup>() == null)
+                return; // Keep a custom non-layout prefab's original behavior.
+
+            Transform oldParents = DirectChild(parentAButton.transform, flowCard);
+            if (oldParents == null || oldParents != DirectChild(parentBButton.transform, flowCard))
+                return;
+            flowSelection = DirectChild(selectionHeader.transform, flowCard)?.gameObject;
+            flowPreview = DirectChild(previewText.transform, flowCard)?.gameObject;
+            flowMaterialA = DirectChild(materialAText.transform, flowCard)?.gameObject;
+            flowMaterialB = DirectChild(materialBText.transform, flowCard)?.gameObject;
+            flowPaging = DirectChild(previousPageButton.transform, flowCard)?.gameObject;
+            flowCandidates = DirectChild(listScroll.transform, flowCard)?.gameObject;
+            flowActions = DirectChild(previewButton.transform, flowCard)?.gameObject;
+            if (flowSelection == null || flowPreview == null || flowMaterialA == null ||
+                flowMaterialB == null || flowPaging == null || flowCandidates == null ||
+                flowActions == null || flowActions != DirectChild(breedButton.transform, flowCard)?.gameObject)
+                return;
+
+            var stepBar = LayoutRow(flowCard, "BreedingSteps", 76f, false);
+            stepBar.transform.SetSiblingIndex(Mathf.Min(1, flowCard.childCount - 1));
+            flowSteps = new TMP_Text[4];
+            string[] labels = { "1 親選択", "2 子の確認", "3 継承・保険", "4 配合実行" };
+            var stepsLayout = stepBar.GetComponent<HorizontalLayoutGroup>();
+            stepsLayout.padding = new RectOffset(4, 4, 3, 3);
+            stepsLayout.spacing = 6;
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var box = MakeRectObject("Step" + (i + 1), stepBar.transform, typeof(Image), typeof(LayoutElement));
+                var element = box.GetComponent<LayoutElement>();
+                element.minWidth = 0f;
+                element.preferredWidth = 0f;
+                element.flexibleWidth = 1f;
+                var label = InventoryUiFactory.Text(box.transform, "Label", labels[i],
+                    Vector2.zero, new Vector2(160, 70), 28f);
+                InventoryUiFactory.Stretch(label.rectTransform);
+                label.alignment = TextAlignmentOptions.Center;
+                InventoryTextStyle.Fixed(label, 28f);
+                label.enableWordWrapping = true;
+                flowSteps[i] = label;
+            }
+
+            // Stack the parent cards instead of shrinking two long names into
+            // half-width cells. Both show their actual text and detail button.
+            flowParents = MakeRectObject("BreedingParentCards", flowCard,
+                typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            flowParents.transform.SetSiblingIndex(oldParents.GetSiblingIndex());
+            var parentLayout = flowParents.GetComponent<VerticalLayoutGroup>();
+            parentLayout.spacing = 6f;
+            parentLayout.childControlHeight = true;
+            parentLayout.childControlWidth = true;
+            parentLayout.childForceExpandHeight = false;
+            parentLayout.childForceExpandWidth = true;
+            parentAButton.transform.SetParent(flowParents.transform, false);
+            parentBButton.transform.SetParent(flowParents.transform, false);
+            oldParents.gameObject.SetActive(false);
+
+            // Child review/result is its own scrollable stage. Long material
+            // names and localized numbers never crowd the navigation.
+            var review = MakeRectObject("BreedingReviewScroll", flowCard,
+                typeof(Image), typeof(ScrollRect), typeof(LayoutElement));
+            review.transform.SetSiblingIndex(flowSelection.transform.GetSiblingIndex());
+            review.GetComponent<Image>().color = new Color(.09f, .14f, .20f);
+            var reviewElement = review.GetComponent<LayoutElement>();
+            reviewElement.minHeight = 160f;
+            reviewElement.preferredHeight = 430f;
+            reviewElement.flexibleHeight = 1f;
+            flowReviewScroll = review.GetComponent<ScrollRect>();
+            flowReviewScroll.horizontal = false;
+            flowReviewScroll.vertical = true;
+            flowReviewScroll.movementType = ScrollRect.MovementType.Clamped;
+            var reviewViewport = MakeRectObject("Viewport", review.transform, typeof(Image), typeof(RectMask2D));
+            reviewViewport.GetComponent<Image>().color = Color.clear;
+            InventoryUiFactory.Stretch(reviewViewport.GetComponent<RectTransform>());
+            flowReviewScroll.viewport = reviewViewport.GetComponent<RectTransform>();
+            var reviewContent = MakeRectObject("Content", reviewViewport.transform,
+                typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            flowReviewContent = reviewContent.GetComponent<RectTransform>();
+            flowReviewContent.anchorMin = new Vector2(0f, 1f);
+            flowReviewContent.anchorMax = Vector2.one;
+            flowReviewContent.pivot = new Vector2(.5f, 1f);
+            flowReviewContent.sizeDelta = Vector2.zero;
+            flowReviewContent.anchoredPosition = Vector2.zero;
+            var reviewLayout = reviewContent.GetComponent<VerticalLayoutGroup>();
+            reviewLayout.padding = new RectOffset(8, 8, 8, 8);
+            reviewLayout.spacing = 8f;
+            reviewLayout.childControlHeight = true;
+            reviewLayout.childControlWidth = true;
+            reviewLayout.childForceExpandHeight = false;
+            reviewLayout.childForceExpandWidth = true;
+            reviewContent.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            flowReviewScroll.content = flowReviewContent;
+            flowPreview.transform.SetParent(flowReviewContent, false);
+            successRateText.transform.SetParent(flowReviewContent, false);
+            flowMaterialA.transform.SetParent(flowReviewContent, false);
+            flowMaterialB.transform.SetParent(flowReviewContent, false);
+
+            // Keep the original Toggles and listeners, but present the most
+            // useful filters as two rows of comfortably sized chips.
+            flowChipsOne = LayoutRow(flowCard, "BreedingQuickFilters", 82f, false);
+            flowChipsTwo = LayoutRow(flowCard, "BreedingFilterOptions", 82f, false);
+            flowChipsOne.transform.SetSiblingIndex(flowSelection.transform.GetSiblingIndex() + 1);
+            flowChipsTwo.transform.SetSiblingIndex(flowChipsOne.transform.GetSiblingIndex() + 1);
+            foreach (var chipRow in new[] { flowChipsOne, flowChipsTwo })
+            {
+                var group = chipRow.GetComponent<HorizontalLayoutGroup>();
+                group.spacing = 8f;
+                group.padding = new RectOffset(2, 2, 2, 2);
+            }
+            eligibleOnlyToggle = CreateIndividualValuesToggle(flowChipsOne.transform,
+                "EligibleOnly", "選択可のみ");
+            perfectIvToggle = CreateIndividualValuesToggle(flowChipsOne.transform,
+                "PerfectIvOnly", "◆3以上");
+            eligibleOnlyToggle.onValueChanged.AddListener(_ => HandleFilterChanged(0));
+            perfectIvToggle.onValueChanged.AddListener(_ => HandleFilterChanged(0));
+            MoveChip(eligibleOnlyToggle, flowChipsOne.transform);
+            MoveChip(perfectIvToggle, flowChipsOne.transform);
+            MoveChip(newMonsterToggle, flowChipsOne.transform);
+            MoveChip(individualValuesToggle, flowChipsTwo.transform);
+            MoveChip(recipeOnlyToggle, flowChipsTwo.transform);
+
+            Transform filters = DirectChild(sortDropdown != null ? sortDropdown.transform :
+                statFilterDropdown != null ? statFilterDropdown.transform : null, flowCard);
+            if (filters != null)
+            {
+                advancedFilterSheet = InventoryBottomSheet.Create(transform, "BreedingAdvancedFilters", null);
+                advancedFilterSheet.Title.text = "並び替え・詳細フィルター";
+                filters.SetParent(advancedFilterSheet.Content, false);
+                var rect = filters as RectTransform;
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = Vector2.one;
+                rect.pivot = new Vector2(.5f, 1f);
+                rect.anchoredPosition = new Vector2(0f, -12f);
+                rect.sizeDelta = new Vector2(-12f, 176f);
+                foreach (Transform child in filters)
+                    if (child.GetComponent<HorizontalLayoutGroup>() != null)
+                        Height(child.gameObject, 82f);
+                foreach (var dropdown in new[] { sortDropdown, statFilterDropdown, thresholdDropdown })
+                {
+                    if (dropdown == null) continue;
+                    InventoryTextStyle.Fixed(dropdown.captionText, 30f);
+                    InventoryTextStyle.Fixed(dropdown.itemText, 30f);
+                    if (dropdown.captionText != null) dropdown.captionText.enableWordWrapping = true;
+                    if (dropdown.itemText != null) dropdown.itemText.enableWordWrapping = true;
+                    var itemRect = dropdown.itemText != null
+                        ? dropdown.itemText.transform.parent as RectTransform : null;
+                    if (itemRect != null)
+                        itemRect.sizeDelta = new Vector2(itemRect.sizeDelta.x, 64f);
+                    if (dropdown.template != null)
+                        dropdown.template.sizeDelta = new Vector2(dropdown.template.sizeDelta.x, 320f);
+                }
+                InventoryTextStyle.Fixed(sortDirectionText, 30f);
+                advancedFilterButton = ActionButton(flowChipsTwo.transform,
+                    "AdvancedFiltersButton", "詳細条件", 64f);
+                StyleFlowButton(advancedFilterButton, 30f);
+                var le = advancedFilterButton.GetComponent<LayoutElement>();
+                le.minWidth = le.preferredWidth = 0f;
+                le.flexibleWidth = 1f;
+                // Extra body space is reserved for the dropdown menus, so the
+                // nested popup is not clipped by the sheet viewport.
+                advancedFilterButton.onClick.AddListener(() =>
+                    advancedFilterSheet.Show(570f));
+            }
+
+            flowBack = ActionButton(flowActions.transform, "BackToParents", "親を選び直す", 76f);
+            flowBack.onClick.AddListener(() =>
+            {
+                SetFlowStep(1);
+                RefreshAll();
+            });
+            flowRestart = ActionButton(flowActions.transform, "NextBreeding", "次の配合へ", 76f);
+            flowRestart.onClick.AddListener(() =>
+            {
+                InvalidatePreview();
+                ShowNotice($"親はLv.{MinimumParentLevel}以上が必要です。編成中・お気に入り・ロック中も選択不可。");
+                RefreshAll();
+            });
+            SetButtonText(previewButton, "次へ：子の確認");
+            SetButtonText(breedButton, "次へ：継承・保険");
+            foreach (var button in new[] { previewButton, breedButton, flowBack, flowRestart,
+                previousPageButton, nextPageButton, closeButton, parentADetailButton, parentBDetailButton })
+                StyleFlowButton(button, 30f);
+            foreach (var button in new[] { materialAMinusButton, materialAPlusButton, materialBMinusButton, materialBPlusButton })
+            {
+                StyleFlowButton(button, 34f);
+                if (button == null) continue;
+                var le = button.GetComponent<LayoutElement>();
+                if (le != null) le.minWidth = le.preferredWidth = 76f;
+            }
+            foreach (var detail in new[] { parentADetailButton, parentBDetailButton })
+            {
+                if (detail == null) continue;
+                var le = detail.GetComponent<LayoutElement>();
+                if (le != null) le.minWidth = le.preferredWidth = 100f;
+            }
+            foreach (var label in new[] { parentAText, parentBText, previewText, successRateText,
+                materialAText, materialBText, parentSelectionHint, selectionHeader, pageText, noticeText })
+            {
+                InventoryTextStyle.Fixed(label, 32f);
+                if (label != null) label.enableWordWrapping = true;
+            }
+            foreach (var label in new[] { parentAText, parentBText, previewText,
+                materialAText, materialBText })
+                FillRemainingWidth(label);
+            foreach (GameObject rowObject in new[] { parentAButton.gameObject, parentBButton.gameObject,
+                flowPreview, flowMaterialA, flowMaterialB })
+            {
+                var horizontal = rowObject.GetComponent<HorizontalLayoutGroup>();
+                if (horizontal != null) horizontal.childForceExpandWidth = false;
+            }
+            foreach (var row in rows)
+            {
+                InventoryTextStyle.Fixed(row.label, 32f);
+                row.label.enableWordWrapping = true;
+                FillRemainingWidth(row.label);
+                StyleFlowButton(row.detailButton, 30f);
+            }
+            Height(flowSelection, 54f);
+            Height(flowActions, 88f);
+            Height(flowPaging, 76f);
+            foreach (var button in new[] { previousPageButton, nextPageButton })
+            {
+                if (button == null) continue;
+                var le = button.GetComponent<LayoutElement>();
+                if (le != null) le.minWidth = le.preferredWidth = 112f;
+            }
+            InventoryTextStyle.Fixed(pageText, 28f);
+            Height(closeButton.gameObject, 66f);
+            flowReady = true;
+            flowLayoutDirty = true;
+        }
+
+        private static Transform DirectChild(Transform item, Transform ancestor)
+        {
+            while (item != null && item.parent != ancestor) item = item.parent;
+            return item;
+        }
+
+        private static void MoveChip(Toggle chip, Transform parent)
+        {
+            if (chip == null) return;
+            chip.gameObject.SetActive(true);
+            chip.transform.SetParent(parent, false);
+            var le = chip.GetComponent<LayoutElement>() ?? chip.gameObject.AddComponent<LayoutElement>();
+            le.minWidth = le.preferredWidth = 0f;
+            le.flexibleWidth = 1f;
+            le.minHeight = le.preferredHeight = 76f;
+            var caption = chip.GetComponentInChildren<TMP_Text>(true);
+            InventoryTextStyle.Fixed(caption, 28f);
+            if (caption != null)
+            {
+                caption.enableWordWrapping = true;
+                var labelSize = caption.GetComponent<LayoutElement>() ?? caption.gameObject.AddComponent<LayoutElement>();
+                labelSize.minWidth = labelSize.preferredWidth = 0f;
+                labelSize.flexibleWidth = 1f;
+                labelSize.minHeight = labelSize.preferredHeight = 62f;
+            }
+        }
+
+        private static void FillRemainingWidth(TMP_Text text)
+        {
+            if (text == null) return;
+            var layout = text.GetComponent<LayoutElement>() ?? text.gameObject.AddComponent<LayoutElement>();
+            layout.minWidth = layout.preferredWidth = 0f;
+            layout.flexibleWidth = 1f;
+        }
+
+        private static void PaintChip(Toggle chip)
+        {
+            if (chip == null) return;
+            var image = chip.GetComponent<Image>();
+            if (image != null)
+                image.color = !chip.interactable ? new Color(.13f, .17f, .22f) :
+                    chip.isOn ? new Color(.16f, .43f, .34f) : new Color(.19f, .28f, .36f);
+        }
+
+        private static void StyleFlowButton(Button button, float size)
+        {
+            if (button == null) return;
+            TMP_Text text = button.GetComponentInChildren<TMP_Text>(true);
+            InventoryTextStyle.Fixed(text, size);
+            if (text != null) text.enableWordWrapping = true;
+        }
+
+        private static void SetButtonText(Button button, string value)
+        {
+            TMP_Text label = button != null ? button.GetComponentInChildren<TMP_Text>(true) : null;
+            if (label != null) label.text = value;
+        }
+
+        private static void Height(GameObject go, float value)
+        {
+            if (go == null) return;
+            var le = go.GetComponent<LayoutElement>() ?? go.AddComponent<LayoutElement>();
+            if (Mathf.Abs(le.preferredHeight - value) > .5f || Mathf.Abs(le.minHeight - value) > .5f)
+                le.minHeight = le.preferredHeight = value;
+            le.flexibleHeight = 0f;
+        }
+
+        private static void Visible(GameObject go, bool visible)
+        {
+            if (go != null && go.activeSelf != visible) go.SetActive(visible);
+        }
+
+        private void SetFlowStep(int step)
+        {
+            bool changed = flowStep != step;
+            flowStep = step;
+            if (flowReady)
+            {
+                if (step != 1 && advancedFilterSheet != null) advancedFilterSheet.HideImmediate();
+                RefreshFlowLayout();
+                if (changed && flowReviewScroll != null && (step == 2 || step == 5))
+                {
+                    flowReviewScroll.StopMovement();
+                    flowReviewScroll.verticalNormalizedPosition = 1f;
+                    flowReviewContent.anchoredPosition = Vector2.zero;
+                }
+                if (changed && confirmationScroll != null && (step == 3 || step == 4))
+                {
+                    confirmationScroll.StopMovement();
+                    confirmationScroll.verticalNormalizedPosition = 1f;
+                    confirmationScrollContent.anchoredPosition = Vector2.zero;
+                }
+            }
+        }
+
+        private void RefreshFlowLayout()
+        {
+            if (!flowReady) return;
+            bool selecting = flowStep == 1;
+            bool previewing = flowStep >= 2 && flowStep <= 4;
+            bool result = flowStep == 5;
+            Visible(flowParents, selecting);
+            Visible(parentSelectionHint?.gameObject, selecting || previewing);
+            if (parentAButton != null) parentAButton.interactable = selecting;
+            if (parentBButton != null) parentBButton.interactable = selecting;
+            Visible(flowSelection, selecting);
+            Visible(flowChipsOne, selecting);
+            Visible(flowChipsTwo, selecting);
+            Visible(flowCandidates, selecting);
+            Visible(flowPaging, selecting);
+            Visible(flowReviewScroll?.gameObject, previewing || result);
+            Visible(flowPreview, previewing || result);
+            Visible(successRateText?.gameObject, previewing);
+            Visible(flowMaterialA, previewing);
+            Visible(flowMaterialB, previewing);
+            Visible(previewButton.gameObject, selecting);
+            Visible(breedButton.gameObject, previewing);
+            Visible(flowBack.gameObject, previewing);
+            Visible(flowRestart.gameObject, result);
+
+            foreach (var toggle in new[] { eligibleOnlyToggle, perfectIvToggle,
+                newMonsterToggle, individualValuesToggle, recipeOnlyToggle }) PaintChip(toggle);
+            if (flowSteps != null)
+                for (int i = 0; i < flowSteps.Length; i++)
+                {
+                    int stage = i + 1;
+                    flowSteps[i].transform.parent.GetComponent<Image>().color = stage == flowStep
+                        ? new Color(.18f, .49f, .37f) : stage < flowStep
+                        ? new Color(.19f, .32f, .30f) : new Color(.14f, .20f, .27f);
+                    flowSteps[i].color = stage == flowStep ? Color.white : new Color(.76f, .82f, .87f);
+                }
+
+            if (confirmationScrollContent != null && (flowStep == 3 || flowStep == 4))
+            {
+                bool choosing = flowStep == 3;
+                confirmationStepLabel.text = choosing ? "3 / 4　継承・親の保護" : "4 / 4　配合の最終確認";
+                Visible(charmButton?.gameObject, choosing);
+                Visible(insuranceButton?.gameObject, choosing);
+                Visible(confirmationNext.gameObject, choosing);
+                Visible(confirmButton.gameObject, !choosing);
+                Visible(confirmAdButton?.gameObject, !choosing);
+                SetButtonText(cancelButton, choosing ? "子の確認へ戻る" : "保険設定へ戻る");
+                UpdateConfirmationButtons();
+            }
+            flowLayoutDirty = true;
+        }
+
+        private void PrepareConfirmationFlow()
+        {
+            if (confirmationScrollContent != null) return;
+            confirmationCard = confirmButton.transform.parent.parent as RectTransform;
+            if (confirmationCard == null) return;
+            confirmationCard.anchorMin = new Vector2(.05f, .07f);
+            confirmationCard.anchorMax = new Vector2(.95f, .93f);
+            confirmationCard.offsetMin = confirmationCard.offsetMax = Vector2.zero;
+
+            var layout = confirmationCard.GetComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(14, 14, 14, 14);
+            layout.spacing = 8f;
+            confirmationActions = confirmButton.transform.parent.gameObject;
+            confirmationStepLabel = Label(confirmationCard, "BreedingConfirmationStep", "", 36f, 72f);
+            InventoryTextStyle.Fixed(confirmationStepLabel, 36f);
+            confirmationStepLabel.alignment = TextAlignmentOptions.Center;
+            confirmationStepLabel.transform.SetSiblingIndex(0);
+
+            var scroll = MakeRectObject("BreedingConfirmationScroll", confirmationCard,
+                typeof(Image), typeof(ScrollRect), typeof(LayoutElement));
+            scroll.transform.SetSiblingIndex(1);
+            scroll.GetComponent<Image>().color = new Color(.09f, .14f, .20f);
+            var element = scroll.GetComponent<LayoutElement>();
+            element.minHeight = 150f;
+            element.preferredHeight = 420f;
+            element.flexibleHeight = 1f;
+            confirmationScroll = scroll.GetComponent<ScrollRect>();
+            confirmationScroll.horizontal = false;
+            confirmationScroll.vertical = true;
+            confirmationScroll.movementType = ScrollRect.MovementType.Clamped;
+            var viewport = MakeRectObject("Viewport", scroll.transform, typeof(Image), typeof(RectMask2D));
+            viewport.GetComponent<Image>().color = Color.clear;
+            var viewportRect = viewport.GetComponent<RectTransform>();
+            InventoryUiFactory.Stretch(viewportRect);
+            confirmationScroll.viewport = viewportRect;
+
+            var content = MakeRectObject("Content", viewport.transform,
+                typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            confirmationScrollContent = content.GetComponent<RectTransform>();
+            confirmationScrollContent.anchorMin = new Vector2(0f, 1f);
+            confirmationScrollContent.anchorMax = Vector2.one;
+            confirmationScrollContent.pivot = new Vector2(.5f, 1f);
+            confirmationScrollContent.sizeDelta = Vector2.zero;
+            confirmationScrollContent.anchoredPosition = Vector2.zero;
+            var bodyLayout = content.GetComponent<VerticalLayoutGroup>();
+            bodyLayout.padding = new RectOffset(12, 12, 8, 8);
+            bodyLayout.spacing = 12f;
+            bodyLayout.childControlHeight = true;
+            bodyLayout.childControlWidth = true;
+            bodyLayout.childForceExpandWidth = true;
+            bodyLayout.childForceExpandHeight = false;
+            content.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            confirmationScroll.content = confirmationScrollContent;
+            confirmationText.transform.SetParent(content.transform, false);
+            InventoryTextStyle.Fixed(confirmationText, 32f);
+            confirmationText.enableWordWrapping = true;
+            confirmationText.alignment = TextAlignmentOptions.TopLeft;
+
+            if (charmButton != null)
+            {
+                charmButton.transform.SetParent(content.transform, false);
+                charmButton.transform.SetSiblingIndex(0);
+                StyleFlowButton(charmButton, 32f);
+            }
+            if (insuranceButton != null)
+            {
+                insuranceButton.transform.SetParent(content.transform, false);
+                insuranceButton.transform.SetSiblingIndex(charmButton != null ? 1 : 0);
+                StyleFlowButton(insuranceButton, 32f);
+            }
+            confirmationNext = ActionButton(confirmationActions.transform, "BreedingNextStep",
+                "次へ：最終確認", 84f);
+            confirmationNext.onClick.AddListener(() =>
+            {
+                if (adPending || flowStep != 3 || !ValidateConfirmation(out BreedingMaterialOffer offer))
+                    return;
+                if (useInsurance && (offer.insuranceGold != insuranceGold || !CanPayInsurance()))
+                {
+                    insuranceGold = offer.insuranceGold;
+                    UpdateConfirmationButtons();
+                    ShowConfirmationStatus("保険料または所持ゴールドを確認してください。");
+                    return;
+                }
+                if (useCharm && (PurchaseManager.Instance?.Charms ?? 0L) <= 0L)
+                {
+                    UpdateConfirmationButtons();
+                    ShowConfirmationStatus("配合のお守りの所持数を確認してください。");
+                    return;
+                }
+                ShowConfirmationStatus(null);
+                SetFlowStep(4);
+            });
+            StyleFlowButton(confirmationNext, 32f);
+            StyleFlowButton(confirmButton, 32f);
+            StyleFlowButton(cancelButton, 30f);
+            StyleFlowButton(confirmAdButton, 30f);
+            Height(confirmationActions, 104f);
+            if (confirmAdButton != null) Height(confirmAdButton.gameObject, 84f);
+            flowLayoutDirty = true;
+        }
+
+        private void OnRectTransformDimensionsChange()
+        {
+            if (flowReady) flowLayoutDirty = true;
+        }
+
+        private void LateUpdate()
+        {
+            // Measured only on content/stage/size changes, not every frame.
+            if (!flowLayoutDirty || !flowReady) return;
+            flowLayoutDirty = false;
+            MeasureFlow();
+        }
+
+        private static float TextHeight(TMP_Text text, float width, float minimum)
+        {
+            if (text == null) return minimum;
+            return Mathf.Max(minimum,
+                Mathf.Ceil(text.GetPreferredValues(text.text, Mathf.Max(80f, width), 0f).y) + 16f);
+        }
+
+        private void MeasureFlow()
+        {
+            float width = Mathf.Max(340f, flowCard.rect.width - 32f);
+            if (flowParents != null && flowParents.activeSelf)
+            {
+                float parentWidth = width - 200f;
+                float a = TextHeight(parentAText, parentWidth, 82f);
+                float b = TextHeight(parentBText, parentWidth, 82f);
+                Height(parentAButton.gameObject, a);
+                Height(parentBButton.gameObject, b);
+                Height(flowParents, a + b + 6f);
+                if (parentSelectionHint != null)
+                    Height(parentSelectionHint.gameObject, TextHeight(parentSelectionHint, width, 48f));
+            }
+            if (flowPreview != null && flowPreview.activeSelf)
+                Height(flowPreview, TextHeight(previewText, width - 140f, 112f) + 16f);
+            if (flowMaterialA != null && flowMaterialA.activeSelf)
+            {
+                Height(flowMaterialA, TextHeight(materialAText, width - 230f, 86f) + 16f);
+                Height(flowMaterialB, TextHeight(materialBText, width - 230f, 86f) + 16f);
+                Height(successRateText.gameObject, TextHeight(successRateText, width, 50f));
+            }
+            if (noticeText != null) Height(noticeText.gameObject, TextHeight(noticeText, width, 62f));
+            if (flowCandidates != null && flowCandidates.activeSelf)
+            {
+                float rowWidth = Mathf.Max(340f, width - 18f);
+                foreach (var row in rows)
+                {
+                    if (row.button == null || !row.button.gameObject.activeSelf) continue;
+                    float iconWidth = row.icon != null ? Mathf.Max(85f, row.icon.rectTransform.rect.width) : 85f;
+                    float detailWidth = row.detailButton != null
+                        ? Mathf.Max(116f, ((RectTransform)row.detailButton.transform).rect.width) : 116f;
+                    float preferred = TextHeight(row.label, rowWidth - iconWidth - detailWidth - 48f, 92f);
+                    Height(row.label.gameObject, preferred);
+                    Height(row.button.gameObject, preferred + 16f);
+                }
+            }
+            if (flowReviewContent != null && flowReviewScroll.gameObject.activeSelf)
+                LayoutRebuilder.MarkLayoutForRebuild(flowReviewContent);
+            if (confirmationScrollContent != null && confirmationOverlay.activeSelf)
+            {
+                float bodyWidth = Mathf.Max(300f, confirmationCard.rect.width - 56f);
+                Height(confirmationText.gameObject, TextHeight(confirmationText, bodyWidth, 120f));
+                if (charmButton != null)
+                    Height(charmButton.gameObject, TextHeight(charmLabel, bodyWidth - 16f, 80f));
+                if (insuranceButton != null)
+                    Height(insuranceButton.gameObject, TextHeight(insuranceLabel, bodyWidth - 88f, 100f));
+                LayoutRebuilder.MarkLayoutForRebuild(confirmationScrollContent);
+            }
         }
 
         // The panel is a scene-placed prefab. Runtime creation is intentionally
