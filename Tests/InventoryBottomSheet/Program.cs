@@ -42,6 +42,20 @@ public static class InventoryBottomSheetTests
         Check(InventorySheetGeometry.ShouldDismiss(230, 100, 1200), "Long drag dismisses");
         Check(InventorySheetGeometry.ShouldDismiss(50, 900, 1200), "Fast downward flick dismisses");
         Check(!InventorySheetGeometry.ShouldDismiss(50, 700, 1200), "Slow flick snaps back");
+        for (int offset = 0; offset <= 2000; offset += 7)
+        {
+            for (int downward = -100; downward <= 500; downward += 3)
+            {
+                float excess = InventorySheetGeometry.UnconsumedDownwardDrag(downward, offset);
+                Check(excess >= 0f && excess <= Math.Max(0, downward), "Only downward motion transfers");
+                Check(excess == Math.Max(0, downward - offset), "Scroll consumes motion before the top edge");
+                if (downward <= offset) Check(excess == 0f, "No sheet drag while scrolling toward top");
+            }
+        }
+        Check(InventorySheetGeometry.UnconsumedDownwardDrag(50, 20) == 30, "Mid-gesture top edge handoff");
+        Check(InventorySheetGeometry.UnconsumedDownwardDrag(50, 0) == 50, "Drag from top transfers everything");
+        Check(InventorySheetGeometry.UnconsumedDownwardDrag(-50, 0) == 0, "Upward drag remains scroll");
+        Check(InventorySheetGeometry.UnconsumedDownwardDrag(float.NaN, 0) == 0, "Invalid pointer movement ignored");
         Console.WriteLine($"Inventory bottom sheet geometry checks passed: {checks}");
     }
 }

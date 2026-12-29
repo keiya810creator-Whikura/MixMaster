@@ -13,6 +13,7 @@ namespace MixMaster.UI
         [SerializeField] private Image icon;
         [SerializeField] private TMP_Text heading, description;
         [SerializeField] private ScrollRect scroll;
+        private SkillDetailAccordion accordion;
         private void Awake() { if (closeButton != null) closeButton.onClick.AddListener(Hide); }
         private void OnDestroy() { if (closeButton != null) closeButton.onClick.RemoveListener(Hide); }
         public static SkillDetailsPopupUI Create(Transform parent)
@@ -35,6 +36,8 @@ namespace MixMaster.UI
                 description.fontSize = 34f;
                 description.richText = true;
                 description.text = EncyclopediaContent.SkillDetails(skill);
+                accordion ??= SkillDetailAccordion.Attach(scroll, description);
+                accordion?.SetText(description.text, true);
             }
             if (icon != null) { icon.sprite = skill.icon; icon.enabled = skill.icon != null; }
             gameObject.SetActive(true); transform.SetAsLastSibling();

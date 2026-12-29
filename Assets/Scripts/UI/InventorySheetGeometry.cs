@@ -28,6 +28,14 @@ namespace MixMaster.UI
             return Math.Min(Math.Max(0f, SanitizeContent(contentHeight) - viewportHeight), Math.Max(0f, previous));
         }
 
+        // Only the portion of a downward drag that the content could not
+        // consume belongs to the sheet. All quantities are in canvas units.
+        public static float UnconsumedDownwardDrag(float downward, float offsetFromTop)
+        {
+            if (float.IsNaN(downward) || float.IsInfinity(downward)) return 0f;
+            return Math.Max(0f, downward - SanitizeContent(offsetFromTop));
+        }
+
         public static bool ShouldDismiss(float distance, float velocity, float panelHeight) =>
             distance >= Math.Max(64f, panelHeight * .19f) ||
             (distance >= 36f && velocity >= 800f);

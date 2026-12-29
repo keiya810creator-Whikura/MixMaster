@@ -33,12 +33,12 @@ namespace MixMaster.UI
         private sealed class RegionRow
         {
             public RectTransform Root;
-            public Image Icon;
-            public TMP_Text Name, Effect, Progress;
+            public FacilityAccordionCard Card;
             public int Id;
             public MapSO Map;
         }
 
+        private readonly HashSet<int> expandedRegions = new HashSet<int>();
         private readonly List<RegionRow> regionRows = new List<RegionRow>(RegionPageSize);
         private Coroutine rowBuild;
         private FrameSlicedRowWork pendingRows;
@@ -100,6 +100,7 @@ namespace MixMaster.UI
             regionPage = candidatePage = 0;
             regionEntries.Clear();
             equipmentRegions.Clear();
+            expandedRegions.Clear();
             // Only lightweight definitions are gathered here. The panel is still inactive;
             // build/bind rows after its shell has appeared, at most one per rendered frame.
             if (deliveries != null)
@@ -287,8 +288,8 @@ namespace MixMaster.UI
             string resultStatus = string.Empty;
             if (candidate != null)
             {
-                work.Add(() => AddEquipmentDetails(definition, candidate, current == null ? "納品する個体" : "取替後の個体"));
-                if (current != null) work.Add(() => AddEquipmentDetails(definition, current, "所持欄へ戻る個体"));
+                work.Add(() => AddEquipmentDetails(definition, candidate, current == null ? "納品する個体" : "取替後の個体", true));
+                if (current != null) work.Add(() => AddEquipmentDetails(definition, current, "所持欄へ戻る個体", true));
                 submitLabel.text = current == null ? "納品する" : "取り替える";
                 submit.gameObject.SetActive(true);
                 submit.interactable = true;
@@ -308,9 +309,7 @@ namespace MixMaster.UI
                 for (int i = start; i < Mathf.Min(start + CandidatePageSize, candidates.Count); i++)
                 {
                     EquipmentRecord item = candidates[i];
-                    work.Add(() => AddCollectionRow(definition.icon, EquipmentRarityUtility.FormatInventoryName(definition.displayName, item),
-                        InventoryStatFilter.FormatEquipmentModifiers(equipment, item),
-                        () => ShowEquipmentDetail(definition, item)));
+                    work.Add(() => AddEquipmentCandidateRow(definition, item));
                 }
                 resultStatus = candidates.Count == 0 ? "納品可能なゴッドレア装備がありません。" :
                     $"納品・取替に使う個体を選択（{candidates.Count:N0}件）";
@@ -334,10 +333,46 @@ namespace MixMaster.UI
             GameAudio.Play(SoundCue.Clear);
         }
 
-        private void AddEquipmentDetails(EquipmentSO definition, EquipmentRecord item, string label) =>
-            AddCollectionRow(definition.icon, label,
-                EquipmentRarityUtility.FormatInventoryName(definition.displayName, item) + "\n" +
-                definition.description + "\n" + InventoryStatFilter.FormatEquipmentModifiers(equipment, item), null);
+        private void AddEquipmentDetails(EquipmentSO definition, EquipmentRecord item, string label,
+            bool expanded = false)
+        {
+            var foldout = NewFoldout(equipmentContent, "DeliveredEquipment", definition.icon, label,
+                EquipmentRarityUtility.FormatInventoryName(definition.displayName, item));
+            var details = FacilityAccordionCard.Text(foldout.Body, "Details",
+                definition.description + "\n" + InventoryStatFilter.FormatEquipmentModifiers(equipment, item), 34f);
+            details.richText = true;
+            foldout.SetExpanded(expanded);
+        }
+
+        private void AddEquipmentCandidateRow(EquipmentSO definition, EquipmentRecord item)
+        {
+            var foldout = NewFoldout(equipmentContent, "Candidate", definition.icon,
+                EquipmentRarityUtility.FormatInventoryName(definition.displayName, item), "納品・取替候補");
+            var details = FacilityAccordionCard.Text(foldout.Body, "Modifiers",
+                InventoryStatFilter.FormatEquipmentModifiers(equipment, item), 34f);
+            details.richText = true;
+            FoldoutAction(foldout.Body, "Select", "この個体を選ぶ", () => ShowEquipmentDetail(definition, item));
+        }
+
+        private static FacilityAccordionCard NewFoldout(RectTransform parent, string name,
+            Sprite sprite, string title, string summary)
+        {
+            var root = FacilityAccordionCard.Rect(parent, name);
+            var foldout = new FacilityAccordionCard(root, null, true);
+            foldout.SetIcon(sprite);
+            foldout.Title.text = title;
+            foldout.Summary.text = summary;
+            return foldout;
+        }
+
+        private static Button FoldoutAction(RectTransform parent, string name, string title,
+            UnityEngine.Events.UnityAction action)
+        {
+            Button button = ActionButton(FacilityAccordionCard.Rect(parent, name), title);
+            FacilityAccordionCard.MoveButton(parent, button, 72f);
+            button.onClick.AddListener(action);
+            return button;
+        }
 
         private void AddCollectionRow(Sprite sprite, string title, string detail, UnityEngine.Events.UnityAction action)
         {
@@ -362,27 +397,23 @@ namespace MixMaster.UI
 
         private RegionRow CreateRegionRow()
         {
-            RectTransform row = Row(regionsContent, "RegionRow", 134f);
-            row.gameObject.SetActive(false);
-            Button button = row.gameObject.AddComponent<Button>();
-            button.targetGraphic = row.GetComponent<Image>();
-            var view = new RegionRow
-            {
-                Root = row,
-                Icon = AddIcon(row, null),
-                Name = Label(Place(row, "MapName", 0f, .65f, 1f, .96f, 128f, -16f),
-                    "", 38f, TextAlignmentOptions.MidlineLeft),
-                Effect = Label(Place(row, "Effect", 0f, .28f, 1f, .65f, 128f, -16f),
-                    "", 32f, TextAlignmentOptions.MidlineLeft),
-                Progress = Label(Place(row, "Progress", 0f, .03f, 1f, .29f, 128f, -16f),
-                    "", 27f, TextAlignmentOptions.MidlineLeft)
-            };
-            button.onClick.AddListener(() =>
+            var card = NewFoldout(regionsContent, "RegionRow", null, "", "");
+            card.Root.gameObject.SetActive(false);
+            var view = new RegionRow { Root = card.Root, Card = card };
+            FacilityAccordionCard.Text(card.Body, "Requirement",
+                "地域素材を累計1,000万個納品すると永久強化を獲得できます。", 32f);
+            FoldoutAction(card.Body, "OpenMaterials", "素材を選ぶ・納品", () =>
             {
                 if (loadingRows || view.Map == null) return;
                 listPosition = scroll.verticalNormalizedPosition;
                 ShowMaterials(view.Id, view.Map);
             });
+            card.ExpansionChanged += expanded =>
+            {
+                if (view.Map == null) return;
+                if (expanded) expandedRegions.Add(view.Id);
+                else expandedRegions.Remove(view.Id);
+            };
             regionRows.Add(view);
             return view;
         }
@@ -392,14 +423,14 @@ namespace MixMaster.UI
             RegionRow row = index < regionRows.Count ? regionRows[index] : CreateRegionRow();
             row.Id = id;
             row.Map = map;
-            row.Icon.sprite = map.thumbnail;
-            row.Icon.enabled = map.thumbnail != null;
-            row.Name.text = MapSO.FormatNumberedName(map.mapId, map.displayName);
-            row.Effect.text = RegionDeliveryRules.Describe(id);
+            row.Card.SetIcon(map.thumbnail);
+            row.Card.Title.text = MapSO.FormatNumberedName(map.mapId, map.displayName);
             long delivered = deliveries.GetDelivered(id);
             bool unlocked = delivered >= RegionDeliveryRules.Target;
-            row.Progress.text = unlocked ? "永久強化 獲得済み" : $"{delivered:N0} / {RegionDeliveryRules.Target:N0}";
-            row.Progress.color = unlocked ? AccentColor : MutedColor;
+            row.Card.Summary.text = RegionDeliveryRules.Describe(id) + "\n" +
+                (unlocked ? "永久強化 獲得済み" : $"{delivered:N0} / {RegionDeliveryRules.Target:N0}");
+            row.Card.Summary.color = unlocked ? AccentColor : MutedColor;
+            row.Card.SetExpanded(expandedRegions.Contains(id));
             row.Root.gameObject.SetActive(true);
         }
 
@@ -439,27 +470,39 @@ namespace MixMaster.UI
         private void AddMaterialRow(MaterialSO material)
         {
             string id = material.materialId;
-            RectTransform row = Row(materialsContent, "Material_" + id, 164f);
-            AddIcon(row, material.icon);
-            Label(Place(row, "Name", 0f, .65f, 1f, .96f, 128f, -16f),
-                string.IsNullOrWhiteSpace(material.displayName) ? id : material.displayName,
-                37f, TextAlignmentOptions.MidlineLeft);
+            string name = string.IsNullOrWhiteSpace(material.displayName) ? id : material.displayName;
             long owned = inventory.GetAmount(id);
-            Label(Place(row, "Owned", 0f, .44f, 1f, .65f, 128f, -16f),
-                $"所持 {owned:N0}個", 26f, TextAlignmentOptions.MidlineLeft).color = MutedColor;
+            var card = NewFoldout(materialsContent, "Material_" + id, material.icon, name, "");
+            void UpdateSummary() => card.Summary.text =
+                $"所持 {inventory.GetAmount(id):N0}個 ／ 投入予定 {draft.Get(id):N0}個";
+            UpdateSummary();
 
-            RectTransform controls = Place(row, "Controls", 0f, .05f, 1f, .42f, 128f, -16f);
-            TMP_InputField input = QuantityInput(Place(controls, "Amount", 0f, 0f, .31f, 1f));
-            Button all = ActionButton(Place(controls, "All", .33f, 0f, .64f, 1f), "全投入");
-            Button clear = ActionButton(Place(controls, "Clear", .66f, 0f, 1f, 1f), "投入解除");
+            // The collection draft is independent of expansion. Closing a card
+            // hides its controls, never discards the previously entered amount.
+            FacilityAccordionCard.Text(card.Body, "Remaining", "投入する個数を入力してください。", 32f);
+            RectTransform controls = FacilityAccordionCard.Line(card.Body, "Controls", 78f);
+            TMP_InputField input = QuantityInput(FacilityAccordionCard.Rect(controls, "Amount"));
+            var inputLayout = FacilityAccordionCard.Element((RectTransform)input.transform);
+            inputLayout.minWidth = 180f;
+            inputLayout.flexibleWidth = 1f;
+            inputLayout.minHeight = inputLayout.preferredHeight = 78f;
+            Button all = ActionButton(FacilityAccordionCard.Rect(controls, "All"), "全投入");
+            Button clear = ActionButton(FacilityAccordionCard.Rect(controls, "Clear"), "投入解除");
+            FacilityAccordionCard.MoveButton(controls, all, 78f);
+            FacilityAccordionCard.MoveButton(controls, clear, 78f);
             bool usable = owned > 0L && Remaining > 0L;
             input.interactable = all.interactable = clear.interactable = usable;
 
-            void UpdateInput() => input.SetTextWithoutNotify(draft.Get(id).ToString(CultureInfo.InvariantCulture));
+            void UpdateInput()
+            {
+                input.SetTextWithoutNotify(draft.Get(id).ToString(CultureInfo.InvariantCulture));
+                UpdateSummary();
+            }
             input.onValueChanged.AddListener(text =>
             {
                 long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long amount);
                 SetSelection(id, amount);
+                UpdateSummary();
             });
             input.onEndEdit.AddListener(_ => UpdateInput());
             all.onClick.AddListener(() => { SetSelection(id, inventory.GetAmount(id)); UpdateInput(); });
