@@ -63,6 +63,7 @@ namespace MixMaster.UI
         private static void OnTextChanged(Object changed)
         {
             if (!Application.isPlaying || !(changed is TextMeshProUGUI text) || text == null ||
+                InventoryTextStyle.IsFixed(text) ||
                 !TryGetTarget(AuthoredSize(text), out _) ||
                 excluded.TryGetValue(text, out _) || !queued.Add(text))
                 return;
@@ -89,7 +90,7 @@ namespace MixMaster.UI
                 var text = pending.Dequeue();
                 queued.Remove(text);
                 processedThisFrame++;
-                if (text == null || !text.isActiveAndEnabled ||
+                if (text == null || !text.isActiveAndEnabled || InventoryTextStyle.IsFixed(text) ||
                     !TryGetTarget(AuthoredSize(text), out float target))
                     continue;
 
