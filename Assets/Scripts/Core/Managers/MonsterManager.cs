@@ -22,6 +22,15 @@ namespace MixMaster.Core
         public void SetAutoSellSkipConfirmation(bool enabled) => AutoSellSkipConfirmation = enabled;
         public int AutoSellIvThreshold { get; private set; } = 90;
         public int AutoSellRequiredStats { get; private set; } = 1;
+        public bool AutoSellTotalIvEnabled { get; private set; }
+        public int AutoSellTotalIvThreshold { get; private set; }
+
+        // Does not scan the owned inventory or alter any prior sale rule.
+        public void SetAutoSellTotalIvSettings(bool enabled, int threshold)
+        {
+            AutoSellTotalIvEnabled = enabled;
+            AutoSellTotalIvThreshold = MonsterAutoSellRules.ClampTotalThreshold(threshold);
+        }
 
         private readonly HashSet<string> autoSellMonsterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> autoSellTitleIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -79,30 +88,11 @@ namespace MixMaster.Core
 
             // Encyclopedia targets are independent of the ordinary auto-sale
             // switch. The acquisition bypass and validated sale still apply.
-            if (IsAutoSellMonster(monster.monsterId) || IsAutoSellTitle(monster.titleId))
-                return true;
-            if (!AutoSellEnabled) return false;
-
-            if (AutoSellUntitled &&
-                string.IsNullOrWhiteSpace(monster.titleId))
-                return true;
-
-            MonsterIndividualValues iv = monster.individualValues;
-            if (iv == null) return false; // Preserve unknown data.
-            int threshold = AutoSellIvThreshold;
-            int count = 0;
-            if (iv.hp >= threshold) count++;
-            if (iv.mp >= threshold) count++;
-            if (iv.attack >= threshold) count++;
-            if (iv.magic >= threshold) count++;
-            if (iv.defense >= threshold) count++;
-            if (iv.magicDefense >= threshold) count++;
-            if (iv.criticalRate >= threshold) count++;
-            if (iv.criticalMultiplier >= threshold) count++;
-            if (iv.moveSpeed >= threshold) count++;
-            if (iv.attackSpeed >= threshold) count++;
-            if (iv.attackRange >= threshold) count++;
-            return count < AutoSellRequiredStats;
+            return MonsterAutoSellRules.ShouldSell(
+                IsAutoSellMonster(monster.monsterId) || IsAutoSellTitle(monster.titleId),
+                AutoSellEnabled, AutoSellUntitled, !string.IsNullOrWhiteSpace(monster.titleId),
+                monster.individualValues, AutoSellIvThreshold, AutoSellRequiredStats,
+                AutoSellTotalIvEnabled, AutoSellTotalIvThreshold);
         }
 
         private readonly HashSet<string> acquiredMonsterIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

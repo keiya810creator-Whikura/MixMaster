@@ -39,14 +39,7 @@ namespace MixMaster.UI
         private static bool IsPercent(InventoryStat stat) =>
             stat == InventoryStat.CriticalRate || stat >= InventoryStat.FireResistance && stat <= InventoryStat.DropRate;
 
-        internal static int TotalIv(MonsterIndividualValues iv)
-        {
-            if (iv == null) return 0;
-            int sum = 0;
-            for (int i = (int)InventoryStat.MaxHp; i <= (int)InventoryStat.AttackRange; i++)
-                sum += MonsterIndividualValues.Clamp((int)InventoryStatFilter.GetIndividualValue(iv, (InventoryStat)i));
-            return sum;
-        }
+        internal static int TotalIv(MonsterIndividualValues iv) => MonsterAutoSellRules.Total(iv);
 
         internal static bool MatchesMonster(InventoryNumericCondition condition, OwnedMonsterRecord record,
             Func<OwnedMonsterRecord, CharacterStats> getStats)
