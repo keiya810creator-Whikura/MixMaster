@@ -37,6 +37,7 @@ namespace MixMaster.UI
 
         private string currentMapId = string.Empty;
         private bool subscribed;
+        private FacilityUpgradeSheet upgradeDetails;
 
         public string CurrentMapId => currentMapId;
 
@@ -56,8 +57,11 @@ namespace MixMaster.UI
             Rebuild();
         }
 
+        private void LateUpdate() => upgradeDetails?.Tick();
+
         private void OnDisable()
         {
+            upgradeDetails?.Hide();
             Unsubscribe();
         }
 
@@ -84,6 +88,7 @@ namespace MixMaster.UI
                         : "祭壇  " + currentMapId;
             }
 
+            upgradeDetails?.Hide();
             ClearEntries();
 
             if (contentRoot == null)
@@ -103,6 +108,8 @@ namespace MixMaster.UI
             }
 
             FacilityAccordionCard.Stack(contentRoot, 12, 12f, true);
+            if (upgradeDetails == null)
+                upgradeDetails = new FacilityUpgradeSheet(transform, "AltarUpgradeSheet");
 
             List<MonsterSO> monsters =
                 ResolveMonsters();
@@ -132,6 +139,7 @@ namespace MixMaster.UI
                     inventoryManager,
                     spawnManager);
 
+                entry.UseDetailsSheet(upgradeDetails);
                 entries.Add(entry);
             }
         }

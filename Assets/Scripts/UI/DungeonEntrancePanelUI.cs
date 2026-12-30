@@ -50,6 +50,7 @@ namespace MixMaster.UI
         private Button titlePurchaseMax;
         private ScrollRect upgradeScroll;
         private string cardMapId;
+        private FacilityUpgradeSheet upgradeDetails;
 
         [Serializable]
         private sealed class DungeonUpgradeRow
@@ -156,6 +157,7 @@ namespace MixMaster.UI
             if (upgradeScroll == null || upgradeScroll.content == null ||
                 levelText == null || rateText == null || upgradeCostText == null) return;
             RectTransform content = upgradeScroll.content;
+            upgradeDetails = new FacilityUpgradeSheet(transform, "DungeonUpgradeSheet");
             FacilityAccordionCard.Stack(content, 12, 10f, true);
             upgradeScroll.horizontal = false;
 
@@ -168,7 +170,9 @@ namespace MixMaster.UI
             levelText = titleRateCard.Title;
             FacilityAccordionCard.MoveText(titleRateCard.Body, rateText, 34f);
             FacilityAccordionCard.MoveText(titleRateCard.Body, upgradeCostText, 32f);
+            FacilityAccordionCard.Text(titleRateCard.Body, "UpgradeHint", "長押しで連続レベルアップ", 30f, titleRateCard.Title);
             FacilityAccordionCard.MoveButton(titleRateCard.Body, upgradeButton, 76f);
+            titleRateCard.UseSheet(upgradeDetails, () => "称号付与率強化");
             if (upgradeScroll.transform is RectTransform listRect)
                 listRect.offsetMax = new Vector2(listRect.offsetMax.x, -284f);
 
@@ -183,6 +187,7 @@ namespace MixMaster.UI
                 row.heading = row.card.Title;
                 FacilityAccordionCard.MoveText(row.card.Body, row.effect, 34f);
                 FacilityAccordionCard.MoveText(row.card.Body, row.cost, 32f);
+                FacilityAccordionCard.Text(row.card.Body, "UpgradeHint", "長押しで連続レベルアップ", 30f, row.card.Title);
                 FacilityAccordionCard.MoveButton(row.card.Body, row.upgradeButton, 68f, 32f, "強化（長押し可）");
                 FacilityAccordionCard.MoveText(row.card.Body, row.applied, 32f);
                 RectTransform line = FacilityAccordionCard.Line(row.card.Body, "AppliedControls", 70f);
@@ -190,7 +195,17 @@ namespace MixMaster.UI
                 FacilityAccordionCard.MoveButton(line, row.minusButton, 70f);
                 FacilityAccordionCard.MoveButton(line, row.plusButton, 70f);
                 FacilityAccordionCard.MoveButton(line, row.maxButton, 70f);
+                // Share the available width; the applied-level controls
+                // must remain fully visible on a narrow device.
+                foreach (Transform child in line)
+                {
+                    var element = FacilityAccordionCard.Element((RectTransform)child);
+                    element.minWidth = element.preferredWidth = 0f;
+                    element.flexibleWidth = 1f;
+                }
                 row.card.HideUnusedOriginals();
+                DungeonUpgradeType type = row.type;
+                row.card.UseSheet(upgradeDetails, () => DungeonUpgradeBalance.Name(type));
             }
             ScrollViewLayout.Prepare(upgradeScroll);
         }
@@ -199,9 +214,7 @@ namespace MixMaster.UI
         {
             if (cardMapId == currentMapId) return;
             cardMapId = currentMapId;
-            titleRateCard?.SetExpanded(false);
-            foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
-                row?.card?.SetExpanded(false);
+            upgradeDetails?.Hide();
             if (upgradeScroll != null)
             {
                 upgradeScroll.StopMovement();
@@ -298,8 +311,11 @@ namespace MixMaster.UI
             transform.SetAsLastSibling();
         }
 
+        private void LateUpdate() => upgradeDetails?.Tick();
+
         private void OnDisable()
         {
+            upgradeDetails?.Hide();
             Unsubscribe();
         }
 
@@ -381,7 +397,8 @@ namespace MixMaster.UI
             }
             if (upgradeCostText != null)
                 upgradeCostText.text = maxed ? "強化完了" :
-                    "必要ダンジョン素材  ×" + cost.ToString("N0");
+                    "必要ダンジョン素材  ×" + cost.ToString("N0") +
+                    "   （所持 " + owned.ToString("N0") + "）";
 
             if (upgradeButton != null)
                 upgradeButton.interactable =
@@ -404,7 +421,7 @@ namespace MixMaster.UI
             if (noticeText != null)
                 noticeText.text = dungeonMaterial == null
                     ? "このマップのMapSOとダンジョン素材を設定してください。"
-                    : "長押しで連続レベルアップ／購入MAXで一括強化\n強化はこのマップ専用です。他のマップには影響しません。";
+                    : "項目をタップして強化・適用レベルを設定\n強化はこのマップ専用です。";
 
             foreach (DungeonUpgradeRow row in dungeonUpgradeRows)
             {
@@ -451,6 +468,7 @@ namespace MixMaster.UI
                 MaxUpgradeButton.Set(row.purchaseMax, row.upgradeButton.interactable ? batchCount : 0,
                     "素材 ×" + batchCost.ToString("N0"));
             }
+            upgradeDetails?.Invalidate();
         }
 
         private void UpgradeDungeonMaximum(DungeonUpgradeType type)

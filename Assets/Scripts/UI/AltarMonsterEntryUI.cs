@@ -36,6 +36,7 @@ namespace MixMaster.UI
         private MaterialInventoryManager inventoryManager;
         private SpawnManager spawnManager;
         private FacilityAccordionCard card;
+        private FacilityUpgradeSheet details;
         private Button spawnMaxButton, dropMaxButton;
         private MapSO mapDefinition;
         private Slider respawnSlider;
@@ -70,6 +71,12 @@ namespace MixMaster.UI
             HoldToUpgradeButton.Attach(dropUpgradeButton,
                 TryUpgradeDrop, SaveUpgradeProgress);
             Refresh();
+        }
+
+        internal void UseDetailsSheet(FacilityUpgradeSheet sheet)
+        {
+            details = sheet;
+            card?.UseSheet(sheet);
         }
 
         private void BuildFoldout()
@@ -219,6 +226,7 @@ namespace MixMaster.UI
             bool pending = shownRespawnSetting >= 0 && value != shownRespawnSetting;
             respawnSettingText.text = "設定：" + mode + "　間隔：" + time + (pending ? "（未反映）" : "");
             if (applyRespawnButton != null) applyRespawnButton.interactable = pending;
+            details?.Invalidate(card);
         }
 
         private float CalculateAutomaticDelay(AltarProgressRecord record)
@@ -286,10 +294,11 @@ namespace MixMaster.UI
             {
                 card.SetIcon(monster.icon != null ? monster.icon : monster.sprite);
                 card.Summary.text =
-                    "リスポーン " + (spawnLevelText != null ? spawnLevelText.text : "") +
+                    (spawnLevelText != null ? spawnLevelText.text : "") +
                     "　" + (spawnValueText != null ? spawnValueText.text : "") +
-                    "\n獲得率 " + (dropLevelText != null ? dropLevelText.text : "") +
+                    "\n" + (dropLevelText != null ? dropLevelText.text : "") +
                     "　" + (dropValueText != null ? dropValueText.text : "");
+                details?.Invalidate(card);
             }
         }
 

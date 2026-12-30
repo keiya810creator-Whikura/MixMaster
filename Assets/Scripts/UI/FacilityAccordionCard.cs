@@ -19,6 +19,7 @@ namespace MixMaster.UI
         private readonly TMP_Text arrow;
         private readonly Image icon;
         private readonly Transform[] originalChildren;
+        private Action openDetails;
 
         public RectTransform Root { get; }
         public RectTransform Body { get; }
@@ -89,8 +90,21 @@ namespace MixMaster.UI
 
             Body = Rect(root, "FoldoutBody");
             Stack(Body, 10, 8f);
-            button.onClick.AddListener(() => SetExpanded(!Expanded));
+            button.onClick.AddListener(() =>
+            {
+                if (openDetails != null) openDetails();
+                else SetExpanded(!Expanded);
+            });
             SetExpanded(false);
+        }
+
+        // Only upgrade screens opt in; delivery and other accordions retain
+        // their inline expansion behavior.
+        public void UseSheet(FacilityUpgradeSheet sheet, Func<string> title = null)
+        {
+            SetExpanded(false);
+            arrow.text = "＞";
+            openDetails = () => sheet.Open(this, title != null ? title() : Title.text);
         }
 
         public void SetIcon(Sprite value)
@@ -111,7 +125,7 @@ namespace MixMaster.UI
         {
             bool changed = Expanded != value;
             Body.gameObject.SetActive(value);
-            arrow.text = value ? "▲" : "▼";
+            arrow.text = openDetails != null ? "＞" : value ? "▲" : "▼";
             LayoutRebuilder.MarkLayoutForRebuild(Root);
             if (changed) ExpansionChanged?.Invoke(value);
         }
@@ -226,6 +240,108 @@ namespace MixMaster.UI
             element.minWidth = element.preferredWidth = size;
             element.minHeight = element.preferredHeight = size;
             element.flexibleWidth = 0f;
+        }
+    }
+
+    /// <summary>
+    /// One modal per facility. Move only the selected card's existing body
+    /// into the sheet; never clone its controls or bind a second purchase.
+    /// </summary>
+    internal sealed class FacilityUpgradeSheet
+    {
+        private readonly Transform host;
+        private readonly string name;
+        private InventoryBottomSheet sheet;
+        private FacilityAccordionCard selected;
+        private bool dirty;
+        private float measuredWidth = -1f;
+
+        public FacilityUpgradeSheet(Transform owner, string name)
+        {
+            host = SafeAreaLayout.ContentRoot(owner);
+            this.name = name;
+        }
+
+        public void Open(FacilityAccordionCard card, string title)
+        {
+            if (host == null || !host.gameObject.activeInHierarchy ||
+                card == null || card.Root == null || card.Body == null ||
+                !card.Root.gameObject.activeInHierarchy) return;
+            if (selected == card && sheet != null && sheet.IsOpen) return;
+            Hide();
+            if (sheet == null)
+                sheet = InventoryBottomSheet.Create(host, name, Restore);
+            selected = card;
+            // Keep the compact list and its scroll position untouched.
+            RectTransform body = card.Body;
+            body.SetParent(sheet.Content, false);
+            body.anchorMin = new Vector2(0f, 1f);
+            body.anchorMax = Vector2.one;
+            body.pivot = new Vector2(.5f, 1f);
+            body.anchoredPosition = Vector2.zero;
+            body.sizeDelta = new Vector2(0f, 0f);
+            sheet.Title.font = card.Title.font;
+            sheet.Title.text = title;
+            body.gameObject.SetActive(true);
+            sheet.gameObject.SetActive(true);
+            sheet.Show(Measure(), true);
+            LayoutRebuilder.MarkLayoutForRebuild(card.Root);
+        }
+
+        public void Invalidate(FacilityAccordionCard card = null)
+        {
+            if (selected != null && (card == null || selected == card))
+                dirty = true;
+        }
+
+        public void Tick()
+        {
+            if (selected == null || sheet == null || !sheet.IsOpen) return;
+            if (selected.Body == null || selected.Root == null)
+            {
+                Hide();
+                return;
+            }
+            // Cost/level labels can wrap differently after a purchase or
+            // resize. Coalesce all updates into a single measured pass.
+            if (dirty || !Mathf.Approximately(measuredWidth, selected.Body.rect.width))
+                sheet.RefreshHeight(Measure());
+        }
+
+        private float Measure()
+        {
+            RectTransform body = selected.Body;
+            LayoutRebuilder.ForceRebuildLayoutImmediate(body);
+            float height = Mathf.Max(1f, LayoutUtility.GetPreferredHeight(body));
+            body.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            measuredWidth = body.rect.width;
+            dirty = false;
+            return height;
+        }
+
+        public void Hide()
+        {
+            if (sheet != null) sheet.HideImmediate();
+            Restore();
+        }
+
+        private void Restore()
+        {
+            // Clear ownership before deactivating the held upgrade button:
+            // its OnDisable can flush a save and synchronously refresh UI.
+            FacilityAccordionCard card = selected;
+            selected = null;
+            dirty = false;
+            measuredWidth = -1f;
+            if (card == null || card.Body == null) return;
+            card.Body.gameObject.SetActive(false);
+            if (card.Root == null)
+            {
+                UnityEngine.Object.Destroy(card.Body.gameObject);
+                return;
+            }
+            card.Body.SetParent(card.Root, false);
+            card.SetExpanded(false);
         }
     }
 }
