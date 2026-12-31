@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101521">
+  <meta name="description" content="厳選ノートで個体値と◆を比較し、自動売却の合計条件を試算します。合計800以下で売却される境界と、図鑑指定を解除する手順を解説。">
+  <title>厳選ノートと自動売却の使い方 | ミックステイマー公式攻略Wiki</title>
+  <link rel="stylesheet" href="../../wiki.css?v=field-20261231">
+  <link rel="stylesheet" href="../field.css">
+  <script defer src="../field.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<header class="top">
+  <a class="brand" href="../../"><span class="crest">M</span><span>ミックステイマー<small>公式攻略Wiki</small></span></a>
+  <nav><a href="../../">Wikiトップ</a><a href="../../start/#checklist">やることリスト</a></nav>
+</header>
+<main class="wiki-article field" id="main">
+  <article>
+    <p class="eyebrow">仲間集め　/　個体値の見方</p>
+    <h1><span>厳選ノートと</span><span>自動売却の使い方</span></h1>
+    <p class="lead">「◆3以上を残したい」と「合計の高い個体を残したい」では、向いている設定が違います。まず厳選ノートで、残したい仲間の数値を見てみましょう。</p>
+    <aside class="warning"><strong>厳選ノートは売却履歴ではありません。</strong> 自動売却された個体は載らず、ノートから取り戻すこともできません。試す前に、通常の自動売却と図鑑の金貨マークを両方確認しましょう。</aside>
+
+    <h2>狩りの途中で個体値を比べる</h2>
+    <ol>
+      <li>消耗品一覧から「厳選ノート」を選びます。初めから持っているアイテムで、何度使っても減りません。「登録」で空きショートカットに入れると戦闘画面から開けます。</li>
+      <li>今も所持している仲間が、新しい順に最大30体、1ページに5体並びます。11項目の個体値と合計（最大1,100）を確認します。金色はMAXの100、青色は90〜99です。</li>
+      <li>気になる行をタップすると、所持一覧を開かずにその個体の詳細を確認できます。◆の数字は100の項目数です。攻撃役なら、合計だけでなく攻撃力や魔力など使う能力の値も見てみましょう。</li>
+    </ol>
+
+    <h2>◆3なのに、合計800以下？</h2>
+    <p>例えば、100が3項目で残り8項目が62なら、合計は<strong>796</strong>。一方、全11項目が75なら、MAXはなくても合計は<strong>825</strong>です。「合計800以下を売却」を有効にすると、前者は◆3でも売却対象になります。</p>
+    <p><strong>◆3を優先するなら：</strong>通常の自動売却で個体値の基準を100、残すための必要数を3にし、合計条件と「称号なし」はOFFにします。狙う種族や称号に図鑑の金貨マークがないことも確認してください。</p>
+
+    <h2>「800以下」は800も含む</h2>
+    <p>通常の自動売却と合計条件を両方ONにした例です。新しく入手する通常の売却対象で、ほかの売却条件には該当しないとします。</p>
+    <table>
+      <caption>合計条件を800にした場合</caption>
+      <thead><tr><th scope="col">個体値合計</th><th scope="col">合計条件の判定</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">799</th><td>売却対象</td></tr>
+        <tr><th scope="row">800</th><td>売却対象</td></tr>
+        <tr><th scope="row">801</th><td>この条件では売却しない</td></tr>
+      </tbody>
+    </table>
+    <p>800の個体を残したいなら、合計条件は799以下にします。800は説明用の例で、初期設定では合計条件はOFFです。</p>
+    <section id="selection-tool" class="tool" hidden>
+      <h2>売却ラインを試す</h2>
+      <p>ゲームの設定を変えずに、合計条件だけを試せます。図鑑指定やほかの売却条件は判定しません。</p>
+      <div class="inputs">
+        <label>ノートの合計<input id="total" type="number" min="0" max="1100" inputmode="numeric" value="800"></label>
+        <label>売却する上限<input id="limit" type="number" min="0" max="1100" inputmode="numeric" value="800"></label>
+      </div>
+      <output aria-live="polite"></output>
+    </section>
+
+    <h2>設定を変える前のチェック</h2>
+    <ol>
+      <li><strong>図鑑の指定を確認。</strong> モンスター図鑑で種族、称号図鑑で称号を確認します。どちらかに金貨マークが付いていると、通常の自動売却がOFFでも該当する個体は売却されます。外すには対象アイコンを再度長押しします。</li>
+      <li><strong>ほかの条件も確認。</strong> 通常の自動売却がONなら、個体値の必要数に届かない、「称号なし」がONで称号がない、合計条件がONで指定値以下、このどれか1つでも売却対象です。称号があっても合計条件は効きます。</li>
+      <li><strong>最後に合計条件を適用。</strong> モンスターの自動売却設定から「個体値合計による売却」を開き、合計条件をONにして数値を選び、「設定を適用する」を押します。1,100以下にすると保護対象を除くすべての新規対象が売却されるので注意してください。</li>
+    </ol>
+    <p>すでに所持している仲間が後から自動で売られることはありません。配合や確定入手など、もともと保護される個体も対象外です。</p>
+    <p><a href="../../#monsters">モンスター図鑑で種族を比べる →</a></p>
+    <p class="source">2026年12月31日 更新 · ミックステイマー開発チーム<br>ゲーム内の仕様に基づく解説です。バージョンによって表示が異なる場合はゲーム内の確認画面を優先してください。</p>
+  </article>
+  <nav class="continue" aria-label="関連ガイド">
+    <a href="../breeding-success/">配合成功率を100％にするには？ →</a>
+    <a href="../../#guide">システム攻略を検索する →</a>
+  </nav>
+</main>
+<footer><a href="../../../support/">お問い合わせ</a><a href="../../../privacy/">プライバシー</a><span>© Whikura</span></footer>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101521">
+  <meta name="description" content="ブルースライムとゴブリンの配合例で、素材を何個ずつ使えば成功率が100％になるかを計算。広告報酬を使う場合と使わない場合の差、親を残す方法も解説します。">
+  <title>配合成功率を100％にするには？ | ミックステイマー公式攻略Wiki</title>
+  <link rel="stylesheet" href="../../wiki.css?v=field-20261231">
+  <link rel="stylesheet" href="../field.css">
+  <script defer src="../field.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<header class="top">
+  <a class="brand" href="../../"><span class="crest">M</span><span>ミックステイマー<small>公式攻略Wiki</small></span></a>
+  <nav><a href="../../">Wikiトップ</a><a href="../../start/#checklist">やることリスト</a></nav>
+</header>
+<main class="wiki-article field" id="main">
+  <article>
+    <p class="eyebrow">配合屋　/　素材の使い方</p>
+    <h1><span>配合成功率を</span><span>100％にするには？</span></h1>
+    <p class="lead">ほかのボーナスがない場合、通常の配合なら<strong>両親の素材を各5回</strong>。広告報酬などの「＋15％で配合」を使うなら、<strong>両親合わせて3回</strong>で100％に届きます。</p>
+    <aside class="warning"><strong>保護なしでは、成功率100％でも両親を失います。</strong> 両親を確実に残したいときは、配合のお守りを選んでから実行してください。</aside>
+
+    <h2>例：ルーインズスラッグを作る</h2>
+    <p>ステージ1でブルースライム、ステージ2でゴブリンを仲間にし、2体ともLv.10以上に育てます。編成中・ロック中・お気に入りの個体は親に選べません。大切な仲間はそのままにして、別の個体を育てるのがおすすめです。</p>
+    <div class="recipe">
+      <div><b>ブルースライム</b><small>蒼澄の粘晶</small></div><span>＋</span>
+      <div><b>ゴブリン</b><small>小鬼の欠け牙</small></div>
+    </div>
+    <p class="child">↓ 上位種変異配合<br><strong>ルーインズスラッグ</strong></p>
+    <p>村の配合屋で親を選び、子の名前を確認します。素材は親ごとに別枠です。例えば蒼澄の粘晶を10万個持っていても、ブルースライム側だけに10回分を入れることはできません。</p>
+
+    <h2>素材3回分でどこまで上がる？</h2>
+    <p>基本は80％。素材を1回入れるごとに2ポイント上がり、片親につき最大5回です。下の表では、イベント・パッシブ・納品の補正を含めず、1回につき素材10,000個で計算しています。</p>
+    <table>
+      <caption>ブルースライムの素材 ＋ ゴブリンの素材</caption>
+      <thead><tr><th scope="col">投入回数</th><th scope="col">通常</th><th scope="col">＋15補正後</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">0 ＋ 0</th><td>80％</td><td>95％</td></tr>
+        <tr><th scope="row">1 ＋ 1</th><td>84％</td><td>99％</td></tr>
+        <tr><th scope="row">2 ＋ 1</th><td>86％</td><td><b>100％</b></td></tr>
+        <tr><th scope="row">5 ＋ 5</th><td><b>100％</b></td><td>100％</td></tr>
+      </tbody>
+    </table>
+    <p><strong>あと1ポイント足りないときも、素材は1回分必要です。</strong> 2回＋1回なら蒼澄の粘晶20,000個と小鬼の欠け牙10,000個。片方が足りなければ、3回＋0回でも成功率は同じです。通常の配合で100％を目指す場合は各50,000個です。</p>
+
+    <section id="breeding-tool" class="tool" hidden>
+      <h2>手持ちの素材で試算する</h2>
+      <p>まずゲームで両親の素材を0回にし、＋15補正前の成功率を確認してください。納品で必要数が減っている場合は、1回分の個数も変更できます。</p>
+      <div class="inputs">
+        <label>素材0回の成功率（％）<input id="base" type="number" inputmode="decimal" min="80" max="100" step="any" value="80"></label>
+        <label>1回の必要数（個）<input id="cost" type="number" inputmode="numeric" min="1" max="10000" value="10000"></label>
+        <label>蒼澄の粘晶<select id="a"><option value="0">0回</option><option value="1">1回</option><option value="2" selected>2回</option><option value="3">3回</option><option value="4">4回</option><option value="5">5回</option></select></label>
+        <label>小鬼の欠け牙<select id="b"><option value="0">0回</option><option value="1" selected>1回</option><option value="2">2回</option><option value="3">3回</option><option value="4">4回</option><option value="5">5回</option></select></label>
+      </div>
+      <output aria-live="polite"></output>
+      <p class="hint">ゲームとは連動しません。納品・イベントなどが反映された表示値を入力したら、同じ補正は足さないでください。</p>
+    </section>
+
+    <h2>最終確認で見るのは2か所</h2>
+    <ol>
+      <li><strong>配合成功率と＋15補正後：</strong>通常の配合を選ぶと、＋15の補正は付きません。広告が必要な場合は報酬を受け取れることが条件です。配合成功率がすでに100％なら追加の素材は不要です。</li>
+      <li><strong>親の保護：</strong>保護なしでは成功・失敗にかかわらず両親を失います。お守り1個なら両親を保護。代わりにゴールドで入る「親縁保険」は30％の確率で両親を保護します。併用はできず、どちらも成功率は上げません。</li>
+    </ol>
+    <p>投入素材は結果にかかわらず消費します。親を保護して配合に成功すると、親のレベルや習得済みスキルは残りますが、SPは子に引き継がれ、両親のSPは0になります。</p>
+    <p><a href="../../#recipes">配合レシピで次の組み合わせを探す →</a></p>
+    <p class="source">2026年12月31日 更新 · ミックステイマー開発チーム<br>ゲーム内の仕様に基づく解説です。バージョンによって表示が異なる場合はゲーム内の確認画面を優先してください。</p>
+  </article>
+  <nav class="continue" aria-label="関連ガイド">
+    <a href="../selection-notebook/">厳選ノートと自動売却の使い方 →</a>
+    <a href="../../#guide">システム攻略を検索する →</a>
+  </nav>
+</main>
+<footer><a href="../../../support/">お問い合わせ</a><a href="../../../privacy/">プライバシー</a><span>© Whikura</span></footer>
+</body>
+</html>
