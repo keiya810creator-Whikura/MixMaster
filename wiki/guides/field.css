@@ -1,0 +1,40 @@
+.field{max-width:760px;padding:24px clamp(14px,4vw,32px) 48px;overflow-wrap:anywhere}
+.field h1{font-size:clamp(1.6rem,4vw,2.35rem);line-height:1.4;margin:0;text-wrap:balance}
+.field h2{font-size:clamp(1.25rem,3vw,1.55rem);margin:2em 0 .5em;line-height:1.45}
+.field .lead{font-size:1.1rem}
+.field strong,.field td b{color:var(--gold)}
+.field ol{padding-left:1.5em}
+.field li{padding-left:.3em;margin-bottom:1em}
+.field li::marker{font-weight:bold;color:var(--accent)}
+.field .warning{background:var(--panel);border-left:4px solid var(--gold);padding:1em;border-radius:0 12px 12px 0}
+.recipe,.inputs{display:grid;align-items:center;grid-template-columns:1fr auto 1fr;gap:10px}
+.recipe{text-align:center}
+.recipe div,.tool{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:1em}
+.recipe small{display:block;color:var(--muted);font-size:.9rem}
+.recipe span,.child{color:var(--accent);font-weight:700;text-align:center}
+.child{margin:.5em auto}
+.child strong{font-size:1.3rem}
+.field table{white-space:normal;font-size:1rem;background:var(--panel);border-radius:12px;overflow:hidden;font-variant-numeric:tabular-nums}
+.field caption{text-align:left;font-size:.9rem;padding-bottom:.5em;color:var(--muted)}
+.field th,.field td{position:static;text-align:center;padding:.7em .4em}
+.field tbody th{background:transparent;color:var(--text);white-space:nowrap}
+.tool{margin-top:1.4em;border-color:var(--accent)}
+.field .tool h2{margin:0}
+.inputs{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.inputs label{font-size:.925rem;font-weight:700}
+.inputs input,.inputs select{display:block;font-size:1rem;width:100%;margin-top:4px;background:var(--bg)}
+.tool output{display:block;background:var(--panel2);white-space:pre-line;padding:.85em;color:var(--accent);font-weight:700;margin-top:1em;border-radius:10px;font-variant-numeric:tabular-nums}
+.field .hint,.source{color:var(--muted);font-size:.9rem;margin-bottom:0}
+.source{border-top:1px solid var(--line);padding-top:1.25em;margin-top:2em}
+.continue{display:grid;margin-top:1em}
+.continue a{padding:10px 0;font-weight:bold}
+@media(max-width:480px){
+  .top{position:static;flex-wrap:wrap;gap:10px}
+  .top nav{justify-content:start}
+  .recipe{grid-template-columns:1fr;gap:2px}
+  .recipe div{padding:10px}
+  .field .tool{padding:14px}
+  .field table{font-size:.94rem}
+}
+@media(max-width:360px){.inputs{grid-template-columns:1fr}}
+.field h1 span{display:inline-block}
