@@ -25,7 +25,7 @@ namespace MixMaster.Core
         internal const int InitialReleaseGiftCharms = 50;
         internal const int InitialReleaseBreedingBonus = 5;
         // Set to false in the first update after the release event; keep gift claims and charms.
-        internal const bool ReleaseBreedingEventEnabled = true;
+        internal const bool ReleaseBreedingEventEnabled = false;
         internal static readonly string[] ProductIds = { AdSkipId, ToolsId, SmallCharmId, LargeCharmId };
 
         public static PurchaseManager Instance { get; private set; }
